@@ -108,6 +108,20 @@ body.collapsed .lbl,body.collapsed .sec,body.collapsed .zone,body.collapsed .ale
 .card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card tr.sel td{background:#eef6f6}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
+.card .q{color:#f5b800;margin-left:4px;text-shadow:0 0 2px rgba(0,0,0,.35)}
+.card .acts{display:flex;flex-wrap:wrap;gap:6px;padding:2px 10px 8px}
+.card .acts button,.card .acts a{flex:1 1 auto;border:1px solid var(--teal);background:#fff;color:var(--teal);border-radius:8px;padding:6px 8px;font:600 12px system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer;white-space:nowrap}
+.card .acts button[aria-expanded=true]{background:var(--teal);color:#fff}
+.fc{padding:0 6px 6px}
+.fc table{margin:0}
+.fc td{padding:3px 4px;font-size:12px;text-align:center!important}
+.fc td:first-child{text-align:left!important;font-weight:600;white-space:nowrap}
+.fc .ic{font-size:17px;line-height:1}
+.fc .tx{color:#c62828}.fc .tn{color:#1565c0}
+.fc .rn{color:#0d6e9a;font-weight:500}
+.fc .src{font-size:11px;color:var(--muted);padding:4px 4px 0;display:flex;justify-content:space-between;gap:8px}
+.fc .src a{color:var(--teal);font-weight:600}
+.legend .qs{color:#f5b800;margin-left:8px;text-shadow:0 0 2px rgba(0,0,0,.35)}
 .leaflet-popup-content-wrapper{padding:0;border-radius:10px;overflow:hidden}
 .leaflet-popup-content{margin:0;width:auto!important}
 .arrow{display:inline-block;font-size:15px;line-height:1;color:var(--teal);margin-left:2px}
@@ -228,7 +242,7 @@ dialog .pri{background:var(--teal);color:#fff}
 
 <div class="bottom">
   <div class="panel legend">
-    <b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span> <span style="color:var(--muted)">non attiva</span></span>
+    <b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span> <span style="color:var(--muted)">non attiva</span></span><span class="qs" title="Stazioni di qualità: Davis Vantage Pro 2 o rete ARPAV">★</span> <span style="color:var(--muted)">Davis VP2 / ARPAV</span>
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
   </div>
@@ -405,6 +419,7 @@ function drawStations(ctx, b){
     if (compact){
       ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, 6.2832);
       ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(x.off ? [2, 2] : []); ctx.stroke();
+      if (x.q) star(ctx, pt.x + 6, pt.y - 6, 4.5);
       drawn.push({ x: pt.x, y: pt.y, rw: 8, rh: 8, s: x });
       continue;
     }
@@ -414,6 +429,7 @@ function drawStations(ctx, b){
     ctx.save(); ctx.translate(0, 1.5); path(); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill(); ctx.restore();
     path(); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(x.off ? [3, 2] : []); ctx.stroke();
     ctx.fillStyle = textOn(c); ctx.fillText(label, pt.x, pt.y + .5);
+    if (x.q) star(ctx, pt.x + w/2 - 3, pt.y - r + 2, 6.5);
     drawn.push({ x: pt.x, y: pt.y, rw: w/2 + 1, rh: h/2 + 1, s: x });
   }
   ctx.setLineDash([]);
@@ -423,7 +439,7 @@ function hit(lp){
   for (let i = drawn.length - 1; i >= 0; i--){ const d = drawn[i]; if (Math.abs(lp.x - d.x) <= d.rw && Math.abs(lp.y - d.y) <= d.rh) return d; }
   return null;
 }
-function card(st, full, off){
+function card(st, full, off, q, ll){
   const deg = dirDeg(st.WIND_DIR);
   const arrow = deg == null ? '' : el('span', { className: 'arrow', textContent: '↓', title: 'Provenienza ' + st.WIND_DIR, style: `transform:rotate(${deg}deg)` });
   const rows = [
@@ -441,12 +457,77 @@ function card(st, full, off){
     const u = safeUrl(st.Web); if (u) foot.append(el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Sito della stazione ›' }));
   }
   return el('div', { className: 'card' + (off ? ' off' : '') }, [
-    el('h3', {}, [st._name + prov, el('small', { textContent: sub })]),
+    el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
-    foot
+    foot,
+    full ? actions(st, ll) : ''
   ]);
 }
+/* ===== PREVISIONE 7 GIORNI E STORICO ===== */
+const FC_ICON = { sun: '☀️', fewcl: '🌤️', partly: '⛅', cloud: '☁️', fog: '🌫️', rain: '🌧️', showers: '🌦️', storm: '⛈️', snow: '🌨️', sleet: '🌨️' };
+const FC_NAME = { sun: 'sereno', fewcl: 'poco nuvoloso', partly: 'parzialmente nuvoloso', cloud: 'coperto', fog: 'nebbia', rain: 'pioggia', showers: 'rovesci', storm: 'temporali', snow: 'neve', sleet: 'pioggia mista a neve' };
+const fcCache = new Map();
+function mbLink(ll){ return `https://www.meteoblue.com/it/tempo/settimana/${Math.abs(ll.lat).toFixed(3)}${ll.lat >= 0 ? 'N' : 'S'}${Math.abs(ll.lng).toFixed(3)}${ll.lng >= 0 ? 'E' : 'W'}`; }
+function actions(st, ll){
+  const box = el('div'), fc = el('div', { className: 'fc' });
+  const btn = el('button', { type: 'button', textContent: '📅 Previsione 7 giorni' });
+  btn.setAttribute('aria-expanded', 'false');
+  btn.onclick = async () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    fc.textContent = '';
+    if (!open){ refreshPopup(); return; }
+    fc.append(el('div', { className: 'src', textContent: 'Caricamento previsione…' })); refreshPopup();
+    const key = ll.lat.toFixed(2) + ',' + ll.lng.toFixed(2);
+    try {
+      let j = fcCache.get(key);
+      if (!j){
+        try {
+          const base = proxyBase(); if (!base) throw new Error('proxy');
+          const r = await fetchT(base + 'fc?lat=' + ll.lat.toFixed(4) + '&lon=' + ll.lng.toFixed(4), 12000);
+          j = await r.json(); if (!j.days) throw new Error('dati');
+        } catch(e){ j = await openMeteo(ll); }
+        fcCache.set(key, j);
+      }
+      fc.textContent = ''; fc.append(fcTable(j, ll));
+    } catch(e){ fc.textContent = ''; fc.append(el('div', { className: 'src' }, ['Previsione non disponibile. ', el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'Apri meteoblue ›' })])); }
+    refreshPopup();
+  };
+  const acts = el('div', { className: 'acts' }, [btn]);
+  const id = parseInt(st.ID, 10);
+  if (id > 0){
+    const now = new Date();
+    acts.append(el('a', { href: `https://www.meteo4.com/stazioni/rete/Month.php?IDStazione=${id}&Anno=${now.getFullYear()}&Mese=${now.getMonth() + 1}&Submit=OK`, target: '_blank', rel: 'noopener', textContent: '🗂 Storico dati', title: 'Dati giornalieri della stazione nel database Meteo4 (si può scegliere mese e anno)' }));
+  }
+  box.append(acts, fc);
+  return box;
+}
+// riserva: Open-Meteo direttamente dal telefono (gratuito, senza chiave, CORS aperto)
+async function openMeteo(ll){
+  const r = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${ll.lat.toFixed(2)}&longitude=${ll.lng.toFixed(2)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max&timezone=Europe%2FRome&forecast_days=7`, 12000);
+  const d = (await r.json()).daily;
+  const ic = c => c === 0 ? 'sun' : c === 1 ? 'fewcl' : c === 2 ? 'partly' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'showers' : c <= 86 ? 'snow' : 'storm';
+  return { src: 'Open-Meteo', days: d.time.map((t, i) => ({ d: t, ic: ic(d.weather_code[i]), tmax: d.temperature_2m_max[i], tmin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], prob: d.precipitation_probability_max[i], wind: d.wind_speed_10m_max[i], gust: d.wind_gusts_10m_max[i] })) };
+}
+function fcTable(j, ll){
+  const days = j.days.slice(0, 7);
+  const name = d => { const t = new Date(d + 'T12:00:00'); const today = new Date(); today.setHours(12, 0, 0, 0); const diff = Math.round((t - today) / 864e5); return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : t.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }); };
+  const v = (x, d = 0) => x == null ? '–' : (+x).toFixed(d);
+  const rows = days.map(d => el('tr', {}, [
+    el('td', { textContent: name(d.d) }),
+    el('td', {}, [el('span', { className: 'ic', textContent: FC_ICON[d.ic] || '☁️', title: FC_NAME[d.ic] || '' })]),
+    el('td', {}, [el('span', { className: 'tx', textContent: v(d.tmax) + '°' }), ' / ', el('span', { className: 'tn', textContent: v(d.tmin) + '°' })]),
+    el('td', { className: 'rn', textContent: d.rain ? v(d.rain, 1) + ' mm' + (d.prob != null ? ' ' + d.prob + '%' : '') : (d.prob != null && d.prob >= 20 ? d.prob + '%' : '–') }),
+    el('td', { textContent: v(d.wind) + (d.gust ? '/' + v(d.gust) : '') + ' km/h' })
+  ]));
+  return el('div', {}, [
+    el('table', {}, [el('tr', {}, ['Giorno', '', 'Max/Min', 'Pioggia', 'Vento'].map(h => el('td', { textContent: h, style: 'color:var(--muted);font-weight:500' })))].concat(rows)),
+    el('div', { className: 'src' }, [el('span', { textContent: 'Previsione ' + j.src + ' per il punto della stazione' }), el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'meteoblue ›' })])
+  ]);
+}
+let curPopup = null;
+const refreshPopup = () => { if (curPopup && curPopup.isOpen()) curPopup.update(); };
 let infoMode = store.get('info') || 'hover';
 const tip = L.tooltip({ className: 'wx', direction: 'top', opacity: 1, offset: [0, -14] });
 let tipFor = null, moveRaf = 0;
@@ -459,14 +540,21 @@ map.on('mousemove', e => {
     if (infoMode !== 'hover' || !h){ if (tipFor){ map.closeTooltip(tip); tipFor = null; } return; }
     if (tipFor === h.s) return;
     tipFor = h.s;
-    tip.options.offset = [0, -h.rh]; tip.setLatLng(h.s.ll).setContent(card(h.s.st, false, h.s.off));
+    tip.options.offset = [0, -h.rh]; tip.setLatLng(h.s.ll).setContent(card(h.s.st, false, h.s.off, h.s.q));
     map.openTooltip(tip);
   });
 });
 map.on('mouseout movestart', () => { if (tipFor){ map.closeTooltip(tip); tipFor = null; } });
 function openStation(x){
   if (tipFor){ map.closeTooltip(tip); tipFor = null; }
-  L.popup({ maxWidth: 300, offset: [0, map.getZoom() < 8 ? -6 : -14] }).setLatLng(x.ll).setContent(card(x.st, true, x.off)).openOn(map);
+  curPopup = L.popup({ maxWidth: Math.min(360, innerWidth - 30), offset: [0, map.getZoom() < 8 ? -6 : -14], autoPanPadding: [20, 60] }).setLatLng(x.ll).setContent(card(x.st, true, x.off, x.q, x.ll)).openOn(map);
+}
+// stazioni di qualità: Davis Vantage Pro 2 (tutte le varianti di scrittura) o rete ARPAV
+const isQuality = st => { const t = decode((st.Strumentazione || '') + ' ' + (st.Paese || '')); return /arpav/i.test(t) || /vantage\s*pro\s*(2|ii)\b|\bvp\s*2|\bpro\s*2\b/i.test(t); };
+function star(ctx, x, y, R){
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++){ const r = i % 2 ? R * 0.45 : R, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
+  ctx.closePath(); ctx.setLineDash([]); ctx.fillStyle = '#ffc400'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(70,45,0,.85)'; ctx.stroke();
 }
 function setStations(data){
   const list = [];
@@ -474,7 +562,7 @@ function setStations(data){
     const lat = num(st.Lat), lon = num(st.Long);
     if (lat == null || lon == null) return;
     st._name = decode(st.Paese || 'Stazione');
-    list.push({ st, off, ll: L.latLng(lat, lon) });
+    list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st) });
   });
   add(data.reteoff, true); add(data.rete, false);   // le attive disegnate sopra
   stations = list; redraw();
@@ -820,7 +908,7 @@ async function load(){
       if (!data || !Array.isArray(data.rete)) throw new Error('formato');
       lastData = data; setStations(data);
       idle(() => store.set('cache', JSON.stringify({ t: Date.now(), data })));
-      setStatus(`${data.rete.length} stazioni attive · aggiornato alle ${hhmm(Date.now())}`);
+      setStatus(`${data.rete.length} attive su ${data.rete.length + (data.reteoff || []).length} stazioni · agg. ${hhmm(Date.now())}`);
       loading = false; if (mode === 'webcam') loadCams(); return;
     } catch(e){}
   }
@@ -830,7 +918,7 @@ async function load(){
 }
 // avvio immediato con gli ultimi dati salvati (poi si aggiornano)
 let cacheTime = 0;
-try { const c = JSON.parse(store.get('cache')); if (c && c.data){ lastData = c.data; cacheTime = c.t; setStations(c.data); setStatus('Dati delle ' + hhmm(c.t) + ', aggiornamento…'); } } catch(e){}
+try { const c = JSON.parse(store.get('cache')); if (c && c.data){ lastData = c.data; cacheTime = c.t; setStations(c.data); setStatus(`${c.data.rete.length} attive su ${c.data.rete.length + (c.data.reteoff || []).length} stazioni · dati delle ${hhmm(c.t)}, aggiornamento…`); } } catch(e){}
 
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
