@@ -1,5 +1,6 @@
-// Service worker: rende l'app installabile e avviabile anche senza rete.
-const CACHE = 'meteo4-v6';
+// Service worker: avvio rapido (app servita subito dalla copia salvata, aggiornata in background)
+// e funzionamento anche senza rete.
+const CACHE = 'meteo4-v7';
 const SHELL = [
   './',
   './index.html',
@@ -7,8 +8,11 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+  'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js'
 ];
+// file che cambiano raramente: si usano dalla cache (confini comunali, librerie)
+const STATIC_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,17 +23,19 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  // I dati meteo e le tessere della mappa vanno sempre in rete (l'app gestisce da sola la copia offline dei dati)
-  const isShell = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com';
-  if (!isShell) return;
-  // App: prima la rete (per avere sempre l'ultima versione), poi la cache
-  e.respondWith(
-    fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-  );
+  const url = new URL(e.request.url);
+  const own = url.origin === location.origin;
+  const stat = STATIC_HOSTS.includes(url.hostname);
+  if (!own && !stat) return; // dati meteo, tessere e radar sempre dalla rete
+
+  e.respondWith(caches.open(CACHE).then(async cache => {
+    const cached = await cache.match(e.request);
+    const fresh = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => null);
+    if (cached){
+      if (own) e.waitUntil(fresh);           // l'app si aggiorna in background per la prossima apertura
+      return cached;
+    }
+    return (await fresh) || (own ? cache.match('./index.html') : Response.error());
+  }));
 });
