@@ -4,6 +4,7 @@
 //  GET /camok?u=LINK     {ok, https}: la webcam risponde con un'immagine senza credenziali? (cache 30 min)
 //  GET /dpc              {id}: codice dell'ultimo bollettino di criticità DPC (es. 20261205_1404), cache 15 min
 //  GET /windy?n=&s=&e=&w=&z=   webcam Windy nell'area (serve il segreto WINDY_KEY), cache 5 min
+//  GET /fc?lat=&lon=     previsione 7 giorni: meteoblue se c'è il segreto MB_KEY, altrimenti Open-Meteo (cache 1 ora)
 
 const SOURCE = 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.json';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -40,6 +41,37 @@ async function tryImage(url) {
     if (r.body) r.body.cancel();
   } catch (e) {}
   return null;
+}
+
+
+// icone comuni: sun, fewcl, partly, cloud, fog, rain, showers, storm, snow, sleet
+const MB_ICON = [null, 'sun', 'fewcl', 'partly', 'cloud', 'fog', 'rain', 'showers', 'storm', 'snow', 'snow', 'sleet', 'rain', 'snow', 'showers', 'snow', 'rain', 'snow'];
+const wmoIcon = c => c === 0 ? 'sun' : c === 1 ? 'fewcl' : c === 2 ? 'partly' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'showers' : c <= 86 ? 'snow' : 'storm';
+const r1 = v => (v == null || v <= -999 || !isFinite(v)) ? null : Math.round(v * 10) / 10;
+
+async function forecastMeteoblue(lat, lon, key) {
+  const u = `https://my.meteoblue.com/packages/basic-day?lat=${lat}&lon=${lon}&apikey=${encodeURIComponent(key)}&format=json&tz=Europe%2FRome&windspeed=kmh&temperature=C&precipitationamount=mm`;
+  const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('meteoblue ' + r.status);
+  const d = (await r.json()).data_day;
+  if (!d || !d.time) throw new Error('meteoblue: dati mancanti');
+  return d.time.slice(0, 7).map((t, i) => ({
+    d: t, ic: MB_ICON[d.pictocode && d.pictocode[i]] || 'cloud',
+    tmax: r1(d.temperature_max && d.temperature_max[i]), tmin: r1(d.temperature_min && d.temperature_min[i]),
+    rain: r1(d.precipitation && d.precipitation[i]), prob: d.precipitation_probability ? d.precipitation_probability[i] : null,
+    wind: r1((d.windspeed_max || d.windspeed_mean || [])[i]), gust: null
+  }));
+}
+
+async function forecastOpenMeteo(lat, lon) {
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max&timezone=Europe%2FRome&forecast_days=7`;
+  const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('Open-Meteo ' + r.status);
+  const d = (await r.json()).daily;
+  return d.time.map((t, i) => ({
+    d: t, ic: wmoIcon(d.weather_code[i]), tmax: r1(d.temperature_2m_max[i]), tmin: r1(d.temperature_2m_min[i]),
+    rain: r1(d.precipitation_sum[i]), prob: d.precipitation_probability_max[i], wind: r1(d.wind_speed_10m_max[i]), gust: r1(d.wind_gusts_10m_max[i])
+  }));
 }
 
 function withCors(res) {
@@ -82,6 +114,21 @@ export default {
         const t = r.ok ? await r.text() : '';
         const m = t.match(/field_data_bollettino"\s*:\s*"(\d{8}_\d{4})"/);
         return m ? json({ id: m[1] }) : json({ error: 'bollettino non trovato' }, 502);
+      });
+      return withCors(res);
+    }
+
+    if (p === '/fc') {
+      const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+      if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'coordinate non valide' }, 400, 0);
+      // arrotondo a ~2 km: stazioni vicine condividono la stessa previsione e la cache
+      const la = lat.toFixed(2), lo = lon.toFixed(2);
+      const res = await cached(ctx, 'fc:' + (env.MB_KEY ? 'mb' : 'om') + ':' + la + ',' + lo, 3600, async () => {
+        if (env.MB_KEY) {
+          try { return json({ src: 'meteoblue', days: await forecastMeteoblue(la, lo, env.MB_KEY) }); } catch (e) {}
+        }
+        try { return json({ src: 'Open-Meteo', days: await forecastOpenMeteo(la, lo) }); }
+        catch (e) { return json({ error: 'previsione non disponibile' }, 502); }
       });
       return withCors(res);
     }
