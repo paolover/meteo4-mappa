@@ -188,7 +188,10 @@ export default {
       });
       if (res.ok) {
         const day = await res.clone().json();
-        if (day.d === d) return withCors(json({ d, full: true, src: 'ieri', rows: day.rows }, 200, 1800));
+        if (day.d === d) {
+          if (env.ARCHIVE) ctx.waitUntil(env.ARCHIVE.put('day:' + d, JSON.stringify(day.rows)));   // l'archivio si riempie anche senza Cron
+          return withCors(json({ d, full: true, src: 'ieri', rows: day.rows }, 200, 1800));
+        }
       }
       return json({ d, full: false, archive: !!env.ARCHIVE }, 200, 600);
     }
