@@ -871,9 +871,12 @@ function setRegion(r){
     $('lnkMeteoTxt').querySelector('small').textContent = r.meteo[0];
     $('lnkReg').hidden = !r.alert;
     if (r.alert){ $('lnkReg').href = r.alert[1]; $('lnkRegTxt').textContent = r.alert[0]; }
-  } else { $('lnkMeteoTxt').querySelector('small').textContent = 'sposta la mappa su una regione italiana'; $('lnkReg').hidden = true; }
+  } else { $('lnkMeteoTxt').firstChild.textContent = 'Bollettino meteo regionale'; $('lnkMeteoTxt').querySelector('small').textContent = 'sposta la mappa su una regione italiana'; $('lnkReg').hidden = true; }
 }
 const findRegion = text => REGIONS.find(R => [R.k].concat(R.alt || []).some(k => text.includes(k)));
+// riserva senza internet: la regione il cui riquadro contiene il punto (il più piccolo, se più d'uno)
+const regionByBox = c => REGIONS.filter(R => c.lng >= R.bb[0] && c.lng <= R.bb[2] && c.lat >= R.bb[1] && c.lat <= R.bb[3])
+  .sort((x, y) => (x.bb[2]-x.bb[0])*(x.bb[3]-x.bb[1]) - (y.bb[2]-y.bb[0])*(y.bb[3]-y.bb[1]))[0] || null;
 let regionKey = '';
 async function updateRegion(){
   const c = map.getCenter();
@@ -884,8 +887,8 @@ async function updateRegion(){
   try {
     const j = await (await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&accept-language=it&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`, 10000)).json();
     const a = j.address || {};
-    setRegion(a.country_code === 'it' ? findRegion([a.state, a.county, a.province].filter(Boolean).join(' ')) : null);
-  } catch(e){}
+    setRegion(a.country_code === 'it' ? (findRegion([a.region, a.state, a.county, a.province].filter(Boolean).join(' ')) || regionByBox(c)) : null);
+  } catch(e){ setRegion(regionByBox(c)); }
 }
 
 /* ===== AGGIORNAMENTI A FINE SPOSTAMENTO (non durante) ===== */

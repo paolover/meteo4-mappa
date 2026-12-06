@@ -26,6 +26,21 @@ Ogni voce ha la sua etichetta e si clicca direttamente. Con ☰ il menu si riduc
   - bollettino di criticità della Protezione Civile, con il livello della zona di allerta al centro della mappa e delle altre zone visibili;
   - se nella zona visibile c'è un'allerta gialla, arancione o rossa, compare un **triangolo lampeggiante** del colore dell'allerta, sia accanto al link sia sull'icona del menu.
 
+## Stazioni: qualità, previsione e storico
+- In basso trovi quante stazioni sono attive sul totale della rete, per esempio "445 attive su 685 stazioni".
+- ★ Una stellina gialla in alto a destra del cerchietto segnala le stazioni di qualità: Davis Vantage Pro 2 (in tutte le varianti di scrittura) e stazioni della rete ARPAV.
+- Toccando una stazione:
+  - **📅 Previsione 7 giorni** mostra cielo, massima e minima, pioggia con la probabilità, vento e raffica per il punto della stazione, più il link alla pagina meteoblue dello stesso punto;
+  - **🗂 Storico dati** apre il database Meteo4 della stazione sul mese corrente, dove puoi scegliere qualsiasi mese e anno.
+
+### Previsioni meteoblue (facoltativo)
+Senza configurare nulla la previsione arriva da Open-Meteo (gratuito, senza chiave). Per usare i dati meteoblue:
+1. registrati su meteoblue e attiva la "Free Weather API" (uso non commerciale);
+2. copia la chiave;
+3. in Cloudflare apri il Worker meteo4-proxy → Settings → Variables and Secrets → Add → tipo Secret, nome `MB_KEY`, valore la chiave → Deploy.
+
+Da quel momento la tabella indica "Previsione meteoblue". Se meteoblue non risponde, l'app torna da sola a Open-Meteo.
+
 ## Prestazioni
 Le stazioni sono disegnate su un unico canvas invece che come centinaia di elementi separati, quindi spostamenti e zoom sono fluidi anche sul telefono. All'avvio i dati dell'ultima visita compaiono subito, poi vengono aggiornati. Radar, satellite e allerte si caricano dopo la mappa.
 
@@ -64,5 +79,7 @@ Il piano gratuito di Windy ha due limiti: le immagini sono in bassa risoluzione 
 - Allerte: bollettino di criticità del Dipartimento della Protezione Civile, archivio pubblico su GitHub.
 - Regione al centro della mappa: OpenStreetMap Nominatim.
 - Confini comunali: ISTAT tramite openpolis/geojson-italy.
+- Previsioni: Open-Meteo (CC BY 4.0) oppure meteoblue.
+- Storico: database Meteo4.
 
 Prima di diffondere l'app pubblicamente è buona norma chiedere il consenso a Meteo4.
