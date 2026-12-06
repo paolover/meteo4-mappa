@@ -33,6 +33,8 @@ a{color:var(--teal)}
 .results button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
 .results button:hover,.results button:focus{background:#eef6f6}
 .btn{height:44px;min-width:44px;border:0;border-radius:12px;background:var(--card);box-shadow:var(--shadow);font-size:20px;cursor:pointer}
+.btn.busy{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
 .btn:focus-visible,.search input:focus-visible,.sbtn:focus-visible{outline:3px solid #ffd84a}
 /* barra laterale con etichette */
 .side{position:fixed;z-index:1001;left:10px;top:var(--top);width:var(--side);max-height:calc(100vh - var(--top) - 96px);overflow:auto;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain}
@@ -66,6 +68,11 @@ body.collapsed .lbl,body.collapsed .sec,body.collapsed .zone,body.collapsed .ale
 .opt:hover{background:var(--soft)}
 .opt input{width:18px;height:18px;margin:0;accent-color:var(--teal);flex:none}
 .opt small{display:block;color:var(--muted);font-size:12px}
+.histrow{display:flex;gap:8px;margin:4px 0 8px}
+.histrow input{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.note{font-size:12px;color:var(--muted);margin:8px 4px}
+.sbtn.live{margin-top:4px;border:1px solid var(--teal)}
+body.hist .bottom .legend{outline:2px solid #f5b800}
 .note{color:var(--muted);font-size:12px;margin:8px 0 0}
 .fly hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .fly input[type=range]{width:100%;accent-color:var(--teal)}
@@ -179,6 +186,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnSat" type="button" data-fly="flySat" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4.5 9.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3"/><path d="M17 4a4 4 0 0 1 3 3"/></svg></span><span class="lbl">Satellite<small id="satLbl">spento</small></span>
   </button>
+  <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
+  </button>
   <button class="sbtn" id="btnCom" type="button" aria-pressed="true">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5l6-2 5 3 5-2v15l-5 2-5-3-6 2z"/><path d="M10 3v15M15 6v15" stroke-dasharray="2 2"/></svg></span><span class="lbl">Confini comunali<small id="comLbl">visibili da zoom 9</small></span>
   </button>
@@ -191,6 +201,14 @@ dialog .pri{background:var(--teal);color:#fff}
   <a class="sbtn" id="lnkReg" href="#" target="_blank" rel="noopener" hidden><span class="ico">⚠</span><span class="lbl" id="lnkRegTxt">Allerte della Regione</span></a>
   <div class="alertbox" id="alertBox">Caricamento del bollettino…</div>
 </aside>
+
+<section class="fly" id="flyHist" aria-label="Dati per data">
+  <header><h2>Dati di un giorno</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div class="histrow"><input type="date" id="histDate" aria-label="Data"><button class="play" id="histGo" type="button">Mostra</button></div>
+  <div id="histParamList" role="radiogroup"></div>
+  <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima ci sono per ieri e per i giorni già archiviati dall'app.</p>
+  <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
+</section>
 
 <section class="fly" id="flyParam" aria-label="Stazioni">
   <header><h2>Valore nei cerchietti</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
@@ -272,27 +290,27 @@ const CONFIG = {
 };
 // regioni: codice ISTAT, area [ovest, sud, est, nord], bollettino meteo regionale, pagina regionale delle allerte
 const REGIONS = [
-  { n: 1, k: 'Piemonte', bb: [6.63, 44.06, 9.21, 46.46], meteo: ['ARPA Piemonte', 'https://www.arpa.piemonte.it/'] },
-  { n: 2, k: 'Aosta', name: "Valle d'Aosta", bb: [6.8, 45.47, 7.94, 45.99], meteo: ["Centro funzionale Valle d'Aosta", 'https://presidi2.regione.vda.it/'] },
-  { n: 3, k: 'Lombardia', bb: [8.5, 44.68, 11.43, 46.64], meteo: ['ARPA Lombardia', 'https://www.arpalombardia.it/'] },
-  { n: 4, k: 'Trento', name: 'Trentino', bb: [10.39, 45.67, 12.48, 47.09], meteo: ['Meteotrentino', 'https://www.meteotrentino.it/'] },
-  { n: 4, k: 'Bolzano', alt: ['Alto Adige', 'Südtirol'], name: 'Alto Adige', bb: [10.39, 45.67, 12.48, 47.09], meteo: ['Meteo Alto Adige', 'https://meteo.provincia.bz.it/'] },
-  { n: 5, k: 'Veneto', bb: [10.62, 44.79, 13.1, 46.68], meteo: ['ARPAV – bollettini meteo', 'https://www.arpa.veneto.it/dati-ambientali/bollettini'], alert: ['Centro Funzionale Veneto', 'https://www.regione.veneto.it/avvisiCFD'] },
-  { n: 6, k: 'Friuli', name: 'Friuli Venezia Giulia', bb: [12.32, 45.58, 13.92, 46.65], meteo: ['OSMER – ARPA FVG', 'https://www.meteo.fvg.it/'] },
-  { n: 7, k: 'Liguria', bb: [7.5, 43.78, 10.07, 44.68], meteo: ['ARPAL Liguria', 'https://www.arpal.liguria.it/'] },
-  { n: 8, k: 'Emilia', name: 'Emilia-Romagna', bb: [9.2, 43.73, 12.75, 45.14], meteo: ['ARPAE – meteo', 'https://www.arpae.it/it/temi-ambientali/meteo'], alert: ['Allerta Meteo Emilia-Romagna', 'https://allertameteo.regione.emilia-romagna.it/allerte-e-bollettini'] },
-  { n: 9, k: 'Toscana', bb: [9.69, 42.24, 12.37, 44.47], meteo: ['LaMMA Toscana', 'https://www.lamma.toscana.it/'] },
-  { n: 10, k: 'Umbria', bb: [11.89, 42.36, 13.26, 43.62], meteo: ['ARPA Umbria', 'https://www.arpa.umbria.it/'] },
-  { n: 11, k: 'Marche', bb: [12.19, 42.69, 13.92, 43.97], meteo: ['Protezione Civile Marche', 'https://www.regione.marche.it/Regione-Utile/Protezione-Civile'] },
-  { n: 12, k: 'Lazio', bb: [11.45, 40.79, 14.03, 42.84], meteo: ['Protezione Civile Lazio', 'https://protezionecivile.regione.lazio.it/'] },
-  { n: 13, k: 'Abruzzo', bb: [13.02, 41.68, 14.78, 42.89], meteo: ['Allarmeteo Abruzzo', 'https://allarmeteo.regione.abruzzo.it/'] },
-  { n: 14, k: 'Molise', bb: [13.94, 41.36, 15.16, 42.07], meteo: ['Protezione Civile Molise', 'https://www.protezionecivile.molise.it/'] },
-  { n: 15, k: 'Campania', bb: [13.76, 39.99, 15.81, 41.51], meteo: ['Centro Funzionale Campania', 'https://centrofunzionale.regione.campania.it/'] },
-  { n: 16, k: 'Puglia', bb: [14.93, 39.79, 18.52, 42.12], meteo: ['ARPA Puglia', 'https://www.arpa.puglia.it/'] },
-  { n: 17, k: 'Basilicata', bb: [15.34, 39.89, 16.87, 41.14], meteo: ['Centro Funzionale Basilicata', 'https://centrofunzionale.regione.basilicata.it/'] },
-  { n: 18, k: 'Calabria', bb: [15.63, 37.92, 17.2, 40.14], meteo: ['ARPACAL – Centro Funzionale', 'https://www.cfd.calabria.it/'] },
-  { n: 19, k: 'Sicilia', bb: [11.93, 35.49, 15.65, 38.81], meteo: ['Regione Siciliana', 'https://www.regione.sicilia.it/'] },
-  { n: 20, k: 'Sardegna', bb: [8.13, 38.86, 9.83, 41.31], meteo: ['ARPAS Sardegna', 'https://www.sardegnaambiente.it/arpas/'] }
+  { n: 1, k: 'Piemonte', bb: [6.63, 44.06, 9.21, 46.46], meteo: ['ARPA Piemonte', 'https://www.arpa.piemonte.it/'], alert: ['Allerte – Centro Funzionale ARPA Piemonte', 'https://www.arpa.piemonte.it/bollettini/elenco-bollettini'] },
+  { n: 2, k: 'Aosta', name: "Valle d'Aosta", bb: [6.8, 45.47, 7.94, 45.99], meteo: ["Centro funzionale Valle d'Aosta", 'https://presidi2.regione.vda.it/'], alert: ['Allerte – Centro Funzionale VdA', 'https://cf.regione.vda.it/'] },
+  { n: 3, k: 'Lombardia', bb: [8.5, 44.68, 11.43, 46.64], meteo: ['ARPA Lombardia', 'https://www.arpalombardia.it/'], alert: ['Allerte – AllertaLOM Lombardia', 'https://www.allertalom.regione.lombardia.it/'] },
+  { n: 4, k: 'Trento', name: 'Trentino', bb: [10.39, 45.67, 12.48, 47.09], meteo: ['Meteotrentino', 'https://www.meteotrentino.it/'], alert: ['Allerte – Protezione Civile Trentino', 'https://www.protezionecivile.tn.it/'] },
+  { n: 4, k: 'Bolzano', alt: ['Alto Adige', 'Südtirol'], name: 'Alto Adige', bb: [10.39, 45.67, 12.48, 47.09], meteo: ['Meteo Alto Adige', 'https://meteo.provincia.bz.it/'], alert: ['Allerte – Centro Funzionale Alto Adige', 'https://allerte.provincia.bz.it/'] },
+  { n: 5, k: 'Veneto', bb: [10.62, 44.79, 13.1, 46.68], meteo: ['ARPAV – bollettini meteo', 'https://www.arpa.veneto.it/dati-ambientali/bollettini'], alert: ['Allerte – Centro Funzionale Veneto', 'https://www.regione.veneto.it/avvisiCFD'] },
+  { n: 6, k: 'Friuli', name: 'Friuli Venezia Giulia', bb: [12.32, 45.58, 13.92, 46.65], meteo: ['OSMER – ARPA FVG', 'https://www.meteo.fvg.it/'], alert: ['Allerte – Protezione Civile FVG', 'https://www.protezionecivile.fvg.it/'] },
+  { n: 7, k: 'Liguria', bb: [7.5, 43.78, 10.07, 44.68], meteo: ['ARPAL Liguria', 'https://www.arpal.liguria.it/'], alert: ['Allerte – AllertaLiguria', 'https://allertaliguria.regione.liguria.it/'] },
+  { n: 8, k: 'Emilia', name: 'Emilia-Romagna', bb: [9.2, 43.73, 12.75, 45.14], meteo: ['ARPAE – meteo', 'https://www.arpae.it/it/temi-ambientali/meteo'], alert: ['Allerte – Allerta Meteo Emilia-Romagna', 'https://allertameteo.regione.emilia-romagna.it/allerte-e-bollettini'] },
+  { n: 9, k: 'Toscana', bb: [9.69, 42.24, 12.37, 44.47], meteo: ['LaMMA Toscana', 'https://www.lamma.toscana.it/'], alert: ['Allerte – Centro Funzionale Toscana', 'https://cfr.toscana.it/'] },
+  { n: 10, k: 'Umbria', bb: [11.89, 42.36, 13.26, 43.62], meteo: ['ARPA Umbria', 'https://www.arpa.umbria.it/'], alert: ['Allerte – Centro Funzionale Umbria', 'https://cfumbria.regione.umbria.it/'] },
+  { n: 11, k: 'Marche', bb: [12.19, 42.69, 13.92, 43.97], meteo: ['Protezione Civile Marche', 'https://www.regione.marche.it/Regione-Utile/Protezione-Civile'], alert: ['Allerte – Allerta Meteo Marche', 'https://allertameteo.regione.marche.it/'] },
+  { n: 12, k: 'Lazio', bb: [11.45, 40.79, 14.03, 42.84], meteo: ['Protezione Civile Lazio', 'https://protezionecivile.regione.lazio.it/'], alert: ['Allerte – Centro Funzionale Lazio', 'https://regione.lazio.it/protezione-civile/centro-funzionale-regionale'] },
+  { n: 13, k: 'Abruzzo', bb: [13.02, 41.68, 14.78, 42.89], meteo: ['Allarmeteo Abruzzo', 'https://allarmeteo.regione.abruzzo.it/'], alert: ['Allerte – Allarmeteo Abruzzo', 'https://allarmeteo.regione.abruzzo.it/'] },
+  { n: 14, k: 'Molise', bb: [13.94, 41.36, 15.16, 42.07], meteo: ['Protezione Civile Molise', 'https://www.protezionecivile.molise.it/'], alert: ['Allerte – Protezione Civile Molise', 'https://www.protezionecivile.molise.it/'] },
+  { n: 15, k: 'Campania', bb: [13.76, 39.99, 15.81, 41.51], meteo: ['Centro Funzionale Campania', 'https://centrofunzionale.regione.campania.it/'], alert: ['Allerte – Centro Funzionale Campania', 'https://centrofunzionale.regione.campania.it/'] },
+  { n: 16, k: 'Puglia', bb: [14.93, 39.79, 18.52, 42.12], meteo: ['ARPA Puglia', 'https://www.arpa.puglia.it/'], alert: ['Allerte – Protezione Civile Puglia', 'https://protezionecivile.puglia.it/'] },
+  { n: 17, k: 'Basilicata', bb: [15.34, 39.89, 16.87, 41.14], meteo: ['Centro Funzionale Basilicata', 'https://centrofunzionale.regione.basilicata.it/'], alert: ['Allerte – Centro Funzionale Basilicata', 'https://centrofunzionale.regione.basilicata.it/'] },
+  { n: 18, k: 'Calabria', bb: [15.63, 37.92, 17.2, 40.14], meteo: ['ARPACAL – Centro Funzionale', 'https://www.cfd.calabria.it/'], alert: ['Allerte – Centro Funzionale Calabria', 'https://www.cfd.calabria.it/'] },
+  { n: 19, k: 'Sicilia', bb: [11.93, 35.49, 15.65, 38.81], meteo: ['Regione Siciliana', 'https://www.regione.sicilia.it/'], alert: ['Allerte – Protezione Civile Sicilia', 'https://www.protezionecivilesicilia.it/'] },
+  { n: 20, k: 'Sardegna', bb: [8.13, 38.86, 9.83, 41.31], meteo: ['ARPAS Sardegna', 'https://www.sardegnaambiente.it/arpas/'], alert: ['Allerte – Protezione Civile Sardegna', 'https://www.sardegnaambiente.it/protezionecivile/'] }
 ];
 
 const store = {
@@ -348,6 +366,17 @@ const PARAMS = [
   { k: 'WET_BULB', name: 'Bulbo umido', scale: 'temp', dec: 1 }
 ];
 const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
+// modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione]
+const HPARAMS = [
+  { k: 'tmin', i: 0, name: 'Temperatura minima', scale: 'temp', dec: 1 }, { k: 'tmed', i: 1, name: 'Temperatura media', scale: 'temp', dec: 1 },
+  { k: 'tmax', i: 2, name: 'Temperatura massima', scale: 'temp', dec: 1 }, { k: 'rain', i: 3, name: 'Pioggia del giorno', scale: 'rain', dec: 1 },
+  { k: 'wmed', i: 4, name: 'Vento medio', scale: 'wind', dec: 0 }, { k: 'gust', i: 5, name: 'Raffica massima', scale: 'wind', dec: 0 }
+];
+const HP = k => HPARAMS.find(p => p.k === k) || HPARAMS[2];
+let hist = null;              // { d, full, src, vals: Map(chiave stazione -> valori) }
+let hparam = HP(store.get('hparam')).k;
+const nkey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const histVal = x => { const a = hist && hist.vals.get(x.k); return a ? a[HP(hparam).i] : null; };
 let param = P(store.get('param')).k;
 const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
 function colorFor(scale, v){
@@ -407,18 +436,20 @@ const StationRenderer = L.Renderer.extend({
 const stnRenderer = new StationRenderer();
 function drawStations(ctx, b){
   drawn = [];
-  const p = P(param), compact = map.getZoom() < 8;
+  const p = hist ? HP(hparam) : P(param), compact = map.getZoom() < 8;
   ctx.font = '700 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const x of stations){
-    if (x.off && !showOff) continue;
+    if (!hist && x.off && !showOff) continue;
     const pt = map.latLngToLayerPoint(x.ll);
     if (pt.x < b.min.x - 30 || pt.y < b.min.y - 30 || pt.x > b.max.x + 30 || pt.y > b.max.y + 30) continue;
-    const v = num(x.st[param]);
-    const c = x.off ? '#7d8388' : colorFor(p.scale, v);
+    const v = hist ? histVal(x) : num(x.st[param]);
+    if (hist && v == null) continue;
+    const off = x.off && !hist;
+    const c = off ? '#7d8388' : colorFor(p.scale, v);
     if (compact){
       ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, 6.2832);
-      ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(x.off ? [2, 2] : []); ctx.stroke();
+      ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(off ? [2, 2] : []); ctx.stroke();
       if (x.q) star(ctx, pt.x + 6, pt.y - 6, 4.5);
       drawn.push({ x: pt.x, y: pt.y, rw: 8, rh: 8, s: x });
       continue;
@@ -427,7 +458,7 @@ function drawStations(ctx, b){
     const w = Math.max(30, ctx.measureText(label).width + 12), h = 30, r = 15;
     const path = () => { ctx.beginPath(); ctx.moveTo(pt.x - w/2 + r, pt.y - r); ctx.arcTo(pt.x + w/2, pt.y - r, pt.x + w/2, pt.y + r, r); ctx.arcTo(pt.x + w/2, pt.y + r, pt.x - w/2, pt.y + r, r); ctx.arcTo(pt.x - w/2, pt.y + r, pt.x - w/2, pt.y - r, r); ctx.arcTo(pt.x - w/2, pt.y - r, pt.x + w/2, pt.y - r, r); ctx.closePath(); };
     ctx.save(); ctx.translate(0, 1.5); path(); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill(); ctx.restore();
-    path(); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(x.off ? [3, 2] : []); ctx.stroke();
+    path(); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(off ? [3, 2] : []); ctx.stroke();
     ctx.fillStyle = textOn(c); ctx.fillText(label, pt.x, pt.y + .5);
     if (x.q) star(ctx, pt.x + w/2 - 3, pt.y - r + 2, 6.5);
     drawn.push({ x: pt.x, y: pt.y, rw: w/2 + 1, rh: h/2 + 1, s: x });
@@ -440,6 +471,7 @@ function hit(lp){
   return null;
 }
 function card(st, full, off, q, ll){
+  if (hist) return histCard(st, q);
   const deg = dirDeg(st.WIND_DIR);
   const arrow = deg == null ? '' : el('span', { className: 'arrow', textContent: '↓', title: 'Provenienza ' + st.WIND_DIR, style: `transform:rotate(${deg}deg)` });
   const rows = [
@@ -562,7 +594,8 @@ function setStations(data){
     const lat = num(st.Lat), lon = num(st.Long);
     if (lat == null || lon == null) return;
     st._name = decode(st.Paese || 'Stazione');
-    list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st) });
+    st._k = nkey(st._name + (st.Provincia ? ' (' + st.Provincia + ')' : ''));
+    list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st), k: st._k });
   });
   add(data.reteoff, true); add(data.rete, false);   // le attive disegnate sopra
   stations = list; redraw();
@@ -665,9 +698,9 @@ function setCamStatus(){
 function drawLegend(){
   $('paramLbl').textContent = P(param).name;
   if (mode === 'webcam'){ setCamStatus(); return; }
-  const p = P(param), sc = SCALES[p.scale], s = sc.stops, lo = s[0][0], hi = s[s.length-1][0];
-  $('legOff').style.display = showOff ? '' : 'none';
-  $('legTitle').textContent = p.name + ' (' + sc.unit + ')';
+  const p = hist ? HP(hparam) : P(param), sc = SCALES[p.scale], s = sc.stops, lo = s[0][0], hi = s[s.length-1][0];
+  $('legOff').style.display = showOff && !hist ? '' : 'none';
+  $('legTitle').textContent = p.name + ' (' + sc.unit + ')' + (hist ? ' · ' + itDate(hist.d) : '');
   $('bar').style.height = ''; $('bar').style.background = 'linear-gradient(90deg,' + s.map(([v, c]) => `${c} ${((v - lo) / (hi - lo) * 100).toFixed(1)}%`).join(',') + ')';
   const ticks = $('ticks'); ticks.textContent = '';
   [s[0], s[Math.floor(s.length / 2)], s[s.length - 1]].forEach(([v]) => ticks.append(el('span', { textContent: String(v) })));
@@ -895,12 +928,15 @@ async function updateRegion(){
 let moveTimer;
 map.on('moveend', () => {
   clearTimeout(moveTimer);
-  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam') loadWindy(); }, 350);
+  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam') loadWindy(); if (hist && !hist.full) loadHistVisible(); }, 350);
 });
 map.on('zoomend', () => { if (comuniLayer._map) styleComuni(); });
 
 /* ===== DATI DELLE STAZIONI ===== */
 const setStatus = (t, err) => { $('status').textContent = t; $('status').className = err ? 'err' : ''; };
+let baseStatus = '';
+const setBase = t => { baseStatus = t; setStatus(t); };
+const restoreStatus = () => { if (baseStatus) setStatus(baseStatus); };
 let loading = false;
 async function load(){
   if (loading) return; loading = true; setStatus('Aggiornamento…');
@@ -911,7 +947,7 @@ async function load(){
       if (!data || !Array.isArray(data.rete)) throw new Error('formato');
       lastData = data; setStations(data);
       idle(() => store.set('cache', JSON.stringify({ t: Date.now(), data })));
-      setStatus(`${data.rete.length} attive su ${data.rete.length + (data.reteoff || []).length} stazioni · agg. ${hhmm(Date.now())}`);
+      if (hist) histStatus(); else setBase(`${data.rete.length} attive su ${data.rete.length + (data.reteoff || []).length} stazioni · agg. ${hhmm(Date.now())}`);
       loading = false; if (mode === 'webcam') loadCams(); return;
     } catch(e){}
   }
@@ -922,6 +958,92 @@ async function load(){
 // avvio immediato con gli ultimi dati salvati (poi si aggiornano)
 let cacheTime = 0;
 try { const c = JSON.parse(store.get('cache')); if (c && c.data){ lastData = c.data; cacheTime = c.t; setStations(c.data); setStatus(`${c.data.rete.length} attive su ${c.data.rete.length + (c.data.reteoff || []).length} stazioni · dati delle ${hhmm(c.t)}, aggiornamento…`); } } catch(e){}
+
+/* ===== DATI DI UN GIORNO ===== */
+const itDate = d => d.split('-').reverse().join('/');
+const isoDay = t => { const z = new Date(t); return z.getFullYear() + '-' + String(z.getMonth() + 1).padStart(2, '0') + '-' + String(z.getDate()).padStart(2, '0'); };
+const monthCache = new Map();      // "id:anno:mese" -> Promise dei giorni
+function histStatus(){
+  if (!hist) return;
+  const n = hist.vals.size;
+  if (hist.loading) return setBase(`Dati del ${itDate(hist.d)}: caricamento…`);
+  if (hist.full) return setBase(`Dati del ${itDate(hist.d)} · ${n} stazioni · archivio Meteo4`);
+  if (map.getZoom() < 8 && !n) return setBase(`Dati del ${itDate(hist.d)}: avvicina la mappa per caricare le stazioni`);
+  setBase(`Dati del ${itDate(hist.d)} · ${n} stazioni in vista (temperatura e pioggia)` + (hist.pending ? ' · caricamento…' : ''));
+}
+function histCard(st, q){
+  const a = (hist && hist.vals.get(st._k)) || [];
+  const f = (v, u, d = 1) => v == null ? 'n.d.' : (+v).toFixed(d) + ' ' + u;
+  const rows = [['tmin', 'Minima', f(a[0], '°C')], ['tmed', 'Media', f(a[1], '°C')], ['tmax', 'Massima', f(a[2], '°C')], ['rain', 'Pioggia', f(a[3], 'mm')],
+    ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : '')], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
+  const [y, m] = hist.d.split('-').map(Number), id = parseInt(st.ID, 10);
+  const foot = el('div', { className: 'foot' });
+  if (id > 0) foot.append(el('a', { href: `https://www.meteo4.com/stazioni/rete/Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`, target: '_blank', rel: 'noopener', textContent: 'Tutto il mese nel database Meteo4 ›' }));
+  const prov = st.Provincia ? ' (' + st.Provincia + ')' : '';
+  return el('div', { className: 'card' }, [
+    el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★' }) : '', el('small', { textContent: 'Riepilogo del ' + itDate(hist.d) })]),
+    el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === hparam ? 'sel' : '' }, [el('td', { textContent: n }), el('td', { textContent: v })]))),
+    foot
+  ]);
+}
+async function loadHist(d){
+  hist = { d, full: false, vals: new Map(), loading: true, pending: 0 };
+  document.body.classList.add('hist'); $('histLbl').textContent = itDate(d); $('btnHist').setAttribute('aria-pressed', 'true'); $('histOff').hidden = false;
+  if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
+  map.closePopup(); histStatus(); redraw(); drawLegend();
+  let j = null;
+  try { const base = proxyBase(); if (base) j = await (await fetchT(base + 'day?d=' + d, 20000)).json(); } catch(e){}
+  if (!hist || hist.d !== d) return;
+  hist.loading = false;
+  if (j && j.full && j.rows){
+    hist.full = true;
+    for (const x of stations) if (j.rows[x.k]) hist.vals.set(x.k, j.rows[x.k]);
+  } else loadHistVisible();
+  histStatus(); redraw();
+}
+let histRaf = 0;
+async function loadHistVisible(){
+  if (!hist || hist.full || hist.loading) return;
+  if (map.getZoom() < 8) return histStatus();
+  const [y, m, day] = hist.d.split('-').map(Number), d0 = hist.d, base = proxyBase();
+  if (!base) return;
+  const b = map.getBounds().pad(0.1), c = map.getCenter();
+  const todo = stations.filter(x => !hist.vals.has(x.k) && parseInt(x.st.ID, 10) > 0 && b.contains(x.ll))
+    .sort((p, q) => c.distanceTo(p.ll) - c.distanceTo(q.ll)).slice(0, 150);
+  let i = 0;
+  const worker = async () => {
+    while (i < todo.length){
+      const x = todo[i++]; if (!hist || hist.d !== d0) return;
+      const key = x.st.ID + ':' + y + ':' + m;
+      if (!monthCache.has(key)) monthCache.set(key, fetchT(`${base}month?id=${parseInt(x.st.ID, 10)}&y=${y}&m=${m}`, 20000).then(r => r.json()).then(j => j.days || {}).catch(() => { monthCache.delete(key); return {}; }));
+      hist.pending++; histStatus();
+      const days = await monthCache.get(key);
+      if (!hist || hist.d !== d0) return;
+      hist.pending--;
+      const v = days[day]; if (v) hist.vals.set(x.k, [v[0], v[1], v[2], v[3], null, null, null]);
+      cancelAnimationFrame(histRaf); histRaf = requestAnimationFrame(() => { redraw(); histStatus(); });
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  histStatus();
+}
+function stopHist(){
+  hist = null; document.body.classList.remove('hist');
+  $('histLbl').textContent = 'tempo reale'; $('btnHist').setAttribute('aria-pressed', 'false'); $('histOff').hidden = true;
+  map.closePopup(); redraw(); drawLegend(); load();
+}
+(() => {
+  const inp = $('histDate'), yest = isoDay(Date.now() - 864e5);
+  inp.max = yest; inp.min = '1985-01-01'; inp.value = yest;
+  $('histGo').addEventListener('click', () => { if (inp.value && inp.value <= yest) loadHist(inp.value); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('histGo').click(); });
+  $('histOff').addEventListener('click', () => { openFly(null); stopHist(); });
+  HPARAMS.forEach(p => {
+    const i = el('input', { type: 'radio', name: 'hparam', value: p.k, checked: p.k === hparam });
+    i.addEventListener('change', () => { hparam = p.k; store.set('hparam', hparam); redraw(); drawLegend(); });
+    $('histParamList').append(el('label', { className: 'opt' }, [i, el('span', { textContent: p.name + ' (' + SCALES[p.scale].unit + ')' })]));
+  });
+})();
 
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
@@ -984,14 +1106,29 @@ q.addEventListener('input', () => {
 q.addEventListener('keydown', e => { if (e.key === 'Enter'){ const b = res.querySelector('button:not([disabled])'); if (b) b.click(); } if (e.key === 'Escape') res.style.display = 'none'; });
 let me;
 function locate(auto){
-  if (!navigator.geolocation){ if (!auto) setStatus('Geolocalizzazione non disponibile', true); return; }
-  navigator.geolocation.getCurrentPosition(p => {
+  if (!navigator.geolocation){ if (!auto) setStatus('Geolocalizzazione non disponibile su questo dispositivo', true); return; }
+  if (!auto){ setStatus('Ricerca della tua posizione…'); $('locate').classList.add('busy'); }
+  const done = () => $('locate').classList.remove('busy');
+  const ok = p => {
+    done();
     const ll = L.latLng(p.coords.latitude, p.coords.longitude);
-    if (auto && !CONFIG.ITALY.contains(ll)) return;     // all'apertura si centra solo se sei in Italia
+    const inItaly = CONFIG.ITALY.contains(ll);
+    if (auto && !inItaly) return;                       // all'apertura si centra solo se sei in Italia
+    if (!map.options.maxBounds.contains(ll)){ setStatus('Sei fuori dall\'area coperta dalla mappa', true); return; }
     if (me) map.removeLayer(me);
     me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1, pane: 'stations', interactive: false }).addTo(map);
-    map.setView(ll, auto ? 10 : 11);
-  }, () => { if (!auto) setStatus('Posizione non concessa', true); }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+    map.setView(ll, auto ? 10 : Math.max(map.getZoom(), 12), { animate: !auto });
+    if (!auto){ setStatus('Sei qui (precisione circa ' + Math.round(p.coords.accuracy) + ' m)'); setTimeout(restoreStatus, 4000); }
+  };
+  const fail = err => {
+    done(); if (auto) return;
+    setStatus(err && err.code === 1 ? 'Posizione non consentita: abilitala per questo sito nelle impostazioni del browser o del telefono' : 'Posizione non disponibile, riprova all\'aperto o con il GPS attivo', true);
+  };
+  // primo tentativo veloce (rete/cache); se non basta, secondo tentativo con il GPS
+  navigator.geolocation.getCurrentPosition(ok, err => {
+    if (err.code === 1) return fail(err);
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
 }
 $('locate').addEventListener('click', () => locate(false));
 const dlg = $('dlg');
@@ -1011,6 +1148,8 @@ locate(true);
 if (radarKind) updateRadar(); else $('radarLbl').textContent = 'spento';
 if (satKind) updateSat(); else $('satLbl').textContent = 'spento';
 idle(() => { loadDpc(); updateRegion(); updateComuni(); });
+// ogni apertura dell'app aiuta a riempire l'archivio giornaliero (dati di ieri, una richiesta leggera e in cache)
+setTimeout(() => { const b = proxyBase(); if (b) fetch(b + 'day?d=' + isoDay(Date.now() - 864e5)).catch(() => {}); }, 8000);
 const tick = () => { if (document.hidden) return; load(); if (radarKind && !animTimer) updateRadar(); if (satKind) updateSat(); };
 setInterval(tick, CONFIG.REFRESH_MIN * 60000);
 setInterval(loadDpc, 30 * 60000);

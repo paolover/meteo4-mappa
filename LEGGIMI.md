@@ -41,6 +41,17 @@ Senza configurare nulla la previsione arriva da Open-Meteo (gratuito, senza chia
 
 Da quel momento la tabella indica "Previsione meteoblue". Se meteoblue non risponde, l'app torna da sola a Open-Meteo.
 
+## Dati di un giorno (menu "Dati per data")
+Scegli una data nel calendario e premi **Mostra**: i cerchietti riportano il valore scelto per quel giorno, tra minima, media o massima di temperatura, pioggia, vento medio e raffica massima. Toccando una stazione vedi il riepilogo completo del giorno. Con **Torna al tempo reale** si ritorna ai dati in diretta.
+- **Ieri e i giorni già archiviati**: tutte le stazioni con tutti i valori, vento compreso. Il proxy salva ogni giorno in un archivio (Cloudflare KV `ARCHIVE`, namespace `meteo4-archivio`), quindi questi giorni aumentano col tempo.
+- **Date precedenti**: minime, medie, massime e pioggia vengono dal database storico Meteo4 e si caricano per le stazioni in vista (zoom 8 o più). Il database storico di Meteo4 non contiene il vento.
+
+### Salvataggio notturno automatico (consigliato)
+L'archivio si riempie già quando qualcuno apre l'app. Per essere sicuri che nessun giorno vada perso:
+1. in Cloudflare apri il Worker meteo4-proxy, poi Settings → Trigger events → Cron triggers → Add;
+2. scegli "Cron expression" e scrivi `30 1,5 * * *`, cioè ogni notte alle 02:30 e alle 06:30 ora italiana;
+3. premi Add.
+
 ## Prestazioni
 Le stazioni sono disegnate su un unico canvas invece che come centinaia di elementi separati, quindi spostamenti e zoom sono fluidi anche sul telefono. All'avvio i dati dell'ultima visita compaiono subito, poi vengono aggiornati. Radar, satellite e allerte si caricano dopo la mappa.
 
@@ -80,6 +91,6 @@ Il piano gratuito di Windy ha due limiti: le immagini sono in bassa risoluzione 
 - Regione al centro della mappa: OpenStreetMap Nominatim.
 - Confini comunali: ISTAT tramite openpolis/geojson-italy.
 - Previsioni: Open-Meteo (CC BY 4.0) oppure meteoblue.
-- Storico: database Meteo4.
+- Storico: database Meteo4 e pagina "Dati di ieri" di Meteo4, archiviata ogni giorno dal proxy.
 
 Prima di diffondere l'app pubblicamente è buona norma chiedere il consenso a Meteo4.
