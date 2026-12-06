@@ -5,6 +5,10 @@
 //  GET /dpc              {id}: codice dell'ultimo bollettino di criticità DPC (es. 20261205_1404), cache 15 min
 //  GET /windy?n=&s=&e=&w=&z=   webcam Windy nell'area (serve il segreto WINDY_KEY), cache 5 min
 //  GET /fc?lat=&lon=     previsione 7 giorni: meteoblue se c'è il segreto MB_KEY, altrimenti Open-Meteo (cache 1 ora)
+//  GET /day?d=AAAA-MM-GG riepilogo giornaliero di tutte le stazioni (min/med/max, pioggia, vento, raffica)
+//                        dall'archivio KV (ARCHIVE) oppure, per ieri, dalla pagina "Dati di ieri" di Meteo4
+//  GET /month?id=&y=&m=  dati giornalieri di una stazione dal database Meteo4 (temperatura e pioggia)
+//  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
 
 const SOURCE = 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.json';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -74,6 +78,45 @@ async function forecastOpenMeteo(lat, lon) {
   }));
 }
 
+
+/* ===== ARCHIVIO GIORNALIERO ===== */
+const BASE = 'https://www.meteo4.com/stazioni/rete/';
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', agrave: 'à', egrave: 'è', eacute: 'é', igrave: 'ì', ograve: 'ò', ugrave: 'ù' };
+const clean = h => h.replace(/<[^>]*>/g, ' ').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&(\w+);/g, (m, n) => ENT[n.toLowerCase()] ?? m).replace(/\s+/g, ' ').trim();
+const nkey = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const fnum = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+async function getText(url) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('Meteo4 ' + r.status);
+  const buf = await r.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+}
+// righe di tabella senza tabelle annidate
+const rowsOf = html => [...html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => clean(c[1])));
+
+async function fetchYesterday() {
+  const html = await getText(BASE + 'datidieri.php');
+  const dm = clean(html).match(/Dati di ieri,?\s+\w+\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
+  if (!dm) throw new Error('data non trovata');
+  const d = `${dm[3]}-${String(MESI.indexOf(dm[2].toLowerCase()) + 1).padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+  const rows = {};
+  for (const c of rowsOf(html)) {
+    if (c.length < 16 || fnum(c[1]) == null) continue;
+    const [name, tmin, tmed, tmax, , , , , , , wmed, wmax, gust, dir, rain] = c;
+    const w = [fnum(wmed), fnum(wmax), fnum(gust)];
+    const noWind = w.every(v => !v);                       // tutto 0: anemometro assente
+    rows[nkey(name)] = [fnum(tmin), fnum(tmed), fnum(tmax), fnum(rain), noWind ? null : w[0], noWind ? null : w[2], noWind ? null : dir];
+  }
+  if (Object.keys(rows).length < 50) throw new Error('tabella incompleta');
+  return { d, rows };
+}
+async function archiveYesterday(env) {
+  const day = await fetchYesterday();
+  if (env.ARCHIVE) await env.ARCHIVE.put('day:' + day.d, JSON.stringify(day.rows));
+  return day;
+}
+
 function withCors(res) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
@@ -133,6 +176,43 @@ export default {
       return withCors(res);
     }
 
+    if (p === '/day') {
+      const d = url.searchParams.get('d') || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return json({ error: 'data non valida' }, 400, 0);
+      if (env.ARCHIVE) {
+        const v = await env.ARCHIVE.get('day:' + d);
+        if (v) return new Response(`{"d":"${d}","full":true,"src":"archivio","rows":${v}}`, { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
+      }
+      const res = await cached(ctx, 'ieri', 1800, async () => {
+        try { const day = await archiveYesterday(env); return json(day); } catch (e) { return json({ error: String(e.message || e) }, 502); }
+      });
+      if (res.ok) {
+        const day = await res.clone().json();
+        if (day.d === d) return withCors(json({ d, full: true, src: 'ieri', rows: day.rows }, 200, 1800));
+      }
+      return json({ d, full: false, archive: !!env.ARCHIVE }, 200, 600);
+    }
+
+    if (p === '/month') {
+      const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
+      if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
+      const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
+      const res = await cached(ctx, `month:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
+        try {
+          const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
+          const days = {};
+          for (const c of rowsOf(html)) {
+            if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
+            const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10])];
+            if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
+            days[+c[0]] = v;
+          }
+          return json({ id, y, m, days });
+        } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+      });
+      return withCors(res);
+    }
+
     if (p === '/windy') {
       if (!env.WINDY_KEY) return json({ error: 'WINDY_KEY non configurata' }, 501, 0);
       const q = ['n', 's', 'e', 'w'].map(k => (+url.searchParams.get(k)).toFixed(2));
@@ -159,5 +239,10 @@ export default {
     // dati Meteo4
     const res = await getData(ctx);
     return res.ok ? withCors(res) : json({ error: 'Meteo4 non raggiungibile' }, 502, 0);
+  },
+
+  // Cron Trigger notturno: archivia i dati di ieri (serve il KV ARCHIVE)
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(archiveYesterday(env).catch(() => {}));
   }
 };
