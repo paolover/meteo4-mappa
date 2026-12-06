@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meteo4 Mappa</title>
+<meta name="description" content="Stazioni meteo della rete Meteo4, webcam, radar, satellite e allerte in una mappa">
+<meta name="theme-color" content="#0b5d63">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Meteo4">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--teal:#0b5d63;--ink:#14161a;--card:#fff;--muted:#5b6670;--line:#dfe4e8;--shadow:0 6px 24px rgba(0,0,0,.18);--top:calc(env(safe-area-inset-top) + 62px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#e9eef0}
+#map{position:fixed;inset:0}
+button{font:inherit;color:inherit}
+a{color:var(--teal)}
+.top{position:fixed;z-index:1000;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{background:var(--teal);color:#fff;border-radius:12px;padding:8px 12px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+.brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.search{flex:1;max-width:340px;position:relative}
+.search input{width:100%;height:44px;border:0;border-radius:12px;padding:0 14px;font-size:16px;box-shadow:var(--shadow);background:var(--card);color:var(--ink)}
+.results{position:absolute;top:48px;left:0;right:0;background:var(--card);border-radius:12px;box-shadow:var(--shadow);max-height:50vh;overflow:auto;display:none}
+.results button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
+.results button:hover,.results button:focus{background:#eef6f6}
+.btn{height:44px;min-width:44px;border:0;border-radius:12px;background:var(--card);box-shadow:var(--shadow);font-size:20px;cursor:pointer}
+.btn:focus-visible,.search input:focus-visible,.rail button:focus-visible{outline:3px solid #ffd84a}
+/* menu a icone */
+.rail{position:fixed;z-index:1001;left:10px;top:var(--top);display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:6px}
+.rail hr{border:0;border-top:1px solid var(--line);margin:2px 4px}
+.rail button{width:44px;height:44px;border:0;border-radius:10px;background:none;cursor:pointer;display:grid;place-items:center;position:relative}
+.rail button:hover{background:#eef3f4}
+.rail button[aria-expanded=true],.rail button[aria-pressed=true]{background:var(--teal);color:#fff}
+.rail button.on::after{content:"";position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#ffb300;border:1.5px solid var(--card)}
+.rail svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rail .tri{position:absolute;right:1px;top:1px;width:18px;height:18px}
+.fly{position:fixed;z-index:1001;left:72px;top:var(--top);width:min(310px,calc(100vw - 84px));max-height:calc(100vh - var(--top) - 20px);overflow:auto;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px 14px;display:none}
+.fly.open{display:block}
+.fly h2{margin:0 0 8px;font-size:16px}
+.fly h3{margin:10px 0 4px;font-size:13px;color:var(--muted);font-weight:600}
+.fly .opt{display:flex;gap:10px;align-items:center;padding:7px 4px;border-radius:8px;cursor:pointer}
+.fly .opt:hover{background:#eef3f4}
+.fly .opt input{width:18px;height:18px;margin:0;accent-color:var(--teal);flex:none}
+.fly .opt small{display:block;color:var(--muted);font-size:12px}
+.fly .note{color:var(--muted);font-size:12px;margin:8px 0 0}
+.fly hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.fly input[type=range]{width:100%;accent-color:var(--teal)}
+.play{height:36px;border:0;border-radius:8px;background:var(--teal);color:#fff;padding:0 12px;cursor:pointer}
+.links a{display:flex;gap:10px;align-items:center;padding:9px 6px;border-radius:8px;text-decoration:none;color:var(--ink)}
+.links a:hover{background:#eef3f4}
+.links a small{display:block;color:var(--muted);font-size:12px}
+.links .ico{width:28px;height:28px;flex:none;border-radius:8px;background:#eef3f4;display:grid;place-items:center;color:var(--teal);font-weight:700;font-size:13px}
+.alertbox{margin:4px 0 0;padding:8px 10px;border-radius:8px;font-size:13px;background:#eef3f4}
+.alertbox b{display:block}
+.alertbox ul{margin:4px 0 0;padding-left:18px}
+/* triangolo di allerta lampeggiante */
+.tri{flex:none}
+.tri path{stroke:#fff;stroke-width:1.2}
+.tri.flash{animation:flash 1s steps(2,start) infinite}
+@keyframes flash{50%{opacity:.15}}
+/* visualizzatore micro radar */
+.viewer{position:fixed;z-index:1002;right:10px;top:var(--top);width:min(440px,calc(100vw - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:10px;display:none}
+.viewer.open{display:block}
+.viewer header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.viewer header b{font-size:15px}
+.viewer header button{border:0;background:#eef3f4;border-radius:8px;width:36px;height:36px;cursor:pointer;font-size:18px}
+.viewer img{display:block;width:100%;height:auto;border-radius:8px;background:#222}
+.viewer .row{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+/* pannello in basso */
+.bottom{position:fixed;z-index:1000;left:72px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column;gap:8px;max-width:calc(100% - 84px)}
+.panel{background:rgba(255,255,255,.96);border-radius:12px;box-shadow:var(--shadow);padding:8px 12px;font-size:13px}
+.legend b{font-weight:600}
+.legend .bar{height:10px;border-radius:5px;margin:4px 0 2px;width:220px;max-width:60vw}
+.legend .ticks{display:flex;justify-content:space-between;width:220px;max-width:60vw;color:var(--muted);font-size:11px}
+.legend .grey{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8388;vertical-align:-1px;margin-left:8px}
+#status{color:var(--muted)}
+#status.err{color:#b3261e}
+/* cerchietti */
+.stn{background:none;border:0}
+.dot{width:100%;height:100%;border-radius:999px;display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;border:1.5px solid rgba(255,255,255,.9);box-shadow:0 1px 3px rgba(0,0,0,.45);font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.dot.off{border:1.5px dashed rgba(255,255,255,.95);opacity:.85}
+.leaflet-marker-icon.stn:hover{z-index:9999!important}
+/* webcam */
+.cam{background:none;border:0}
+.cam div{width:28px;height:28px;border-radius:8px;background:#263238;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.5);border:1.5px solid #fff}
+.cam.windy div{background:#8a3ffc}
+.cam svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.campop h3{margin:0;padding:9px 12px;font-size:16px;color:#fff;background:#263238}
+.campop a.ph{display:block;background:#111;min-height:200px;text-align:center}
+.campop img{display:block;max-width:100%;height:auto;margin:0 auto}
+.campop .foot{padding:5px 12px 7px;color:var(--muted);font-size:12px}
+/* schede dati */
+.leaflet-tooltip.wx{padding:0;border:0;border-radius:10px;box-shadow:var(--shadow)}
+.card{min-width:210px;font-size:13px}
+.card h3{margin:0;padding:8px 10px;font-size:15px;color:#fff;background:var(--teal);border-radius:10px 10px 0 0}
+.card.off h3{background:#6b7378}
+.card h3 small{display:block;font-weight:400;opacity:.85;font-size:12px}
+.card .warn{background:#fff3cd;color:#5c4400;padding:4px 10px;font-size:12px}
+.card table{border-collapse:collapse;width:100%;margin:4px 0}
+.card td{padding:3px 10px;border-bottom:1px solid var(--line)}
+.card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.card tr.sel td{background:#eef6f6}
+.card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
+.leaflet-popup-content-wrapper{padding:0;border-radius:10px;overflow:hidden}
+.leaflet-popup-content{margin:0;width:auto!important}
+.arrow{display:inline-block;font-size:15px;line-height:1;color:var(--teal);margin-left:2px}
+dialog{border:0;border-radius:14px;box-shadow:var(--shadow);max-width:min(520px,92vw);padding:18px}
+dialog h2{margin:0 0 8px;font-size:18px}
+dialog input{width:100%;height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px}
+dialog p{color:var(--muted);font-size:13px}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+dialog button{height:40px;padding:0 16px;border-radius:10px;border:0;font-size:15px;cursor:pointer}
+dialog .pri{background:var(--teal);color:#fff}
+#install{display:none;height:32px;font-size:14px;padding:0 10px;margin-left:8px}
+@media (max-width:600px){.brand small{display:none}.brand{padding:8px 10px}.legend .bar,.legend .ticks{width:150px}#settings{display:none}.rail button{width:40px;height:40px}.fly{left:64px;width:calc(100vw - 74px)}.bottom{left:64px;max-width:calc(100% - 74px)}}
+@media (max-height:640px){.rail button{height:36px}}
+@media (prefers-color-scheme:dark){:root{--card:#1c2124;--ink:#eef2f3;--line:#3a4448;--muted:#a4b0b6}.panel{background:rgba(28,33,36,.95)}.rail button:hover,.fly .opt:hover,.links a:hover{background:#26383a}.results button:hover{background:#26383a}.links .ico,.alertbox,.viewer header button{background:#26383a}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Mappa meteo"></div>
+
+<div class="top">
+  <div class="brand">Meteo4<small>Rete stazioni meteo</small></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Cerca stazione o località…" autocomplete="off" aria-label="Cerca stazione">
+    <div class="results" id="results"></div>
+  </div>
+  <button class="btn" id="locate" title="La mia posizione" aria-label="La mia posizione">◎</button>
+  <button class="btn" id="refresh" title="Aggiorna dati" aria-label="Aggiorna dati">⟳</button>
+  <button class="btn" id="settings" title="Impostazioni" aria-label="Impostazioni">⚙</button>
+</div>
+
+<nav class="rail" aria-label="Menu mappa">
+  <button id="btnStations" data-fly="flyParam" aria-expanded="false" aria-pressed="true" title="Stazioni meteo" aria-label="Stazioni meteo">
+    <svg viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>
+  </button>
+  <button id="btnInfo" data-fly="flyInfo" aria-expanded="false" title="Come mostrare i dati delle stazioni" aria-label="Come mostrare i dati delle stazioni">
+    <svg viewBox="0 0 24 24"><path d="M5 3l12 6.5-5.2 1.3L9.5 16z"/><path d="M12 12l5 6"/></svg>
+  </button>
+  <button id="btnCam" aria-pressed="false" title="Webcam" aria-label="Mostra le webcam">
+    <svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>
+  </button>
+  <hr>
+  <button id="btnRadar" data-fly="flyRadar" aria-expanded="false" title="Radar meteo" aria-label="Radar meteo">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+  </button>
+  <button id="btnSat" data-fly="flySat" aria-expanded="false" title="Satellite" aria-label="Immagini da satellite">
+    <svg viewBox="0 0 24 24"><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4.5 9.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3"/><path d="M17 4a4 4 0 0 1 3 3M17 1.5a6.5 6.5 0 0 1 5.5 5.5"/></svg>
+  </button>
+  <hr>
+  <button id="btnLinks" data-fly="flyLinks" aria-expanded="false" title="Bollettini e allerte" aria-label="Bollettini e allerte">
+    <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>
+    <svg class="tri flash" id="railTri" viewBox="0 0 24 24" style="display:none"><path d="M12 2L23 21H1z" fill="#f9a825"/><path d="M12 9v5M12 17v.5" stroke="#000" stroke-width="2"/></svg>
+  </button>
+</nav>
+
+<section class="fly" id="flyParam" aria-label="Stazioni">
+  <h2>Valore nei cerchietti</h2>
+  <div id="paramList" role="radiogroup"></div>
+  <hr>
+  <label class="opt"><input type="checkbox" id="showOff"> <span>Stazioni non attive<small>in grigio, con l'ultimo dato ricevuto</small></span></label>
+</section>
+
+<section class="fly" id="flyInfo" aria-label="Schede dati">
+  <h2>Quando mostrare i dati</h2>
+  <label class="opt"><input type="radio" name="info" value="hover"> <span>Al passaggio del mouse<small>scheda rapida; clic per la scheda completa</small></span></label>
+  <label class="opt"><input type="radio" name="info" value="click"> <span>Solo con un clic</span></label>
+  <p class="note" id="touchNote">Su telefono e tablet i dati si aprono sempre toccando il cerchietto.</p>
+</section>
+
+<section class="fly" id="flyRadar" aria-label="Radar">
+  <h2>Radar meteo</h2>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="radar" value=""> <span>Nessuno</span></label>
+    <label class="opt"><input type="radio" name="radar" value="arpav"> <span>ARPAV – mosaico Veneto<small>radar di Teolo e Concordia Sagittaria, ogni 10 minuti</small></span></label>
+    <label class="opt"><input type="radio" name="radar" value="dpc-vmi"> <span>Protezione Civile – riflettività<small>VMI, tutta Italia, ogni 5 minuti</small></span></label>
+    <label class="opt"><input type="radio" name="radar" value="dpc-sri"> <span>Protezione Civile – intensità pioggia<small>SRI in mm/h, tutta Italia, ogni 5 minuti</small></span></label>
+    <label class="opt"><input type="radio" name="radar" value="rainviewer"> <span>RainViewer<small>Europa, ultime 2 ore (dettaglio fino a zoom 7)</small></span></label>
+  </div>
+  <label for="opacity" class="note">Trasparenza</label>
+  <input type="range" id="opacity" min="20" max="100" step="5" value="70" aria-label="Opacità del radar">
+  <p class="note" id="radarTime">—</p>
+  <div id="radarAnim" style="display:none"><button class="play" id="radarPlay" type="button">▶ Animazione</button></div>
+  <hr>
+  <h3>Micro radar ARPAV (immagine)</h3>
+  <label class="opt"><input type="checkbox" class="micro" value="VALEGGIO"> <span>Valeggio sul Mincio (VR)</span></label>
+  <label class="opt"><input type="checkbox" class="micro" value="MONTERITE"> <span>Monte Rite (BL)</span></label>
+  <p class="note">I micro radar ARPAV sono pubblicati come immagini già disegnate: si aprono in un riquadro con l'animazione, non sovrapposti alla mappa.</p>
+  <p class="note">Fonti: <a href="https://www.arpa.veneto.it/dati-ambientali/dati-in-diretta/radar/mosaico-radar-meteo" target="_blank" rel="noopener">ARPAV</a>, <a href="https://radar.protezionecivile.it" target="_blank" rel="noopener">Radar-DPC</a> (CC BY-SA), <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a>.</p>
+</section>
+
+<section class="fly" id="flySat" aria-label="Satellite">
+  <h2>Satellite</h2>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="sat" value=""> <span>Nessuno</span></label>
+    <label class="opt"><input type="radio" name="sat" value="mtg_fd:rgb_geocolour"> <span>Meteosat MTG – GeoColour<small>colori reali di giorno, infrarosso di notte, ogni 10 minuti</small></span></label>
+    <label class="opt"><input type="radio" name="sat" value="mtg_fd:ir105_hrfi"> <span>Meteosat MTG – infrarosso<small>nuvole anche di notte, ogni 10 minuti</small></span></label>
+    <label class="opt"><input type="radio" name="sat" value="mtg_fd:vis06_hrfi"> <span>Meteosat MTG – visibile<small>alta risoluzione, solo di giorno</small></span></label>
+  </div>
+  <label for="satOpacity" class="note">Trasparenza</label>
+  <input type="range" id="satOpacity" min="20" max="100" step="5" value="75" aria-label="Opacità del satellite">
+  <p class="note" id="satTime">—</p>
+  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT EUMETView</a>.</p>
+</section>
+
+<section class="fly links" id="flyLinks" aria-label="Bollettini e allerte">
+  <h2>Bollettini e allerte</h2>
+  <p class="note" id="zoneName" style="margin-top:0">Zona in vista: —</p>
+  <a href="http://www.meteo4.com/" target="_blank" rel="noopener"><span class="ico">M4</span><span>Meteo4 – sito ufficiale<small>meteo4.com</small></span></a>
+  <a id="lnkMeteo" href="https://www.arpa.veneto.it/dati-ambientali/bollettini" target="_blank" rel="noopener"><span class="ico">☁</span><span id="lnkMeteoTxt">Bollettino meteo regionale<small>—</small></span></a>
+  <a id="lnkDpc" href="https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" target="_blank" rel="noopener"><span class="ico">PC</span><span id="lnkDpcTxt">Bollettino di criticità – Protezione Civile<small>—</small></span>
+    <svg class="tri flash" id="dpcTri" viewBox="0 0 24 24" width="26" height="26" style="display:none"><path d="M12 2L23 21H1z" fill="#f9a825"/><path d="M12 9v5M12 17v.5" stroke="#000" stroke-width="2"/></svg></a>
+  <a id="lnkReg" href="#" target="_blank" rel="noopener" style="display:none"><span class="ico">⚠</span><span id="lnkRegTxt">Allerte della Regione</span></a>
+  <div class="alertbox" id="alertBox">Caricamento del bollettino…</div>
+</section>
+
+<div class="viewer" id="viewer" aria-live="polite">
+  <header><b id="vTitle">Micro radar</b><button id="vClose" type="button" aria-label="Chiudi">✕</button></header>
+  <img id="vImg" alt="Immagine del micro radar ARPAV">
+  <div class="row"><button class="play" id="vPlay" type="button">▶ Animazione</button><span id="vInfo"></span></div>
+</div>
+
+<div class="bottom">
+  <div class="panel legend" id="legend">
+    <b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span> <span style="color:var(--muted)">non attiva</span></span>
+    <div class="bar" id="bar"></div>
+    <div class="ticks" id="ticks"></div>
+  </div>
+  <div class="panel"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa app</button></div>
+</div>
+
+<dialog id="dlg">
+  <h2>Impostazioni</h2>
+  <label for="proxy">Indirizzo proxy dati (Cloudflare Worker)</label>
+  <input id="proxy" type="url" placeholder="https://meteo4-proxy.tuonome.workers.dev">
+  <p>Lascia vuoto per usare quello predefinito.</p>
+  <div class="row"><button id="cancel" type="button">Annulla</button><button class="pri" id="save" type="button">Salva</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+/* ===== CONFIGURAZIONE ===== */
+const CONFIG = {
+  PROXY_URL: 'https://meteo4-proxy.paolo-pao71.workers.dev/',
+  SOURCE: 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.json',
+  REFRESH_MIN: 5,
+  DPC_RAW: 'https://raw.githubusercontent.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica/master/files/topojson/',
+  DPC_PAGE: 'https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/',
+  TOPOJSON_LIB: 'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js'
+};
+// Bollettini meteo regionali (servizi meteo / ARPA) e pagine regionali delle allerte
+const REGIONS = [
+  { k: 'Piemonte', meteo: ['ARPA Piemonte', 'https://www.arpa.piemonte.it/'] },
+  { k: 'Aosta', name: "Valle d'Aosta", meteo: ["Centro funzionale Valle d'Aosta", 'https://presidi2.regione.vda.it/'] },
+  { k: 'Lombardia', meteo: ['ARPA Lombardia', 'https://www.arpalombardia.it/'] },
+  { k: 'Trento', name: 'Trentino', meteo: ['Meteotrentino', 'https://www.meteotrentino.it/'] },
+  { k: 'Bolzano', alt: ['Alto Adige', 'Südtirol'], name: 'Alto Adige', meteo: ['Meteo Alto Adige', 'https://meteo.provincia.bz.it/'] },
+  { k: 'Veneto', meteo: ['ARPAV – bollettini meteo', 'https://www.arpa.veneto.it/dati-ambientali/bollettini'], alert: ['Centro Funzionale Veneto', 'https://www.regione.veneto.it/avvisiCFD'] },
+  { k: 'Friuli', name: 'Friuli Venezia Giulia', meteo: ['OSMER – ARPA FVG', 'https://www.meteo.fvg.it/'] },
+  { k: 'Liguria', meteo: ['ARPAL Liguria', 'https://www.arpal.liguria.it/'] },
+  { k: 'Emilia', name: 'Emilia-Romagna', meteo: ['ARPAE – meteo', 'https://www.arpae.it/it/temi-ambientali/meteo'], alert: ['Allerta Meteo Emilia-Romagna', 'https://allertameteo.regione.emilia-romagna.it/allerte-e-bollettini'] },
+  { k: 'Toscana', meteo: ['LaMMA Toscana', 'https://www.lamma.toscana.it/'] },
+  { k: 'Umbria', meteo: ['ARPA Umbria', 'https://www.arpa.umbria.it/'] },
+  { k: 'Marche', meteo: ['Protezione Civile Marche', 'https://www.regione.marche.it/Regione-Utile/Protezione-Civile'] },
+  { k: 'Lazio', meteo: ['Protezione Civile Lazio', 'https://protezionecivile.regione.lazio.it/'] },
+  { k: 'Abruzzo', meteo: ['Allarmeteo Abruzzo', 'https://allarmeteo.regione.abruzzo.it/'] },
+  { k: 'Molise', meteo: ['Protezione Civile Molise', 'https://www.protezionecivile.molise.it/'] },
+  { k: 'Campania', meteo: ['Centro Funzionale Campania', 'https://centrofunzionale.regione.campania.it/'] },
+  { k: 'Puglia', meteo: ['ARPA Puglia', 'https://www.arpa.puglia.it/'] },
+  { k: 'Basilicata', meteo: ['Centro Funzionale Basilicata', 'https://centrofunzionale.regione.basilicata.it/'] },
+  { k: 'Calabria', meteo: ['ARPACAL – Centro Funzionale', 'https://www.cfd.calabria.it/'] },
+  { k: 'Sicilia', meteo: ['Regione Siciliana', 'https://www.regione.sicilia.it/'] },
+  { k: 'Sardegna', meteo: ['ARPAS Sardegna', 'https://www.sardegnaambiente.it/arpas/'] }
+];
+
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+};
+const proxyBase = () => { const p = (store.get('proxy') || CONFIG.PROXY_URL || '').trim(); return p ? p.replace(/\/?$/, '/') : ''; };
+const $ = id => document.getElementById(id);
+
+/* ===== MAPPA ===== */
+const map = L.map('map', { zoomControl: false, minZoom: 5, maxBounds: [[33, 2], [50, 22]] }).setView([42.3, 12.6], 6);
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+const stradale = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Mappa &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors' });
+const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Immagini &copy; Esri, Maxar, Earthstar Geographics' });
+const etichette = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '&copy; OpenTopoMap (CC-BY-SA)' });
+const baseLayers = { 'Stradale': stradale, 'Satellitare': L.layerGroup([satellite, etichette]), 'Topografica': topo };
+(baseLayers[store.get('base')] || stradale).addTo(map);
+map.on('baselayerchange', e => store.set('base', e.name));
+L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
+map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
+map.createPane('sat'); map.getPane('sat').style.zIndex = 320;
+map.createPane('radar'); map.getPane('radar').style.zIndex = 350;
+
+const offlineLayer = L.layerGroup();
+const onlineLayer = L.layerGroup();
+const camLayer = L.layerGroup();
+
+/* ===== PARAMETRI E COLORI ===== */
+const SCALES = {
+  temp: { unit: '°C',   stops: [[-15,'#6a1b9a'],[-5,'#283593'],[0,'#1e88e5'],[8,'#26c6da'],[15,'#66bb6a'],[22,'#fdd835'],[28,'#fb8c00'],[35,'#e53935'],[42,'#880e4f']] },
+  wind: { unit: 'km/h', stops: [[0,'#b2ebf2'],[10,'#80cbc4'],[25,'#26a69a'],[40,'#fdd835'],[60,'#fb8c00'],[80,'#e53935'],[110,'#6a1b9a']] },
+  rain: { unit: 'mm',   stops: [[0,'#e1f5fe'],[1,'#b3e5fc'],[5,'#4fc3f7'],[15,'#1e88e5'],[30,'#3949ab'],[60,'#8e24aa'],[100,'#d81b60']] },
+  rate: { unit: 'mm/h', stops: [[0,'#e1f5fe'],[0.5,'#b3e5fc'],[2,'#4fc3f7'],[6,'#1e88e5'],[15,'#3949ab'],[30,'#8e24aa'],[60,'#d81b60']] },
+  hum:  { unit: '%',    stops: [[20,'#ffcc80'],[40,'#fff59d'],[60,'#a5d6a7'],[80,'#4fc3f7'],[100,'#1565c0']] },
+  pres: { unit: 'hPa',  stops: [[985,'#6a1b9a'],[995,'#1e88e5'],[1005,'#26c6da'],[1013,'#66bb6a'],[1020,'#fdd835'],[1030,'#fb8c00'],[1040,'#e53935']] }
+};
+const PARAMS = [
+  { k: 'T', name: 'Temperatura', scale: 'temp', dec: 1 },
+  { k: 'DP', name: 'Dew point', scale: 'temp', dec: 1 },
+  { k: 'UR', name: 'Umidità', scale: 'hum', dec: 0 },
+  { k: 'WIND', name: 'Vento', scale: 'wind', dec: 0 },
+  { k: 'RAFF', name: 'Raffica', scale: 'wind', dec: 0 },
+  { k: 'RAIN', name: 'Pioggia oggi', scale: 'rain', dec: 1 },
+  { k: 'RAINR', name: 'Intensità pioggia', scale: 'rate', dec: 1 },
+  { k: 'PR', name: 'Pressione', scale: 'pres', dec: 0 },
+  { k: 'T_MIN', name: 'Minima di oggi', scale: 'temp', dec: 1 },
+  { k: 'T_MAX', name: 'Massima di oggi', scale: 'temp', dec: 1 },
+  { k: 'WET_BULB', name: 'Bulbo umido', scale: 'temp', dec: 1 }
+];
+const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
+let param = P(store.get('param')).k;
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+function colorFor(scale, v){
+  if (v == null) return '#b0bec5';
+  const s = SCALES[scale].stops;
+  if (v <= s[0][0]) return s[0][1];
+  for (let i = 1; i < s.length; i++) if (v <= s[i][0]){
+    const [a, ca] = s[i-1], [b, cb] = s[i], t = (v - a) / (b - a), A = hex(ca), B = hex(cb);
+    return '#' + A.map((x, k) => Math.round(x + (B[k] - x) * t).toString(16).padStart(2, '0')).join('');
+  }
+  return s[s.length-1][1];
+}
+const textOn = c => { const [r,g,b] = hex(c); return (r*299 + g*587 + b*114) / 1000 > 150 ? '#14161a' : '#fff'; };
+
+/* ===== UTILITÀ ===== */
+const num = v => { if (v == null) return null; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const fmt = (v, u, d = 1) => { const n = num(v); return n == null ? 'n.d.' : n.toFixed(d) + ' ' + u; };
+const DIRS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const dirDeg = d => { const i = DIRS.indexOf(String(d || '').trim().toUpperCase().replace(/O/g, 'W')); return i < 0 ? null : i * 22.5; };
+const safeUrl = u => { try { const x = new URL(String(u), location.href); return /^https?:$/.test(x.protocol) ? x.href : null; } catch(e){ return null; } };
+const parser = new DOMParser();
+const decode = s => parser.parseFromString(String(s ?? ''), 'text/html').documentElement.textContent;
+function el(tag, attrs = {}, kids = []){
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e[k] = v;
+  for (const k of [].concat(kids)) if (k !== '' && k != null) e.append(k);
+  return e;
+}
+const canHover = matchMedia('(hover: hover)').matches;
+const hhmm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const fetchT = (u, ms = 15000, opt = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(u, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); };
+const popupWidth = () => Math.max(240, Math.min(640, Math.round(innerWidth * 0.92) - 24));
+
+/* ===== STAZIONI ===== */
+function stationIcon(st, off){
+  const p = P(param), v = num(st[param]);
+  const c = off ? '#7d8388' : colorFor(p.scale, v);
+  const compact = map.getZoom() < 8;
+  const d = el('div', { className: 'dot' + (off ? ' off' : '') });
+  d.style.background = c; d.style.color = textOn(c);
+  let w = 12;
+  if (!compact){ const label = v == null ? '–' : v.toFixed(p.dec); d.textContent = label; w = Math.max(30, label.length * 7 + 8); }
+  const h = compact ? 12 : 30;
+  return L.divIcon({ className: 'stn', html: d, iconSize: [w, h], iconAnchor: [w/2, h/2], tooltipAnchor: [0, -h/2], popupAnchor: [0, -h/2] });
+}
+function card(st, full, off){
+  const deg = dirDeg(st.WIND_DIR);
+  const arrow = deg == null ? '' : el('span', { className: 'arrow', textContent: '↓', title: 'Provenienza ' + st.WIND_DIR, style: `transform:rotate(${deg}deg)` });
+  const rows = [
+    ['T', 'Temperatura', fmt(st.T, '°C')], ['UR', 'Umidità', fmt(st.UR, '%', 0)],
+    ['WIND', 'Vento', [fmt(st.WIND, 'km/h'), st.WIND_DIR && st.WIND_DIR !== '-' ? ' ' + st.WIND_DIR + ' ' : ' ', arrow]],
+    ['RAFF', 'Raffica', fmt(st.RAFF, 'km/h')], ['RAIN', 'Pioggia oggi', fmt(st.RAIN, 'mm')],
+    ['RAINR', 'Intensità pioggia', fmt(st.RAINR, 'mm/h')], ['DP', 'Dew point', fmt(st.DP, '°C')]
+  ];
+  if (full) rows.push(['PR', 'Pressione', fmt(st.PR, 'hPa')], ['T_MIN', 'Minima oggi', fmt(st.T_MIN, '°C')], ['T_MAX', 'Massima oggi', fmt(st.T_MAX, '°C')], ['WET_BULB', 'Bulbo umido', fmt(st.WET_BULB, '°C')], ['RAIN_IERI', 'Pioggia ieri', fmt(st.RAIN_IERI, 'mm')]);
+  const prov = st.Provincia ? ' (' + st.Provincia + ')' : '';
+  const sub = [st.Altezza && st.Altezza !== '-' ? st.Altezza + ' m s.l.m.' : '', st.Giorno ? st.Giorno + ' ore ' + String(st.Ora || '').replace('.', ':') : ''].filter(Boolean).join(' · ');
+  const foot = el('div', { className: 'foot' });
+  if (full){
+    if (st.Strumentazione) foot.append(el('div', { textContent: decode(st.Strumentazione) }));
+    const u = safeUrl(st.Web); if (u) foot.append(el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Sito della stazione ›' }));
+  }
+  return el('div', { className: 'card' + (off ? ' off' : '') }, [
+    el('h3', {}, [st._name + prov, el('small', { textContent: sub })]),
+    off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
+    el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
+    foot
+  ]);
+}
+let markers = [], lastData = null;
+let infoMode = store.get('info') || 'hover';
+function bindInfo(x){
+  x.m.unbindTooltip();
+  if (infoMode === 'hover' && canHover) x.m.bindTooltip(() => card(x.st, false, x.off), { className: 'wx', direction: 'top', opacity: 1 });
+}
+function drawStations(data){
+  onlineLayer.clearLayers(); offlineLayer.clearLayers(); markers = [];
+  const add = (list, layer, off) => (list || []).forEach(st => {
+    const lat = num(st.Lat), lon = num(st.Long);
+    if (lat == null || lon == null) return;
+    st._name = decode(st.Paese || 'Stazione');
+    const m = L.marker([lat, lon], { icon: stationIcon(st, off), title: st._name, keyboard: true, zIndexOffset: off ? 0 : 1000 });
+    const x = { m, st, off };
+    m.bindPopup(() => card(st, true, off), { maxWidth: 300 });
+    m.on('popupopen', () => m.closeTooltip());
+    bindInfo(x); m.addTo(layer); markers.push(x);
+  });
+  add(data.reteoff, offlineLayer, true);
+  add(data.rete, onlineLayer, false);
+}
+function restyle(){ markers.forEach(x => x.m.setIcon(stationIcon(x.st, x.off))); drawLegend(); }
+let lastCompact = map.getZoom() < 8;
+map.on('zoomend', () => { const c = map.getZoom() < 8; if (c !== lastCompact){ lastCompact = c; restyle(); } });
+
+/* ===== MODALITÀ: STAZIONI oppure WEBCAM ===== */
+let mode = store.get('mode') === 'webcam' ? 'webcam' : 'stazioni';
+const showOff = $('showOff');
+showOff.checked = store.get('off') !== '0';
+function applyMode(){
+  const cams = mode === 'webcam';
+  if (cams){ map.removeLayer(onlineLayer); map.removeLayer(offlineLayer); camLayer.addTo(map); loadCams(); }
+  else { map.removeLayer(camLayer); onlineLayer.addTo(map); showOff.checked ? offlineLayer.addTo(map) : map.removeLayer(offlineLayer); }
+  $('btnCam').setAttribute('aria-pressed', cams); $('btnStations').setAttribute('aria-pressed', !cams);
+  $('btnInfo').disabled = cams; $('btnInfo').style.opacity = cams ? .4 : 1;
+  store.set('mode', mode); drawLegend();
+}
+
+/* ===== WEBCAM ===== */
+const camSvg = '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
+const camIcon = cls => L.divIcon({ className: 'cam' + (cls ? ' ' + cls : ''), html: '<div>' + camSvg + '</div>', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] });
+const withBust = u => u + (u.includes('?') ? '&' : '?') + '_=' + Math.floor(Date.now() / 60000);
+const camOk = new Map();        // link Meteo4 -> {ok, https}
+let camCheckRunning = false, windyOn = true;
+const windyMarkers = new Map(); // id -> marker
+
+function camPopupEl(title, imgSrc, fallbackSrc, href, credit){
+  const img = el('img', { alt: 'Ultima foto della webcam di ' + title });
+  let triedFallback = false;
+  img.onerror = () => { if (fallbackSrc && !triedFallback){ triedFallback = true; img.src = fallbackSrc; } };
+  img.src = imgSrc;
+  const kids = [el('h3', { textContent: title }), el('a', { className: 'ph', href: href || '#', target: '_blank', rel: 'noopener', title: 'Apri la foto originale' }, [img])];
+  if (credit) kids.push(el('div', { className: 'foot', innerHTML: credit }));
+  const box = el('div', { className: 'campop' }, kids);
+  box.style.width = popupWidth() + 'px';
+  return box;
+}
+function addMeteo4Cam(c, info){
+  const lat = num(c.Lat), lon = num(c.Long);
+  if (lat == null || lon == null) return;
+  const raw = String(c.LinkWebcam).trim();
+  const title = decode(c.Paese);
+  const httpsUrl = raw.startsWith('//') ? 'https:' + raw : raw.replace(/^http:/, 'https:');
+  const openUrl = raw.startsWith('//') ? 'http:' + raw : raw;
+  const viaProxy = proxyBase() + 'cam?u=' + encodeURIComponent(raw);
+  L.marker([lat, lon], { icon: camIcon(), title: 'Webcam ' + title, zIndexOffset: 2000 })
+    .bindPopup(() => camPopupEl(title, info.https ? withBust(httpsUrl) : viaProxy + '&_=' + Date.now(), info.https ? viaProxy : null, safeUrl(openUrl)), { maxWidth: popupWidth(), minWidth: popupWidth(), autoPanPaddingTopLeft: [70, 70] })
+    .addTo(camLayer);
+}
+async function loadCams(){
+  if (!lastData) return;
+  // 1) webcam Meteo4: si mostrano solo quelle che rispondono con una foto senza credenziali
+  const list = (lastData.Webcam || []).filter(c => c.LinkWebcam);
+  const todo = list.filter(c => !camOk.has(String(c.LinkWebcam).trim()));
+  camLayer.clearLayers(); windyMarkers.clear();
+  list.forEach(c => { const i = camOk.get(String(c.LinkWebcam).trim()); if (i && i.ok) addMeteo4Cam(c, i); });
+  if (todo.length && !camCheckRunning && proxyBase()){
+    camCheckRunning = true; setCamStatus();
+    let idx = 0;
+    const worker = async () => {
+      while (idx < todo.length){
+        const c = todo[idx++], u = String(c.LinkWebcam).trim();
+        try { const r = await fetchT(proxyBase() + 'camok?u=' + encodeURIComponent(u), 20000); camOk.set(u, r.ok ? await r.json() : { ok: false }); }
+        catch(e){ camOk.set(u, { ok: false }); }
+        const i = camOk.get(u); if (i.ok && mode === 'webcam') addMeteo4Cam(c, i);
+        setCamStatus();
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    camCheckRunning = false; setCamStatus();
+  }
+  loadWindy();
+}
+// 2) webcam Windy (tutte quelle online nell'area visibile), se il proxy ha la chiave Windy
+let windyTimer;
+async function loadWindy(){
+  if (!windyOn || mode !== 'webcam' || !proxyBase() || map.getZoom() < 6) return;
+  const b = map.getBounds();
+  try {
+    const r = await fetchT(`${proxyBase()}windy?n=${b.getNorth()}&s=${b.getSouth()}&e=${b.getEast()}&w=${b.getWest()}&z=${map.getZoom()}`, 15000);
+    if (r.status === 501){ windyOn = false; setCamStatus(); return; }
+    if (!r.ok) return;
+    const list = await r.json();
+    list.forEach(w => {
+      if (windyMarkers.has(w.id)) return;
+      const title = w.city || w.title;
+      const m = L.marker([w.lat, w.lon], { icon: camIcon('windy'), title: 'Webcam ' + title, zIndexOffset: 1500 })
+        .bindPopup(() => camPopupEl(title, w.img, null, safeUrl(w.link), 'Webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>'), { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) })
+        .addTo(camLayer);
+      windyMarkers.set(w.id, m);
+    });
+    setCamStatus();
+  } catch(e){}
+}
+map.on('moveend', () => { if (mode === 'webcam'){ clearTimeout(windyTimer); windyTimer = setTimeout(loadWindy, 700); } });
+function setCamStatus(){
+  if (mode !== 'webcam') return;
+  const ok = [...camOk.values()].filter(i => i.ok).length;
+  const total = lastData ? (lastData.Webcam || []).length : 0;
+  $('legTitle').textContent = 'Webcam';
+  $('ticks').textContent = '';
+  $('bar').style.background = 'none'; $('bar').style.height = '0';
+  $('legOff').style.display = 'none';
+  let t = camCheckRunning ? `Verifica webcam in corso… ${camOk.size}/${total}` : `${ok} webcam Meteo4 funzionanti`;
+  if (windyMarkers.size) t += ` · ${windyMarkers.size} Windy nell'area`;
+  $('ticks').textContent = t;
+}
+
+/* ===== LEGENDA ===== */
+function drawLegend(){
+  if (mode === 'webcam'){ setCamStatus(); return; }
+  const p = P(param), sc = SCALES[p.scale], s = sc.stops, lo = s[0][0], hi = s[s.length-1][0];
+  $('legOff').style.display = '';
+  $('legTitle').textContent = p.name + ' (' + sc.unit + ')';
+  $('bar').style.height = ''; $('bar').style.background = 'linear-gradient(90deg,' + s.map(([v, c]) => `${c} ${((v - lo) / (hi - lo) * 100).toFixed(1)}%`).join(',') + ')';
+  const ticks = $('ticks'); ticks.textContent = '';
+  [s[0], s[Math.floor(s.length / 2)], s[s.length - 1]].forEach(([v]) => ticks.append(el('span', { textContent: String(v) })));
+}
+
+/* ===== RADAR ===== */
+let radarLayer = null, radarKind = store.get('radar') || '', radarOpacity = (+store.get('radarOp') || 70) / 100;
+let frames = [], animTimer = null, animLayers = [];
+const ARPAV_BOUNDS = (() => { // estensione EPSG:3857 usata dal sito ARPAV per il mosaico
+  const R = 6378137, ll = (x, y) => [Math.atan(Math.sinh(y / R)) * 180 / Math.PI, x / R * 180 / Math.PI];
+  return L.latLngBounds(ll(1069124.515, 5464986.767), ll(1669457.005, 5975011.496));
+})();
+const dpcLayer = (name, t) => L.tileLayer.wms('https://radar-geowebcache.protezionecivile.it/service/wms', {
+  layers: 'radar:' + name, format: 'image/png', transparent: true, version: '1.1.1', tiled: true,
+  time: t ? new Date(t).toISOString() : undefined, opacity: radarOpacity, pane: 'radar',
+  attribution: 'Radar <a href="https://radar.protezionecivile.it" target="_blank" rel="noopener">DPC</a> CC BY-SA'
+});
+const frameLayer = f => f.kind === 'rv'
+  ? L.tileLayer(f.url, { maxNativeZoom: 7, maxZoom: 19, opacity: radarOpacity, pane: 'radar', attribution: 'Radar <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a>' })
+  : L.imageOverlay(f.url, ARPAV_BOUNDS, { opacity: radarOpacity, pane: 'radar', attribution: 'Radar <a href="https://www.arpa.veneto.it" target="_blank" rel="noopener">ARPAV</a>' });
+
+function stopAnim(){ clearInterval(animTimer); animTimer = null; animLayers.forEach(l => map.removeLayer(l)); animLayers = []; $('radarPlay').textContent = '▶ Animazione'; if (radarLayer) radarLayer.setOpacity(radarOpacity); }
+async function updateRadar(){
+  stopAnim();
+  const old = radarLayer; radarLayer = null; frames = [];
+  $('btnRadar').classList.toggle('on', !!radarKind);
+  $('radarAnim').style.display = 'none';
+  if (!radarKind){ if (old) map.removeLayer(old); $('radarTime').textContent = '—'; return; }
+  try {
+    let layer, t;
+    if (radarKind.startsWith('dpc-')){
+      const type = radarKind === 'dpc-vmi' ? 'VMI' : 'SRI';
+      const j = await (await fetchT('https://radar-api.protezionecivile.it/findLastProductByType?type=' + type)).json();
+      t = j.lastProducts && j.lastProducts[0] && j.lastProducts[0].time;
+      layer = dpcLayer(type.toLowerCase(), t);
+    } else if (radarKind === 'rainviewer'){
+      const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json')).json();
+      frames = ((j.radar && j.radar.past) || []).map(f => ({ kind: 'rv', t: f.time * 1000, url: j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png' }));
+      layer = frameLayer(frames[frames.length - 1]); t = frames[frames.length - 1].t;
+    } else if (radarKind === 'arpav'){
+      const j = await (await fetchT('https://api.arpa.veneto.it/REST/v1/radar_imgs_geo', 25000)).json();
+      frames = (j.data || []).map(d => ({ kind: 'img', t: Date.parse(d.date + 'Z'), url: 'data:image/png;base64,' + String(d.image).replace(/\s/g, '') })).sort((a, b) => a.t - b.t);
+      layer = frameLayer(frames[frames.length - 1]); t = frames[frames.length - 1].t;
+      if (map.getZoom() < 7 || !map.getBounds().intersects(ARPAV_BOUNDS)) map.flyToBounds(ARPAV_BOUNDS, { padding: [20, 20] });
+    }
+    layer.addTo(map); radarLayer = layer;
+    if (old) setTimeout(() => map.removeLayer(old), 1500);
+    $('radarTime').textContent = t ? 'Ultima immagine radar: ore ' + hhmm(t) : 'Ultima immagine disponibile';
+    $('radarAnim').style.display = frames.length > 1 ? 'block' : 'none';
+  } catch(e){ if (old) map.removeLayer(old); $('radarTime').textContent = 'Radar non raggiungibile in questo momento'; }
+}
+$('radarPlay').addEventListener('click', () => {
+  if (animTimer){ stopAnim(); return; }
+  if (!frames.length) return;
+  if (radarLayer) radarLayer.setOpacity(0);
+  animLayers = frames.map(f => frameLayer(f).setOpacity(0).addTo(map));
+  let i = 0; $('radarPlay').textContent = '■ Ferma';
+  animTimer = setInterval(() => {
+    animLayers.forEach((l, k) => l.setOpacity(k === i ? radarOpacity : 0));
+    $('radarTime').textContent = 'Radar ore ' + hhmm(frames[i].t) + (i === frames.length - 1 ? ' (ultima)' : '');
+    i = (i + 1) % frames.length;
+  }, 700);
+});
+
+/* ===== MICRO RADAR ARPAV (immagini) ===== */
+let microFrames = [], microTimer = null, microIdx = 0;
+async function openMicro(name){
+  document.querySelectorAll('.micro').forEach(c => c.checked = c.value === name);
+  $('viewer').classList.add('open');
+  $('vTitle').textContent = 'Micro radar ARPAV – ' + (name === 'VALEGGIO' ? 'Valeggio sul Mincio' : 'Monte Rite');
+  $('vInfo').textContent = 'Caricamento…'; $('vImg').removeAttribute('src');
+  try {
+    const j = await (await fetchT('https://api.arpa.veneto.it/REST/v1/radar_imgs_static_bandax', 25000)).json();
+    microFrames = (j.data || []).filter(d => d.radar === name)
+      .sort((a, b) => (+String(b.prodotto).replace(/\D/g, '')) - (+String(a.prodotto).replace(/\D/g, ''))) // EDGEBASE_6 (più vecchia) … EDGEBASE_1 (ultima)
+      .map(d => 'data:image/png;base64,' + String(d.image).replace(/\s/g, ''));
+    microIdx = microFrames.length - 1; showMicro();
+    $('vInfo').textContent = microFrames.length + ' immagini · fonte ARPAV (orari UTC)';
+  } catch(e){ $('vInfo').textContent = 'Immagine non disponibile'; }
+}
+const showMicro = () => { if (microFrames[microIdx]) $('vImg').src = microFrames[microIdx]; };
+function closeMicro(){ $('viewer').classList.remove('open'); clearInterval(microTimer); microTimer = null; $('vPlay').textContent = '▶ Animazione'; document.querySelectorAll('.micro').forEach(c => c.checked = false); }
+$('vClose').addEventListener('click', closeMicro);
+$('vPlay').addEventListener('click', () => {
+  if (microTimer){ clearInterval(microTimer); microTimer = null; $('vPlay').textContent = '▶ Animazione'; microIdx = microFrames.length - 1; showMicro(); return; }
+  $('vPlay').textContent = '■ Ferma'; microIdx = 0;
+  microTimer = setInterval(() => { showMicro(); microIdx = (microIdx + 1) % microFrames.length; }, 800);
+});
+document.querySelectorAll('.micro').forEach(c => c.addEventListener('change', () => c.checked ? openMicro(c.value) : closeMicro()));
+
+/* ===== SATELLITE ===== */
+let satLayer = null, satKind = store.get('sat') || '', satOpacity = (+store.get('satOp') || 75) / 100;
+async function updateSat(){
+  if (satLayer){ map.removeLayer(satLayer); satLayer = null; }
+  $('btnSat').classList.toggle('on', !!satKind);
+  if (!satKind){ $('satTime').textContent = '—'; return; }
+  let time;
+  try {
+    const [ws, ly] = satKind.split(':');
+    const s = await (await fetchT(`https://view.eumetsat.int/geoserver/${ws}/${ly}/ows?service=WMS&request=GetCapabilities&version=1.3.0`, 15000)).text();
+    const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
+    if (m) time = m[1];
+  } catch(e){}
+  satLayer = L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms', {
+    layers: satKind, format: 'image/png', transparent: true, version: '1.1.1', opacity: satOpacity, pane: 'sat',
+    time: time, attribution: 'Satellite &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>'
+  }).addTo(map);
+  $('satTime').textContent = time ? 'Ultima immagine: ore ' + hhmm(Date.parse(time)) : 'Ultima immagine disponibile';
+}
+
+/* ===== BOLLETTINI E ALLERTE ===== */
+let dpc = { features: null, day: '', id: '' };
+const LEVEL = s => /ROSSA/i.test(s) ? 3 : /ARANCIONE/i.test(s) ? 2 : /GIALLA/i.test(s) ? 1 : 0;
+const LEVEL_NAME = ['nessuna allerta', 'allerta gialla', 'allerta arancione', 'allerta rossa'];
+const LEVEL_COL = ['#43a047', '#fdd835', '#fb8c00', '#e53935'];
+function loadScript(src){ return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s); }); }
+const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+async function loadDpc(){
+  try {
+    if (!proxyBase()) throw new Error('proxy');
+    const { id } = await (await fetchT(proxyBase() + 'dpc')).json();
+    if (!id) throw new Error('id');
+    const today = ymd(new Date()), yest = ymd(new Date(Date.now() - 864e5));
+    const which = id.slice(0, 8) === yest ? 'tomorrow' : 'today'; // prima delle 14 vale il "domani" del bollettino di ieri
+    if (dpc.id === id + which && dpc.features){ updateZone(); return; }
+    if (!window.topojson) await loadScript(CONFIG.TOPOJSON_LIB);
+    const topo = await (await fetchT(CONFIG.DPC_RAW + id + '_' + which + '.json', 30000)).json();
+    const obj = topo.objects[Object.keys(topo.objects)[0]];
+    const fc = window.topojson.feature(topo, obj);
+    dpc = { id: id + which, features: fc.features.map(f => ({ f, bb: bbox(f.geometry), lvl: LEVEL(f.properties['Rappresentata nella mappa'] || '') })), day: id.slice(0, 8) === today || which === 'tomorrow' ? 'oggi' : 'del ' + id.slice(6, 8) + '/' + id.slice(4, 6) };
+    updateZone();
+  } catch(e){ $('alertBox').textContent = 'Bollettino di criticità non disponibile in questo momento.'; }
+}
+function bbox(g){
+  let a = [180, 90, -180, -90];
+  const walk = c => typeof c[0] === 'number' ? (a = [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[0]), Math.max(a[3], c[1])]) : c.forEach(walk);
+  walk(g.coordinates); return a;
+}
+function inRing(x, y, r){ let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const [xi, yi] = r[i], [xj, yj] = r[j]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; }
+function inGeom(x, y, g){
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polys.some(p => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h)));
+}
+function updateZone(){
+  if (!dpc.features) return;
+  const c = map.getCenter(), b = map.getBounds();
+  const here = dpc.features.find(z => c.lng >= z.bb[0] && c.lng <= z.bb[2] && c.lat >= z.bb[1] && c.lat <= z.bb[3] && inGeom(c.lng, c.lat, z.f.geometry));
+  const inView = dpc.features.filter(z => z.lvl > 0 && !(z.bb[2] < b.getWest() || z.bb[0] > b.getEast() || z.bb[3] < b.getSouth() || z.bb[1] > b.getNorth()));
+  const max = Math.max(here ? here.lvl : 0, ...inView.map(z => z.lvl), 0);
+  const box = $('alertBox'); box.textContent = '';
+  if (here){
+    const p = here.f.properties;
+    box.append(el('b', { textContent: 'Zona ' + p['Nome zona'] + ': ' + LEVEL_NAME[here.lvl] + ' (' + dpc.day + ')' }));
+    const ul = el('ul');
+    [['idrogeologico', 'Per rischio idrogeologico'], ['idraulico', 'Per rischio idraulico'], ['temporali', 'Per rischio temporali']].forEach(([n, k]) => ul.append(el('li', { textContent: n + ': ' + String(p[k] || '').split('/').pop().trim().toLowerCase() })));
+    box.append(ul);
+  } else box.append(el('b', { textContent: 'Centro mappa fuori dalle zone di allerta italiane' }));
+  const others = inView.filter(z => z !== here).sort((a, b) => b.lvl - a.lvl).slice(0, 6);
+  if (others.length){
+    box.append(el('div', { textContent: 'Altre zone in vista con allerta:', style: 'margin-top:6px' }));
+    const ul = el('ul'); others.forEach(z => ul.append(el('li', { textContent: z.f.properties['Nome zona'] + ' – ' + LEVEL_NAME[z.lvl] }))); box.append(ul);
+  }
+  $('zoneName').textContent = 'Zona in vista: ' + (here ? here.f.properties['Nome zona'] : '—');
+  $('lnkDpcTxt').firstChild.textContent = 'Bollettino di criticità – Protezione Civile';
+  $('lnkDpcTxt').querySelector('small').textContent = max ? LEVEL_NAME[max] + ' nella zona in vista (' + dpc.day + ')' : 'nessuna allerta nella zona in vista (' + dpc.day + ')';
+  [$('dpcTri'), $('railTri')].forEach(t => { t.style.display = max ? '' : 'none'; t.querySelector('path').setAttribute('fill', LEVEL_COL[max]); });
+}
+// regione al centro della mappa (OpenStreetMap Nominatim) per scegliere i bollettini regionali
+let regionKey = '', regionTimer;
+async function updateRegion(){
+  const c = map.getCenter(), key = c.lat.toFixed(1) + ',' + c.lng.toFixed(1);
+  if (key === regionKey) return; regionKey = key;
+  try {
+    const j = await (await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&accept-language=it&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`, 10000)).json();
+    const a = j.address || {}, text = [a.state, a.county, a.province].filter(Boolean).join(' ');
+    const r = a.country_code === 'it' ? REGIONS.find(R => [R.k].concat(R.alt || []).some(k => text.includes(k))) : null;
+    if (r){
+      $('lnkMeteo').href = r.meteo[1];
+      $('lnkMeteoTxt').firstChild.textContent = 'Bollettino meteo – ' + (r.name || r.k);
+      $('lnkMeteoTxt').querySelector('small').textContent = r.meteo[0];
+      if (r.alert){ $('lnkReg').style.display = ''; $('lnkReg').href = r.alert[1]; $('lnkRegTxt').textContent = r.alert[0]; } else $('lnkReg').style.display = 'none';
+    } else {
+      $('lnkMeteoTxt').querySelector('small').textContent = 'sposta la mappa su una regione italiana';
+      $('lnkReg').style.display = 'none';
+    }
+  } catch(e){}
+}
+map.on('moveend', () => { updateZone(); clearTimeout(regionTimer); regionTimer = setTimeout(updateRegion, 1200); });
+
+/* ===== CARICAMENTO DATI STAZIONI ===== */
+const setStatus = (t, err) => { $('status').textContent = t; $('status').className = err ? 'err' : ''; };
+let loading = false;
+async function load(){
+  if (loading) return; loading = true; setStatus('Aggiornamento…');
+  for (const u of [proxyBase(), CONFIG.SOURCE].filter(Boolean)){
+    try {
+      const r = await fetchT(u + (u === proxyBase() ? '?t=' + Date.now() : ''), 15000, { cache: 'no-store' });
+      const data = await r.json();
+      if (!data || !Array.isArray(data.rete)) throw new Error('formato');
+      lastData = data; drawStations(data);
+      store.set('cache', JSON.stringify({ t: Date.now(), data }));
+      setStatus(`${data.rete.length} stazioni attive · aggiornato alle ${hhmm(Date.now())}`);
+      loading = false; if (mode === 'webcam') loadCams(); return;
+    } catch(e){}
+  }
+  loading = false;
+  try { const { t, data } = JSON.parse(store.get('cache')); lastData = data; drawStations(data); if (mode === 'webcam') loadCams(); setStatus('Offline: dati del ' + new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), true); }
+  catch(e){ setStatus('Dati non raggiungibili. Controlla il proxy in ⚙', true); }
+}
+
+/* ===== MENU A SINISTRA ===== */
+const railBtns = document.querySelectorAll('.rail button[data-fly]');
+function openFly(id){
+  railBtns.forEach(b => { const on = b.dataset.fly === id && b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); $(b.dataset.fly).classList.toggle('open', on); });
+}
+railBtns.forEach(b => b.addEventListener('click', () => {
+  if (b.id === 'btnStations' && mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
+  openFly(b.dataset.fly);
+}));
+$('btnCam').addEventListener('click', () => { openFly(null); mode = mode === 'webcam' ? 'stazioni' : 'webcam'; applyMode(); });
+map.on('click', () => { openFly(null); res.style.display = 'none'; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
+[document.querySelector('.rail'), ...document.querySelectorAll('.fly'), $('viewer')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
+
+PARAMS.forEach(p => {
+  const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
+  i.addEventListener('change', () => { param = p.k; store.set('param', param); restyle(); });
+  $('paramList').append(el('label', { className: 'opt' }, [i, el('span', { textContent: p.name + ' (' + SCALES[p.scale].unit + ')' })]));
+});
+showOff.addEventListener('change', () => { store.set('off', showOff.checked ? '1' : '0'); if (mode === 'stazioni') showOff.checked ? offlineLayer.addTo(map) : map.removeLayer(offlineLayer); });
+document.querySelectorAll('input[name=info]').forEach(i => { i.checked = i.value === infoMode; i.addEventListener('change', () => { infoMode = i.value; store.set('info', infoMode); markers.forEach(bindInfo); }); });
+$('touchNote').style.display = canHover ? 'none' : 'block';
+document.querySelectorAll('input[name=radar]').forEach(i => { i.checked = i.value === radarKind; i.addEventListener('change', () => { radarKind = i.value; store.set('radar', radarKind); updateRadar(); }); });
+$('opacity').value = Math.round(radarOpacity * 100);
+$('opacity').addEventListener('input', e => { radarOpacity = e.target.value / 100; store.set('radarOp', e.target.value); if (radarLayer && !animTimer) radarLayer.setOpacity(radarOpacity); });
+document.querySelectorAll('input[name=sat]').forEach(i => { i.checked = i.value === satKind; i.addEventListener('change', () => { satKind = i.value; store.set('sat', satKind); updateSat(); }); });
+$('satOpacity').value = Math.round(satOpacity * 100);
+$('satOpacity').addEventListener('input', e => { satOpacity = e.target.value / 100; store.set('satOp', e.target.value); if (satLayer) satLayer.setOpacity(satOpacity); });
+
+/* ===== ALTRI CONTROLLI ===== */
+$('refresh').addEventListener('click', () => { load(); if (radarKind) updateRadar(); if (satKind) updateSat(); loadDpc(); });
+const q = $('q'), res = $('results');
+q.addEventListener('input', () => {
+  const s = q.value.trim().toLowerCase(); res.textContent = '';
+  if (s.length < 2){ res.style.display = 'none'; return; }
+  const hits = markers.filter(x => (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).sort((a, b) => a.off - b.off).slice(0, 12);
+  hits.forEach(x => {
+    const b = el('button', { type: 'button', textContent: `${x.st._name} (${x.st.Provincia || ''}) · ${fmt(x.st[param], SCALES[P(param).scale].unit, P(param).dec)}${x.off ? ' · non attiva' : ''}` });
+    b.addEventListener('click', () => {
+      if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
+      if (x.off && !showOff.checked){ showOff.checked = true; store.set('off', '1'); offlineLayer.addTo(map); }
+      map.setView(x.m.getLatLng(), Math.max(map.getZoom(), 11)); x.m.openPopup();
+      res.style.display = 'none'; q.value = ''; q.blur();
+    });
+    res.append(b);
+  });
+  if (!hits.length) res.append(el('button', { type: 'button', textContent: 'Nessuna stazione trovata', disabled: true }));
+  res.style.display = 'block';
+});
+q.addEventListener('keydown', e => { if (e.key === 'Enter'){ const b = res.querySelector('button:not([disabled])'); if (b) b.click(); } if (e.key === 'Escape') res.style.display = 'none'; });
+let me;
+$('locate').addEventListener('click', () => {
+  if (!navigator.geolocation){ setStatus('Geolocalizzazione non disponibile', true); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (me) map.removeLayer(me);
+    me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+    map.setView(ll, 11);
+  }, () => setStatus('Posizione non concessa', true), { enableHighAccuracy: true, timeout: 10000 });
+});
+const dlg = $('dlg');
+$('settings').addEventListener('click', () => { $('proxy').value = store.get('proxy') || ''; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
+$('cancel').addEventListener('click', () => dlg.close());
+$('save').addEventListener('click', () => { store.set('proxy', $('proxy').value.trim()); dlg.close(); load(); });
+let deferred;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').style.display = 'inline-block'; });
+$('install').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').style.display = 'none'; });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+applyMode();
+drawLegend();
+load();
+updateRadar();
+updateSat();
+loadDpc();
+updateRegion();
+const tick = () => { if (document.hidden) return; load(); if (radarKind && !animTimer) updateRadar(); if (satKind) updateSat(); };
+setInterval(tick, CONFIG.REFRESH_MIN * 60000);
+setInterval(loadDpc, 30 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+}
+</script>
+</body>
+</html>

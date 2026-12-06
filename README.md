@@ -1,0 +1,59 @@
+# Meteo4 Mappa – app installabile per Android e iPhone
+
+Web app installabile (PWA) che mostra su una mappa dell'Italia le stazioni della rete **Meteo4**, le webcam, i radar, il satellite e le allerte.
+
+## Menu a icone a sinistra
+- 🌡 **Stazioni**: un cerchietto colorato per ogni stazione, con il valore scelto. Puoi scegliere tra temperatura, dew point, umidità, vento, raffica, pioggia, intensità della pioggia, pressione, minima, massima e bulbo umido. Le stazioni non attive sono grigie.
+- ↖ **Quando mostrare i dati**: al passaggio del mouse oppure solo con un clic.
+- 📷 **Webcam**: un tocco passa alla modalità webcam e nasconde i cerchietti delle stazioni; un altro tocco torna alle stazioni.
+  - Sono mostrate solo le webcam che rispondono con una foto senza chiedere credenziali. Su 132 webcam Meteo4, nella prova di dicembre 2026 ne funzionavano 112.
+  - Toccando l'icona si apre la foto grande con il nome della località; toccando la foto si apre l'originale.
+  - Le icone viola sono webcam Windy. Compaiono solo dopo aver configurato la chiave Windy (vedi sotto).
+- ◎ **Radar**:
+  - ARPAV, mosaico del Veneto (radar di Teolo e Concordia Sagittaria, ogni 10 minuti, con animazione);
+  - Protezione Civile, riflettività e intensità di pioggia (tutta Italia);
+  - RainViewer (Europa).
+  - **Micro radar ARPAV di Valeggio sul Mincio e Monte Rite.** ARPAV li pubblica come immagini già disegnate, quindi si aprono in un riquadro con l'animazione invece che sopra la mappa.
+- 🛰 **Satellite**: Meteosat di terza generazione (MTG) da EUMETSAT, aggiornato ogni 10 minuti. Puoi scegliere tra GeoColour (colori reali di giorno, infrarosso di notte), infrarosso e visibile.
+- 📄 **Bollettini e allerte**: si aggiorna in base alla zona che stai guardando sulla mappa.
+  - link al sito ufficiale di Meteo4;
+  - bollettino meteo del servizio regionale (ARPA) della regione al centro della mappa;
+  - bollettino di criticità della Protezione Civile, con il livello della zona di allerta al centro della mappa e delle altre zone visibili;
+  - se nella zona visibile c'è un'allerta gialla, arancione o rossa, compare un **triangolo lampeggiante** del colore dell'allerta, sia accanto al link sia sull'icona del menu.
+
+## Il proxy (Cloudflare Worker, gratuito)
+È già attivo su `https://meteo4-proxy.paolo-pao71.workers.dev/`. Il codice è nel file `proxy/worker.js` e offre questi indirizzi:
+
+| Indirizzo | A cosa serve |
+|---|---|
+| `/` | dati della rete Meteo4 (copia in cache per 2 minuti) |
+| `/camok?u=…` | verifica che una webcam risponda con un'immagine (risultato in cache per 30 minuti) |
+| `/cam?u=…` | inoltra la foto delle webcam che non hanno https |
+| `/dpc` | codice dell'ultimo bollettino di criticità della Protezione Civile |
+| `/windy?…` | webcam Windy nell'area visibile (serve la chiave) |
+
+## Webcam Windy (facoltativo, gratuito)
+Windy raccoglie decine di migliaia di webcam in tutto il mondo. Per mostrarle serve una chiave gratuita:
+1. Registrati su https://api.windy.com e crea una chiave per le **Webcams API** (piano gratuito).
+2. Nella dashboard di Cloudflare apri **meteo4-proxy → Settings → Variables and Secrets → Add**. Tipo: *Secret*, nome `WINDY_KEY`, valore la chiave. Salva.
+
+Il piano gratuito di Windy ha due limiti: le immagini sono in bassa risoluzione e il loro link scade dopo 10 minuti (l'app le richiede di nuovo quando muovi la mappa). Inoltre va citato Windy, e l'app lo fa nel riquadro della foto.
+
+## Pubblicare l'app gratis (GitHub Pages)
+1. Crea un repository pubblico su https://github.com, per esempio `meteo4-mappa`.
+2. Carica tutti i file di questa cartella: `index.html`, `manifest.webmanifest`, `sw.js` e la cartella `icons/`.
+3. Vai su **Settings → Pages → Branch: main / root → Save**.
+4. Dopo circa un minuto l'app è online su `https://tuonome.github.io/meteo4-mappa/`.
+
+## Installarla sul telefono
+- **Android (Chrome):** "Installa app" oppure ⋮ → **Aggiungi a schermata Home**.
+- **iPhone (Safari):** **Condividi** → **Aggiungi alla schermata Home**.
+
+## Fonti dei dati
+- Stazioni e webcam: Meteo4 (Associazione Estremi di Meteo4) e i titolari delle stazioni.
+- Radar: ARPAV, Radar-DPC Protezione Civile (CC BY-SA), RainViewer.
+- Satellite: EUMETSAT EUMETView.
+- Allerte: bollettino di criticità del Dipartimento della Protezione Civile, archivio pubblico su GitHub.
+- Regione al centro della mappa: OpenStreetMap Nominatim.
+
+Prima di diffondere l'app pubblicamente è buona norma chiedere il consenso a Meteo4.
