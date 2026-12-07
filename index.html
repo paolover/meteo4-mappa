@@ -140,6 +140,9 @@ body.rainon .legend .rb{display:inline}
 .card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card tr.sel td{background:#eef6f6}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
+.card .qcw{margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#fff4e0;color:#7a4b00;font-size:12px}
+.card .qcw b{display:block;font-size:12px;margin-bottom:2px}
+.card .qcw ul{margin:0;padding-left:16px}
 .card .rainline{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#e3f0fb;color:#0d47a1;font-size:13px}
 .card .rainline b{margin-left:auto;font-size:15px}
 .card .rainline small{flex-basis:100%;font-size:11px;color:#1565c0}
@@ -216,6 +219,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
   <button class="sbtn" id="btnShowStn" type="button" aria-pressed="true">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="7" cy="8" r="2.6"/><circle cx="16" cy="7" r="2.6"/><circle cx="11" cy="15.5" r="2.6"/><path class="off" d="M4 20 20 4"/></svg></span><span class="lbl">Dati sulla mappa<small id="showStnLbl">cerchietti visibili</small></span>
+  </button>
+  <button class="sbtn" id="btnQC" type="button" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="lbl">Controllo qualità<small id="qcLbl">spento: tutti i dati</small></span>
   </button>
   <button class="sbtn" id="btnInfo" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 3l12 6.5-5.2 1.3L9.5 16z"/><path d="M12 12l5 6"/></svg></span><span class="lbl">Dati delle stazioni<small id="infoLbl">al passaggio del mouse</small></span>
@@ -432,11 +438,12 @@ const PARAMS = [
 ];
 const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
 let rainOn = store.get('rainOn') === '1';
-// modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione]
+// modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione, umidità min, umidità max]
 const HPARAMS = [
   { k: 'tmin', i: 0, name: 'Temperatura minima', scale: 'temp', dec: 1 }, { k: 'tmed', i: 1, name: 'Temperatura media', scale: 'temp', dec: 1 },
   { k: 'tmax', i: 2, name: 'Temperatura massima', scale: 'temp', dec: 1 }, { k: 'rain', i: 3, name: 'Pioggia del giorno', scale: 'rain', dec: 1 },
-  { k: 'wmed', i: 4, name: 'Vento medio', scale: 'wind', dec: 0 }, { k: 'gust', i: 5, name: 'Raffica massima', scale: 'wind', dec: 0 }
+  { k: 'wmed', i: 4, name: 'Vento medio', scale: 'wind', dec: 0 }, { k: 'gust', i: 5, name: 'Raffica massima', scale: 'wind', dec: 0 },
+  { k: 'urmin', i: 7, name: 'Umidità minima', scale: 'hum', dec: 0 }, { k: 'urmax', i: 8, name: 'Umidità massima', scale: 'hum', dec: 0 }
 ];
 const HP = k => HPARAMS.find(p => p.k === k) || HPARAMS[2];
 let hist = null;              // { d, full, src, vals: Map(chiave stazione -> valori) }
@@ -510,6 +517,7 @@ function drawStations(ctx, b){
     if (!hist && x.off && !showOff) continue;
     const pt = map.latLngToLayerPoint(x.ll);
     if (pt.x < b.min.x - 30 || pt.y < b.min.y - 30 || pt.x > b.max.x + 30 || pt.y > b.max.y + 30) continue;
+    if (!hist && qcBad(x, PARAM_QC[param])) continue;     // controllo qualità: dato escluso
     const v = hist ? histVal(x) : num(x.st[param]);
     if (hist && v == null) continue;
     const off = x.off && !hist;
@@ -565,6 +573,7 @@ function card(st, full, off, q, ll){
   return el('div', { className: 'card' + (off ? ' off' : '') }, [
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
+    qcOn && st._qc && st._qc.size ? el('div', { className: 'qcw' }, [el('b', { textContent: 'Controllo qualità: dati esclusi' }), el('ul', {}, [...st._qc].map(c => el('li', { textContent: QC_TEXT[c] || c })))]) : '',
     el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
       num(st.RAINR) > 0 ? el('small', { textContent: 'sta piovendo: ' + fmt(st.RAINR, 'mm/h') }) : '']),
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
@@ -699,7 +708,7 @@ function setStations(data){
     list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st), k: st._k });
   });
   add(data.reteoff, true); add(data.rete, false);   // le attive disegnate sopra
-  stations = list; redraw();
+  stations = list; computeQc(); redraw();
 }
 
 /* ===== MODALITÀ: STAZIONI oppure WEBCAM ===== */
@@ -724,6 +733,81 @@ function setStnVisible(on){
   if (mode !== 'webcam') applyMode();
 }
 $('btnShowStn').addEventListener('click', () => setStnVisible(!stnVisible));
+
+/* ===== CONTROLLO QUALITÀ ===== */
+// controlli immediati (valori fuori scala, incoerenti o molto diversi dalle stazioni vicine) e, dal proxy,
+// sensori bloccati nel tempo. La pioggia non viene controllata: i temporali danno valori diversi anche a pochi km.
+var qcOn = store.get('qcOn') === '1', qcServer = {};
+const QC_TEXT = {
+  stale: 'dati non aggiornati da più di 3 ore',
+  Trange: 'temperatura fuori scala', Tbuddy: 'temperatura molto diversa dalle stazioni vicine (corretta per la quota)',
+  Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore',
+  DP: 'dew point più alto della temperatura',
+  wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
+  wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
+  wdir: 'direzione del vento bloccata da oltre 48 ore',
+  PR: 'pressione fuori scala o molto diversa dalle stazioni vicine'
+};
+const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk'], QC_U = ['stale', 'URrange', 'URstk'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
+const PARAM_QC = {
+  T: QC_T, DP: [...QC_T, ...QC_U, 'DP'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
+  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: [], RAINR: []
+};
+const qcBad = (x, keys) => qcOn && !hist && x.qc && (keys || []).some(k => x.qc.has(k));
+const dataAgeH = st => { const [d, m, y] = String(st.Giorno || '').split('/').map(Number), [h, mi] = String(st.Ora || '').split(/[.:]/).map(Number); if (!d || !m) return null; return (Date.now() - new Date(2000 + (y % 100), m - 1, d, h || 0, mi || 0)) / 36e5; };
+const median = a => { const b = [...a].sort((p, q) => p - q), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
+function computeQc(){
+  const act = stations.filter(x => !x.off);
+  for (const x of stations){ x.qc = new Set(); x.st._qc = x.qc; }
+  for (const x of act){
+    const st = x.st, q = x.qc, T = num(st.T), U = num(st.UR), DP = num(st.DP), W = num(st.WIND), G = num(st.RAFF), P = num(st.PR);
+    const age = dataAgeH(st); if (age != null && age > 3) q.add('stale');
+    if (T != null && (T < -45 || T > 50)) q.add('Trange');
+    if (U != null && (U < 1 || U > 100)) q.add('URrange');
+    if (T != null && DP != null && DP > T + 1) q.add('DP');
+    if ((W != null && (W < 0 || W > 150)) || (G != null && (G < 0 || G > 250))) q.add('wrange');
+    if (W != null && G != null && G > 0 && G < W - 0.5) q.add('wgust');
+    if (P != null && P !== 0 && (P < 950 || P > 1060)) q.add('PR');
+    const tn = num(st.T_MIN), tx = num(st.T_MAX);
+    if (T != null && ((tn != null && tn > T + 0.5) || (tx != null && tx < T - 0.5))) q.add('Tmm');
+    for (const c of qcServer[String(st.ID)] || []) q.add(c);
+  }
+  // confronto con le stazioni vicine
+  const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
+  for (const x of act){
+    const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
+    const tExp = [], pN = [];
+    for (const y of act){
+      if (y === x) continue;
+      const d = km(x.ll, y.ll); if (d > 60) continue;
+      const Ty = num(y.st.T), zy = num(y.st.Altezza), Py = num(y.st.PR);
+      // temperatura riportata alla quota della stazione (-6,5 °C ogni 1000 m); solo vicine con dislivello contenuto
+      if (d <= 25 && T != null && Ty != null && z != null && zy != null && Math.abs(z - zy) < 500 && !y.qc.has('Trange')) tExp.push(Ty - (z - zy) * 0.0065);
+      if (P != null && Py != null && Py >= 950 && Py <= 1060) pN.push(Py);
+    }
+    if (tExp.length >= 4){
+      const m = median(tExp), mad = median(tExp.map(v => Math.abs(v - m)));
+      if (Math.abs(T - m) > Math.max(8, 4 * mad)) x.qc.add('Tbuddy');      // soglia ampia: in inverno le inversioni termiche creano differenze reali
+    }
+    if (P != null && P >= 950 && P <= 1060 && pN.length >= 3 && Math.abs(P - median(pN)) > 8) x.qc.add('PR');
+  }
+}
+const qcCount = () => stations.filter(x => !x.off && x.qc && x.qc.size).length;
+const qcStatus = () => qcOn ? ` · QC: ${qcCount()} stazioni con dati esclusi` : '';
+async function loadQcServer(){
+  const b = proxyBase(); if (!b) return;
+  try { const j = await (await fetchT(b + 'qc', 15000)).json(); qcServer = j.flags || {}; computeQc(); redraw(); if (!hist) setBase(baseStatus.replace(/ · QC: .*$/, '') + qcStatus()); } catch(e){}
+}
+function setQc(on){
+  qcOn = on; store.set('qcOn', on ? '1' : '0');
+  $('btnQC').setAttribute('aria-pressed', String(on));
+  $('qcLbl').textContent = on ? 'attivo: esclusi i dati sospetti' : 'spento: tutti i dati';
+  if (on) loadQcServer();
+  map.closePopup(); redraw();
+  if (!hist && baseStatus) setBase(baseStatus.replace(/ · QC: .*$/, '') + qcStatus());
+}
+$('btnQC').addEventListener('click', () => setQc(!qcOn));
 
 /* ===== WEBCAM ===== */
 const camSvg = '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
@@ -1105,7 +1189,8 @@ async function load(){
       if (!data || !Array.isArray(data.rete)) throw new Error('formato');
       lastData = data; setStations(data);
       idle(() => store.set('cache', JSON.stringify({ t: Date.now(), data })));
-      if (hist) histStatus(); else setBase(`${data.rete.length} attive su ${data.rete.length + (data.reteoff || []).length} stazioni · agg. ${hhmm(Date.now())}`);
+      if (hist) histStatus(); else setBase(`${data.rete.length} attive su ${data.rete.length + (data.reteoff || []).length} stazioni · agg. ${hhmm(Date.now())}` + qcStatus());
+      if (qcOn) loadQcServer();
       loading = false; if (mode === 'webcam') loadCams(); return;
     } catch(e){}
   }
@@ -1133,6 +1218,7 @@ function histCard(st, q){
   const a = (hist && hist.vals.get(st._k)) || [];
   const f = (v, u, d = 1) => v == null ? 'n.d.' : (+v).toFixed(d) + ' ' + u;
   const rows = [['tmin', 'Minima', f(a[0], '°C')], ['tmed', 'Media', f(a[1], '°C')], ['tmax', 'Massima', f(a[2], '°C')], ['rain', 'Pioggia', f(a[3], 'mm')],
+    ['urmin', 'Umidità minima', f(a[7], '%', 0)], ['urmax', 'Umidità massima', f(a[8], '%', 0)],
     ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : '')], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
   const [y, m] = hist.d.split('-').map(Number), id = parseInt(st.ID, 10);
   const foot = el('div', { className: 'foot' });
@@ -1178,7 +1264,7 @@ async function loadHistVisible(){
       const days = await monthCache.get(key);
       if (!hist || hist.d !== d0) return;
       hist.pending--;
-      const v = days[day]; if (v) hist.vals.set(x.k, [v[0], v[1], v[2], v[3], null, null, null]);
+      const v = days[day]; if (v) hist.vals.set(x.k, [v[0], v[1], v[2], v[3], null, null, null, v[4] ?? null, v[5] ?? null]);
       cancelAnimationFrame(histRaf); histRaf = requestAnimationFrame(() => { redraw(); histStatus(); });
     }
   };
@@ -1235,7 +1321,7 @@ const WindLayer = L.Layer.extend({
     for (const x of stations){
       let sp, dir;
       if (hist){ const a = hist.vals.get(x.k); if (!a) continue; sp = a[4]; dir = a[6]; }
-      else { if (x.off) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
+      else { if (x.off || qcBad(x, QC_WIND)) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
       if (sp == null || isNaN(sp) || !b.contains(x.ll)) continue;
       const deg = dirDeg(dir), rad = deg == null ? 0 : (deg + 180) * Math.PI / 180;
       pts.push({ lat: x.ll.lat, lon: x.ll.lng, s: sp, u: deg == null ? 0 : Math.sin(rad) * sp, v: deg == null ? 0 : Math.cos(rad) * sp });
@@ -1378,6 +1464,7 @@ function setRain(on){
 $('btnRain').addEventListener('click', () => { if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } setRain(!rainOn); });
 setRain(rainOn);
 setStnVisible(stnVisible);
+setQc(qcOn);
 
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');

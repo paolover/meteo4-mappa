@@ -14,6 +14,13 @@ Ogni voce ha la sua etichetta e si clicca direttamente. Sul computer ☰ riduce 
 - ⦿ **Dati sulla mappa**: mostra o nasconde i cerchietti delle stazioni. Spenti, la mappa resta pulita, utile per guardare radar, satellite o vento interpolato.
 - 🌬 **Vento interpolato**: disegna una mappa continua del vento ricavata dalle stazioni attive, come le mappe MeteoNetwork. Il colore indica la velocità stimata, con la scala da 1 a 100 km/h nella legenda; le frecce su una griglia regolare indicano la direzione verso cui soffia. La stima è una media pesata sull'inverso del quadrato della distanza, con raggio di 60 km. Sotto 1 km/h e a più di 30 km dalla stazione più vicina la mappa resta trasparente. Funziona anche in "Dati per data" con il vento medio dei giorni archiviati.
 - 〰 **Flusso del vento**: anima il vento interpolato con migliaia di linee che scorrono nella direzione del vento, come su Windy. Sono più veloci dove il vento è più forte. Si può usare da solo o insieme ai colori del vento interpolato; quando è attivo, le frecce fisse lasciano il posto alle linee. Si ferma mentre si sposta la mappa e quando l'app non è in primo piano, per non consumare batteria.
+- 🛡 **Controllo qualità**: se attivo, i dati sospetti non vengono mostrati e non entrano nel vento interpolato. Nella scheda della stazione un riquadro arancione spiega il motivo. Le verifiche sono:
+  - **valori impossibili o incoerenti**: temperatura fuori scala, umidità sotto l'1% o sopra il 100%, dew point più alto della temperatura, raffica minore del vento medio, minima o massima di oggi incoerenti con la temperatura attuale, pressione fuori dall'intervallo 950–1060 hPa;
+  - **confronto con le stazioni vicine**: temperatura molto diversa (oltre 8 °C) dalle stazioni entro 25 km, riportate alla stessa quota; pressione diversa oltre 8 hPa dalla mediana delle stazioni entro 60 km;
+  - **sensori bloccati**, rilevati dal proxy confrontando i dati ogni ora: direzione del vento sempre uguale da 48 ore, anemometro a zero da 48 ore, velocità del vento identica da 24 ore, temperatura identica da 12 ore, umidità identica da 24 ore (escluso il 100%, normale con la nebbia);
+  - **dati vecchi**, non aggiornati da oltre 3 ore.
+
+  La pioggia non viene controllata, perché i temporali danno valori molto diversi anche tra stazioni vicine. Il controllo dei sensori bloccati diventa efficace dopo 12–48 ore di osservazione.
 - 💧 **Pioggia di oggi**: aggiunge sotto ogni stazione un'etichetta con i millimetri caduti da mezzanotte, blu se ha piovuto. Nella scheda della stazione la pioggia di oggi è sempre in evidenza in alto, con l'intensità se sta piovendo.
 - 🌡 **Stazioni**: un cerchietto colorato per ogni stazione, con il valore scelto. Puoi scegliere tra temperatura, dew point, umidità, vento, raffica, pioggia, intensità della pioggia, pressione, minima, massima e bulbo umido. Le stazioni non attive sono grigie.
 - ↖ **Quando mostrare i dati**: al passaggio del mouse oppure solo con un clic.
@@ -50,7 +57,7 @@ Senza configurare nulla la previsione arriva da Open-Meteo (gratuito, senza chia
 Da quel momento la tabella indica "Previsione meteoblue". Se meteoblue non risponde, l'app torna da sola a Open-Meteo.
 
 ## Dati di un giorno (menu "Dati per data")
-Scegli una data nel calendario e premi **Mostra**: i cerchietti riportano il valore scelto per quel giorno, tra minima, media o massima di temperatura, pioggia, vento medio e raffica massima. Toccando una stazione vedi il riepilogo completo del giorno. Con **Torna al tempo reale** si ritorna ai dati in diretta.
+Scegli una data nel calendario e premi **Mostra**: i cerchietti riportano il valore scelto per quel giorno, tra minima, media o massima di temperatura, umidità minima o massima, pioggia, vento medio e raffica massima. Toccando una stazione vedi il riepilogo completo del giorno. Con **Torna al tempo reale** si ritorna ai dati in diretta.
 - **Ieri e i giorni già archiviati**: tutte le stazioni con tutti i valori, vento compreso. Il proxy salva ogni giorno in un archivio (Cloudflare KV `ARCHIVE`, namespace `meteo4-archivio`), quindi questi giorni aumentano col tempo.
 - **Date precedenti**: minime, medie, massime e pioggia vengono dal database storico Meteo4 e si caricano per le stazioni in vista (zoom 8 o più). Il database storico di Meteo4 non contiene il vento.
 
