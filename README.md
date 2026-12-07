@@ -92,6 +92,7 @@ Il piano gratuito di Windy ha due limiti: le immagini sono in bassa risoluzione 
 - Allerte: bollettino di criticità del Dipartimento della Protezione Civile, archivio pubblico su GitHub.
 - Regione al centro della mappa: OpenStreetMap Nominatim.
 - Confini comunali: ISTAT tramite openpolis/geojson-italy.
+- Radar Radarmeteo: immagine delle precipitazioni pubblicata da Meteo4 (`stazioni/rete/MappaLeaflet/scala_colori2.php`), passata dal proxy (`/radarmeteo`). L'app rende trasparenti lo sfondo nero, i confini e i loghi, quindi restano solo i colori della pioggia. Il file non riporta l'ora, perciò il proxy annota quando l'immagine cambia.
 - Previsioni: Open-Meteo (CC BY 4.0) oppure meteoblue.
 - Storico: database Meteo4 e pagina "Dati di ieri" di Meteo4, archiviata ogni giorno dal proxy.
 
