@@ -1704,6 +1704,17 @@ const IsoLayer = L.Layer.extend({
     if (isoKind === 'DP3' && !hist) loadPtend();
     const b = map.getBounds().pad(0.5), pts = [];
     for (const x of stations){ if (!b.contains(x.ll)) continue; const v = isoVal(x); if (v != null && isFinite(v)) pts.push({ lat: x.ll.lat, lon: x.ll.lng, v }); }
+    // pressione: le stazioni tarate male creano falsi minimi e massimi, quindi si scartano quelle lontane dalla mediana delle vicine
+    if (isoKind === 'PR' || isoKind === 'DP3'){
+      const lim = isoKind === 'PR' ? 1.5 : 1.2, keep = [];
+      for (const p of pts){
+        const nb = [];
+        for (const q of pts){ if (q === p) continue; const dx = (q.lon - p.lon) * 78, dy = (q.lat - p.lat) * 111; if (dx * dx + dy * dy < 1600) nb.push(q.v); }
+        if (nb.length >= 3){ nb.sort((a, b) => a - b); const md = nb[nb.length >> 1]; if (Math.abs(p.v - md) > lim) continue; }
+        keep.push(p);
+      }
+      pts.length = 0; pts.push(...keep);
+    }
     isoInfo = pts.length;
     if (pts.length < 4){ isoLegend(); return; }
     // griglia: interpolazione IDW e due passate di media mobile per linee morbide
@@ -1731,7 +1742,7 @@ const IsoLayer = L.Layer.extend({
         if (ws && Dm[k] <= cfg.mask) G[k] = vs / ws;
       }
     }
-    for (let pass = 0; pass < 2; pass++){
+    for (let pass = 0, np = isoKind === 'PR' || isoKind === 'DP3' ? 5 : 2; pass < np; pass++){
       const T = G.slice();
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){
         const k = j * nx + i; if (isNaN(T[k])) continue;
@@ -1791,7 +1802,7 @@ const IsoLayer = L.Layer.extend({
         let acc = 130;
         for (let q = 1; q < ln.length; q++){
           acc += Math.hypot(ln[q][0] - ln[q - 1][0], ln[q][1] - ln[q - 1][1]);
-          if (acc < 260) continue;
+          if (acc < (isoKind === 'PR' ? 380 : 260)) continue;
           const [lx, ly] = ln[q];
           if (lx < 20 || ly < 20 || lx > size.x - 20 || ly > size.y - 20) continue;
           if (labels.some(o => Math.abs(o.x - lx) < 46 && Math.abs(o.y - ly) < 20)) continue;
