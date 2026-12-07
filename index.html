@@ -84,12 +84,20 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .viewer img{display:block;width:100%;height:auto;border-radius:8px;background:#222}
 .viewer .row{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
 /* pannello in basso */
-.bottom{position:fixed;z-index:1000;left:calc(var(--side) + 20px);bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column;gap:8px;max-width:calc(100% - var(--side) - 30px)}
+.bottom{position:fixed;z-index:1000;left:calc(var(--side) + 20px);bottom:calc(env(safe-area-inset-bottom) + 8px);display:flex;flex-direction:column;gap:4px;max-width:calc(100% - var(--side) - 30px)}
 .panel{background:rgba(255,255,255,.96);border-radius:12px;box-shadow:var(--shadow);padding:8px 12px;font-size:13px}
 .legend b{font-weight:600}
-.legend .bar{height:10px;border-radius:5px;margin:4px 0 2px;width:220px;max-width:60vw}
-.legend .ticks{display:flex;justify-content:space-between;width:220px;max-width:60vw;color:var(--muted);font-size:11px}
-.legend .grey{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8388;vertical-align:-1px;margin-left:8px}
+.bottom .panel{padding:4px 9px 5px;font-size:12px;line-height:1.3;border-radius:10px}
+.legend .lrow{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden}
+.legend .lrow b{overflow:hidden;text-overflow:ellipsis}
+.legend .lt{color:var(--muted)}
+.legend .rb{display:none;color:#1565c0}
+body.rainon .legend .rb{display:inline}
+.legend .srow{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legend .srow #status{overflow:hidden;text-overflow:ellipsis}
+.legend .bar{height:6px;border-radius:3px;margin:3px 0 1px;width:200px;max-width:60vw}
+.legend .ticks{display:flex;justify-content:space-between;width:200px;max-width:60vw;color:var(--muted);font-size:10px;line-height:1.1}
+.legend .grey{display:inline-block;width:9px;height:9px;border-radius:50%;background:#7d8388;vertical-align:-1px}
 #status{color:var(--muted)}
 #status.err{color:#b3261e}
 .stn-canvas{pointer-events:none}
@@ -115,6 +123,10 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card tr.sel td{background:#eef6f6}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
+.card .rainline{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#e3f0fb;color:#0d47a1;font-size:13px}
+.card .rainline b{margin-left:auto;font-size:15px}
+.card .rainline small{flex-basis:100%;font-size:11px;color:#1565c0}
+.card .rainline.sel{outline:2px solid #1565c0}
 .card .q{color:#f5b800;margin-left:4px;text-shadow:0 0 2px rgba(0,0,0,.35)}
 .card .acts{display:flex;flex-wrap:wrap;gap:6px;padding:2px 10px 8px}
 .card .acts button,.card .acts a{flex:1 1 auto;border:1px solid var(--teal);background:#fff;color:var(--teal);border-radius:8px;padding:6px 8px;font:600 12px system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer;white-space:nowrap}
@@ -128,7 +140,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .fc .rn{color:#0d6e9a;font-weight:500}
 .fc .src{font-size:11px;color:var(--muted);padding:4px 4px 0;display:flex;justify-content:space-between;gap:8px}
 .fc .src a{color:var(--teal);font-weight:600}
-.legend .qs{color:#f5b800;margin-left:8px;text-shadow:0 0 2px rgba(0,0,0,.35)}
+.legend .qs{color:#f5b800;text-shadow:0 0 2px rgba(0,0,0,.35)}
+.legend .qs .lt{text-shadow:none}
 .leaflet-popup-content-wrapper{padding:0;border-radius:10px;overflow:hidden}
 .leaflet-popup-content{margin:0;width:auto!important}
 .arrow{display:inline-block;font-size:15px;line-height:1;color:var(--teal);margin-left:2px}
@@ -139,13 +152,21 @@ dialog p{color:var(--muted);font-size:13px}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 dialog button{height:40px;padding:0 16px;border-radius:10px;border:0;font-size:15px;cursor:pointer}
 dialog .pri{background:var(--teal);color:#fff}
-#install{display:none;height:32px;font-size:14px;padding:0 10px;margin-left:8px}
+#install{display:none;height:24px;min-width:0;font-size:12px;padding:0 8px;margin-left:auto;border-radius:7px;box-shadow:none;background:var(--teal);color:#fff}
+#menuBtn{display:none}
+.scrim{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.28)}
 @media (max-width:700px){
   .brand small,#settings{display:none}.brand{padding:8px 10px}
-  .legend .bar,.legend .ticks{width:150px}
-  body:not(.collapsed) .side{max-height:calc(100vh - var(--top) - 10px)}
-  body:not(.collapsed) .bottom{left:80px;max-width:calc(100% - 90px)}
-  body:not(.collapsed) .bottom{display:none}
+  #menuBtn{display:block}
+  /* menu a scomparsa: chiuso esce dallo schermo, aperto scorre sopra la mappa */
+  body{--side:236px}
+  .side{top:var(--top);left:8px;max-height:calc(100dvh - var(--top) - 10px);transition:transform .22s ease,visibility .22s;z-index:1001}
+  body.collapsed .side{transform:translateX(calc(-100% - 20px));visibility:hidden}
+  body.collapsed .lbl,body.collapsed .sec,body.collapsed .zone,body.collapsed .alertbox{display:revert}
+  body.collapsed .lbl{display:block}
+  .bottom,body.collapsed .bottom{left:8px;max-width:calc(100% - 16px)}
+  .legend .bar,.legend .ticks{width:140px}
+  .legend .lt{display:none}
   .fly{left:10px;right:10px;width:auto}
 }
 @media (prefers-color-scheme:dark){:root{--card:#1c2124;--ink:#eef2f3;--line:#3a4448;--muted:#a4b0b6;--soft:#26383a}.panel{background:rgba(28,33,36,.95)}.results button:hover{background:#26383a}}
@@ -156,6 +177,7 @@ dialog .pri{background:var(--teal);color:#fff}
 <div id="map" role="application" aria-label="Mappa meteo"></div>
 
 <div class="top">
+  <button class="btn" id="menuBtn" type="button" aria-label="Apri il menu" aria-controls="side" aria-expanded="false">☰</button>
   <div class="brand">Meteo4<small>Rete stazioni meteo</small></div>
   <div class="search">
     <input id="q" type="search" placeholder="Cerca stazione o località…" autocomplete="off" aria-label="Cerca stazione">
@@ -166,6 +188,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="btn" id="settings" title="Impostazioni" aria-label="Impostazioni">⚙</button>
 </div>
 
+<div class="scrim" id="scrim" hidden></div>
 <aside class="side" id="side" aria-label="Menu">
   <button class="sbtn" id="sideToggle" type="button" aria-label="Riduci o espandi il menu">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span><span class="lbl">Menu<small id="sideHint">tocca per ridurre</small></span>
@@ -185,6 +208,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
   <button class="sbtn" id="btnSat" type="button" data-fly="flySat" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4.5 9.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3"/><path d="M17 4a4 4 0 0 1 3 3"/></svg></span><span class="lbl">Satellite<small id="satLbl">spento</small></span>
+  </button>
+  <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
@@ -260,11 +286,11 @@ dialog .pri{background:var(--teal);color:#fff}
 
 <div class="bottom">
   <div class="panel legend">
-    <b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span> <span style="color:var(--muted)">non attiva</span></span><span class="qs" title="Stazioni di qualità: Davis Vantage Pro 2 o rete ARPAV">★</span> <span style="color:var(--muted)">Davis VP2 / ARPAV</span>
+    <div class="lrow"><b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span><span class="lt"> non attiva</span></span><span class="qs" title="Stazioni di qualità: Davis Vantage Pro 2 o rete ARPAV">★<span class="lt"> VP2/ARPAV</span></span><span class="rb" id="legRain" title="Pioggia di oggi (mm)">💧<span class="lt"> pioggia oggi</span></span></div>
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
+    <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
   </div>
-  <div class="panel"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa app</button></div>
 </div>
 
 <dialog id="dlg">
@@ -322,12 +348,18 @@ const $ = id => document.getElementById(id);
 const narrow = () => innerWidth <= 700;
 
 /* ===== MENU LATERALE: ridotto/espanso ===== */
-const sideState = store.get('side') || (narrow() ? 'closed' : 'open');
-document.body.classList.toggle('collapsed', sideState === 'closed');
-$('sideToggle').addEventListener('click', () => {
-  const c = !document.body.classList.contains('collapsed');
-  document.body.classList.toggle('collapsed', c); store.set('side', c ? 'closed' : 'open');
-});
+// su telefono il menu parte sempre chiuso (a scomparsa); su computer ricorda l'ultima scelta
+const sideState = narrow() ? 'closed' : (store.get('side') || 'open');
+function setSide(closed){
+  document.body.classList.toggle('collapsed', closed);
+  $('scrim').hidden = closed || !narrow();
+  $('menuBtn').setAttribute('aria-expanded', String(!closed));
+  if (!narrow()) store.set('side', closed ? 'closed' : 'open');
+}
+setSide(sideState === 'closed');
+$('sideToggle').addEventListener('click', () => setSide(!document.body.classList.contains('collapsed')));
+$('menuBtn').addEventListener('click', () => setSide(!document.body.classList.contains('collapsed')));
+$('scrim').addEventListener('click', () => setSide(true));
 
 /* ===== MAPPA ===== */
 const map = L.map('map', { zoomControl: false, minZoom: 5, maxBounds: [[33, 2], [50, 22]], preferCanvas: true }).setView([42.3, 12.6], 6);
@@ -366,6 +398,7 @@ const PARAMS = [
   { k: 'WET_BULB', name: 'Bulbo umido', scale: 'temp', dec: 1 }
 ];
 const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
+let rainOn = store.get('rainOn') === '1';
 // modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione]
 const HPARAMS = [
   { k: 'tmin', i: 0, name: 'Temperatura minima', scale: 'temp', dec: 1 }, { k: 'tmed', i: 1, name: 'Temperatura media', scale: 'temp', dec: 1 },
@@ -437,6 +470,7 @@ const stnRenderer = new StationRenderer();
 function drawStations(ctx, b){
   drawn = [];
   const p = hist ? HP(hparam) : P(param), compact = map.getZoom() < 8, windy = p.scale === 'wind';
+  const showRain = rainOn && p.scale !== 'rain';
   ctx.font = '700 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const x of stations){
@@ -454,6 +488,7 @@ function drawStations(ctx, b){
       ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, 6.2832);
       ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(off ? [2, 2] : []); ctx.stroke();
       if (x.q) star(ctx, pt.x + 6, pt.y - 6, 4.5);
+      if (showRain){ const rv = rainOf(x); if (rv > 0) drop(ctx, pt.x, pt.y + 10, 4.2); }
       drawn.push({ x: pt.x, y: pt.y, rw: 8, rh: 8, s: x });
       continue;
     }
@@ -466,6 +501,7 @@ function drawStations(ctx, b){
     ctx.fillStyle = textOn(c); ctx.fillText(label, pt.x + aw / 2, pt.y + .5);
     if (deg != null) arrow(ctx, pt.x - w/2 + 12, pt.y, deg, 6, textOn(c), false);
     if (x.q) star(ctx, pt.x + w/2 - 3, pt.y - r + 2, 6.5);
+    if (showRain){ const rv = rainOf(x); if (rv != null) rainBadge(ctx, pt.x, pt.y + r + 6, rv); }
     drawn.push({ x: pt.x, y: pt.y, rw: w/2 + 1, rh: h/2 + 1, s: x });
   }
   ctx.setLineDash([]);
@@ -482,7 +518,7 @@ function card(st, full, off, q, ll){
   const rows = [
     ['T', 'Temperatura', fmt(st.T, '°C')], ['UR', 'Umidità', fmt(st.UR, '%', 0)],
     ['WIND', 'Vento', [fmt(st.WIND, 'km/h'), st.WIND_DIR && st.WIND_DIR !== '-' ? ' ' + st.WIND_DIR + ' ' : ' ', arrow]],
-    ['RAFF', 'Raffica', fmt(st.RAFF, 'km/h')], ['RAIN', 'Pioggia oggi', fmt(st.RAIN, 'mm')],
+    ['RAFF', 'Raffica', fmt(st.RAFF, 'km/h')],
     ['RAINR', 'Intensità pioggia', fmt(st.RAINR, 'mm/h')], ['DP', 'Dew point', fmt(st.DP, '°C')]
   ];
   if (full) rows.push(['PR', 'Pressione', fmt(st.PR, 'hPa')], ['T_MIN', 'Minima oggi', fmt(st.T_MIN, '°C')], ['T_MAX', 'Massima oggi', fmt(st.T_MAX, '°C')], ['WET_BULB', 'Bulbo umido', fmt(st.WET_BULB, '°C')], ['RAIN_IERI', 'Pioggia ieri', fmt(st.RAIN_IERI, 'mm')]);
@@ -496,6 +532,8 @@ function card(st, full, off, q, ll){
   return el('div', { className: 'card' + (off ? ' off' : '') }, [
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
+    el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
+      num(st.RAINR) > 0 ? el('small', { textContent: 'sta piovendo: ' + fmt(st.RAINR, 'mm/h') }) : '']),
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
     foot,
     full ? actions(st, ll) : ''
@@ -588,6 +626,23 @@ function openStation(x){
 }
 // stazioni di qualità: Davis Vantage Pro 2 (tutte le varianti di scrittura) o rete ARPAV
 const isQuality = st => { const t = decode((st.Strumentazione || '') + ' ' + (st.Paese || '')); return /arpav/i.test(t) || /vantage\s*pro\s*(2|ii)\b|\bvp\s*2|\bpro\s*2\b/i.test(t); };
+// pioggia di oggi (o del giorno scelto in "Dati per data")
+const rainOf = x => { if (x.off && !hist) return null; const v = hist ? (hist.vals.get(x.k) || [])[3] : num(x.st.RAIN); return v == null || isNaN(v) ? null : v; };
+function drop(ctx, x, y, R){
+  ctx.save(); ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x, y - R * 1.6);
+  ctx.bezierCurveTo(x + R * 0.9, y - R * 0.5, x + R, y + R * 0.2, x, y + R); ctx.bezierCurveTo(x - R, y + R * 0.2, x - R * 0.9, y - R * 0.5, x, y - R * 1.6);
+  ctx.fillStyle = '#1565c0'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+}
+function rainBadge(ctx, x, y, v){
+  const t = v > 0 ? v.toFixed(1) : '0', wet = v > 0;
+  ctx.save(); ctx.setLineDash([]); ctx.font = '700 10px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+  const w = ctx.measureText(t).width + (wet ? 17 : 10), h = 14, r = 7, x0 = x - w / 2, y0 = y - h / 2;
+  ctx.beginPath(); ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + w, y0, x0 + w, y0 + h, r); ctx.arcTo(x0 + w, y0 + h, x0, y0 + h, r); ctx.arcTo(x0, y0 + h, x0, y0, r); ctx.arcTo(x0, y0, x0 + w, y0, r); ctx.closePath();
+  ctx.fillStyle = wet ? '#1565c0' : 'rgba(255,255,255,.92)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = wet ? '#fff' : 'rgba(21,101,192,.5)'; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = wet ? '#fff' : '#1565c0';
+  if (wet){ ctx.fillText(t, x + 4, y + .5); ctx.restore(); drop(ctx, x0 + 7, y + .5, 2.6); return; }
+  ctx.fillText(t, x, y + .5); ctx.restore();
+}
 function arrow(ctx, x, y, deg, L, col, halo){
   ctx.save(); ctx.translate(x, y); ctx.rotate(deg * Math.PI / 180); ctx.setLineDash([]);
   const shape = () => { ctx.beginPath(); ctx.moveTo(0, -L); ctx.lineTo(0, L * 0.55); ctx.moveTo(-L * 0.5, L * 0.15); ctx.lineTo(0, L); ctx.lineTo(L * 0.5, L * 0.15); };
@@ -1058,6 +1113,17 @@ function stopHist(){
   });
 })();
 
+/* ===== PIOGGIA DI OGGI ===== */
+function setRain(on){
+  rainOn = on; store.set('rainOn', on ? '1' : '0');
+  document.body.classList.toggle('rainon', on);
+  $('btnRain').setAttribute('aria-pressed', String(on));
+  $('rainLbl').textContent = on ? 'attiva: mm accumulati da mezzanotte' : 'mostra l\'accumulo su ogni stazione';
+  redraw();
+}
+$('btnRain').addEventListener('click', () => { if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } setRain(!rainOn); });
+setRain(rainOn);
+
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
 function openFly(id){
@@ -1077,7 +1143,7 @@ setInfoLbl();
 map.on('click', e => {
   if (mode === 'stazioni'){ const h = hit(e.layerPoint); if (h){ openStation(h.s); return; } }
   openFly(null); res.style.display = 'none';
-  if (narrow() && !document.body.classList.contains('collapsed')){ document.body.classList.add('collapsed'); store.set('side', 'closed'); }
+  if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
 [$('side'), ...document.querySelectorAll('.fly'), $('viewer')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
