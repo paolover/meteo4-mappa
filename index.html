@@ -796,9 +796,9 @@ function applyMode(){
 }
 
 /* ===== CERCHIETTI DELLE STAZIONI: visibili o nascosti (mappa pulita per radar e vento) ===== */
-var stnVisible = store.get('stnVis') !== '0';
+var stnVisible = true;   // all'apertura i dati sulla mappa sono sempre visibili (la scelta non viene ricordata)
 function setStnVisible(on){
-  stnVisible = on; store.set('stnVis', on ? '1' : '0');
+  stnVisible = on;
   $('btnShowStn').setAttribute('aria-pressed', String(on));
   $('showStnLbl').textContent = on ? 'cerchietti visibili' : 'nascosti: mappa pulita';
   document.body.classList.toggle('nostn', !on);
