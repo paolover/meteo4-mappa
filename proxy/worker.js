@@ -8,6 +8,8 @@
 //  GET /day?d=AAAA-MM-GG riepilogo giornaliero di tutte le stazioni (min/med/max, pioggia, vento, raffica)
 //                        dall'archivio KV (ARCHIVE) oppure, per ieri, dalla pagina "Dati di ieri" di Meteo4
 //  GET /month?id=&y=&m=  dati giornalieri di una stazione dal database Meteo4 (temperatura e pioggia)
+//  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
+//                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
 
 const SOURCE = 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.json';
@@ -213,6 +215,24 @@ export default {
           return json({ id, y, m, days });
         } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
       });
+      return withCors(res);
+    }
+
+    if (p === '/radarmeteo') {
+      const hit = await caches.default.match('https://cache.meteo4/radarmeteo');
+      if (hit) return withCors(hit);
+      const up = await fetch(BASE + 'MappaLeaflet/scala_colori2.php', { headers: UA, signal: AbortSignal.timeout(15000) });
+      if (!up.ok) return json({ error: 'Radarmeteo non raggiungibile' }, 502, 0);
+      const buf = await up.arrayBuffer();
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-1', buf))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+      // ricordo quando l'immagine è cambiata l'ultima volta
+      const key = 'https://cache.meteo4/radarmeteo-hash';
+      const prev = await caches.default.match(key);
+      let since = Date.now();
+      if (prev) { const o = await prev.json(); if (o.hash === hash) since = o.since; }
+      ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify({ hash, since }), { headers: { 'Cache-Control': 'max-age=2592000' } })));
+      const res = new Response(buf, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=120', 'X-Changed': String(since), 'Access-Control-Expose-Headers': 'X-Changed' } });
+      ctx.waitUntil(caches.default.put('https://cache.meteo4/radarmeteo', res.clone()));
       return withCors(res);
     }
 
