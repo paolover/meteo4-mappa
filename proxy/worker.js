@@ -11,6 +11,7 @@
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
+//  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
 //                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
@@ -134,7 +135,7 @@ async function qcUpdate(env, data, force) {
   const now = Date.now();
   const raw = await env.ARCHIVE.get(QC_KEY);
   const S = raw ? JSON.parse(raw) : { start: now, last: 0, st: {} };
-  if (!force && now - S.last < 50 * 60e3) return;
+  if (!force && now - S.last < 25 * 60e3) return;
   if (!data) data = await (await fetch(SOURCE, { headers: UA })).json();
   S.last = now;
   for (const st of data.rete || []) {
@@ -144,6 +145,10 @@ async function qcUpdate(env, data, force) {
     s.seen = now;
     if (s.ts === ts) continue;                       // nessun dato nuovo dall'ultima volta
     s.ts = ts;
+    // storico breve della pressione (ultime 5 ore) per le isallobare
+    const pr = fnum(st.PR);
+    s.ph = (s.ph || []).filter(x => now - x[0] < 5 * H);
+    if (pr != null && pr >= 950 && pr <= 1060) s.ph.push([now, pr]);
     const dir = String(st.WIND_DIR || '').trim().toUpperCase().replace(/O/g, 'W');
     const w = fnum(st.WIND), t = fnum(st.T), u = fnum(st.UR);
     if (QC_DIRS.has(dir)) { if (s.d !== dir) { s.d = dir; s.ds = now; } } else { s.d = null; s.ds = null; }
@@ -317,6 +322,22 @@ export default {
         const raw = await env.ARCHIVE.get(QC_KEY);
         const S = raw ? JSON.parse(raw) : { start: Date.now(), last: 0, st: {} };
         return json({ start: S.start, last: S.last, flags: qcFlags(S) });
+      });
+      return withCors(res);
+    }
+
+    if (p === '/ptend') {
+      // pressione di circa 3 ore fa per ogni stazione: {id: [minuti fa, hPa]} (tra 2 e 4,5 ore fa, il più vicino a 3)
+      if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
+      const res = await cached(ctx, 'ptend', 300, async () => {
+        const raw = await env.ARCHIVE.get(QC_KEY);
+        const S = raw ? JSON.parse(raw) : { st: {} }, now = Date.now(), out = {};
+        for (const [id, s] of Object.entries(S.st || {})) {
+          let best = null;
+          for (const [t, v] of s.ph || []) { const a = now - t; if (a >= 2 * H && a <= 4.5 * H && (!best || Math.abs(a - 3 * H) < Math.abs(now - best[0] - 3 * H))) best = [t, v]; }
+          if (best) out[id] = [Math.round((now - best[0]) / 60e3), best[1]];
+        }
+        return json({ last: S.last || 0, p: out });
       });
       return withCors(res);
     }
