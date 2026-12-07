@@ -232,6 +232,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnWind" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg></span><span class="lbl">Vento interpolato<small id="windLbl">mappa del vento tra le stazioni</small></span>
   </button>
+  <button class="sbtn" id="btnFlow" type="button" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7c3-2 5 2 8 0s5-2 8 0M3 12c3-2 5 2 8 0s5-2 8 0M3 17c3-2 5 2 8 0s5-2 8 0"/></svg></span><span class="lbl">Flusso del vento<small id="flowLbl">linee di vento animate</small></span>
+  </button>
   <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
@@ -536,7 +539,7 @@ function drawStations(ctx, b){
   }
   ctx.setLineDash([]);
 }
-const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn) scheduleWind(); };
+const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn || flowOn) scheduleWind(); };
 function hit(lp){
   for (let i = drawn.length - 1; i >= 0; i--){ const d = drawn[i]; if (Math.abs(lp.x - d.x) <= d.rw && Math.abs(lp.y - d.y) <= d.rh) return d; }
   return null;
@@ -1215,12 +1218,13 @@ const WIND_LUT = (() => {   // un colore per ogni decimo di km/h fino a 100
   return lut;
 })();
 const WIND_R = 60, WIND_MASK = 30;   // km: raggio di influenza e distanza massima dalla stazione più vicina
-var windOn = store.get('windOn') === '1', windRaf = 0;   // var: redraw() può essere chiamata prima di questa riga
+var windOn = store.get('windOn') === '1', flowOn = store.get('flowOn') === '1', windRaf = 0;   // var: redraw() può essere chiamata prima di questa riga
 const WindLayer = L.Layer.extend({
-  onAdd(m){ this._c = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('wind')); this._draw(); },
-  onRemove(){ L.DomUtil.remove(this._c); this._c = null; },
+  onAdd(m){ this._c = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('wind')); this._fc = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('wind')); this._draw(); },
+  onRemove(){ this._stopFlow(); L.DomUtil.remove(this._c); L.DomUtil.remove(this._fc); this._c = this._fc = null; },
   _draw(){
     const c = this._c; if (!c) return;
+    this._stopFlow(); this._f = null;
     const size = map.getSize(), dpr = window.devicePixelRatio || 1;
     L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
     c.width = size.x * dpr; c.height = size.y * dpr; c.style.width = size.x + 'px'; c.style.height = size.y + 'px';
@@ -1271,9 +1275,14 @@ const WindLayer = L.Layer.extend({
         d[k * 4 + 3] = Math.round(215 * Math.min(1, (Math.sqrt(MK2) - Math.sqrt(dmin)) / 8 + 0.15));   // bordo sfumato verso le zone senza stazioni
       }
     }
-    ox.putImageData(img, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(off, 0, 0, nx * cell, ny * cell);
+    this._f = { U, V, S, M, nx, ny, cell, w: size.x, h: size.y };
+    if (windOn){
+      ox.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(off, 0, 0, nx * cell, ny * cell);
+    }
+    if (flowOn) this._startFlow();
+    if (!windOn || flowOn) return;            // con il flusso animato le frecce fisse non servono
     // frecce su griglia regolare
     const step = narrow() ? 34 : 40;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1290,25 +1299,70 @@ const WindLayer = L.Layer.extend({
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3.2; ctx.stroke();
       ctx.strokeStyle = 'rgba(30,34,40,.82)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
+  },
+  // flusso animato: particelle trasportate dal campo di vento interpolato, con scia che sfuma (stile Windy)
+  _stopFlow(){ cancelAnimationFrame(this._fraf); this._fraf = 0; if (this._fc){ const x = this._fc.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this._fc.width, this._fc.height); } },
+  _startFlow(){
+    const f = this._f, fc = this._fc; if (!f || !fc) return;
+    const dpr = window.devicePixelRatio || 1, W = f.w, H = f.h;
+    L.DomUtil.setPosition(fc, map.containerPointToLayerPoint([0, 0]));
+    fc.width = W * dpr; fc.height = H * dpr; fc.style.width = W + 'px'; fc.style.height = H + 'px';
+    const ctx = fc.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cells = []; for (let k = 0; k < f.M.length; k++) if (f.M[k] && f.S[k] >= 0.5) cells.push(k);
+    if (!cells.length) return;
+    const n = Math.min(narrow() ? 1200 : 2600, Math.round(W * H / 650 * Math.min(1, cells.length / f.M.length + 0.15)));
+    const K = 0.16;                                   // px per fotogramma per ogni km/h
+    const spawn = p => { const k = cells[(Math.random() * cells.length) | 0]; p.x = (k % f.nx + Math.random()) * f.cell; p.y = (((k / f.nx) | 0) + Math.random()) * f.cell; p.age = 0; p.max = 40 + Math.random() * 70; return p; };
+    const P = Array.from({ length: n }, () => { const p = spawn({}); p.age = Math.random() * p.max; return p; });
+    let odd = false;
+    const frame = () => {
+      this._fraf = requestAnimationFrame(frame);
+      if (document.hidden || (odd = !odd)) return;  // circa 30 fotogrammi al secondo
+      ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0,0,0,.9)'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath();
+      for (const p of P){
+        const i = (p.x / f.cell) | 0, j = (p.y / f.cell) | 0;
+        if (i < 0 || j < 0 || i >= f.nx || j >= f.ny || ++p.age > p.max){ spawn(p); continue; }
+        const k = j * f.nx + i;
+        if (!f.M[k]){ spawn(p); continue; }
+        const nx2 = p.x + f.U[k] * K, ny2 = p.y - f.V[k] * K;
+        ctx.moveTo(p.x, p.y); ctx.lineTo(nx2, ny2); p.x = nx2; p.y = ny2;
+      }
+      ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.strokeStyle = windOn ? 'rgba(14,30,60,.85)' : 'rgba(11,93,99,.9)'; ctx.stroke();
+    };
+    frame();
   }
 });
 const windLayer = new WindLayer();
 function scheduleWind(){ cancelAnimationFrame(windRaf); windRaf = requestAnimationFrame(() => { if (windLayer._map) windLayer._draw(); }); }
-map.on('moveend resize', () => { if (windOn) scheduleWind(); });
+map.on('moveend resize', () => { if (windOn || flowOn) scheduleWind(); });
+map.on('movestart zoomstart', () => { if (windLayer._map) windLayer._stopFlow(); });
+function syncWindLayer(){
+  if (windOn || flowOn){ if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } if (!windLayer._map) windLayer.addTo(map); scheduleWind(); }
+  else if (windLayer._map) map.removeLayer(windLayer);
+}
 function setWind(on){
   windOn = on; store.set('windOn', on ? '1' : '0');
   $('btnWind').setAttribute('aria-pressed', String(on));
-  $('windLbl').textContent = on ? 'attivo: velocità a colori e frecce' : 'mappa del vento tra le stazioni';
+  $('windLbl').textContent = on ? 'attivo: velocità a colori' + (flowOn ? '' : ' e frecce') : 'mappa del vento tra le stazioni';
   $('legWind').hidden = !on;
-  if (on){ if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } windLayer.addTo(map); scheduleWind(); }
-  else if (windLayer._map) map.removeLayer(windLayer);
+  syncWindLayer();
+}
+function setFlow(on){
+  flowOn = on; store.set('flowOn', on ? '1' : '0');
+  $('btnFlow').setAttribute('aria-pressed', String(on));
+  $('flowLbl').textContent = on ? 'attivo: il vento si muove sulla mappa' : 'linee di vento animate';
+  if (windOn) $('windLbl').textContent = 'attivo: velocità a colori' + (on ? '' : ' e frecce');
+  syncWindLayer();
 }
 // scala non lineare come nella legenda MeteoNetwork: più spazio ai venti deboli
 const windPos = v => v <= 10 ? (v - 1) / 9 * 25 : v <= 22 ? 25 + (v - 10) / 12 * 20 : v <= 40 ? 45 + (v - 22) / 18 * 20 : v <= 60 ? 65 + (v - 40) / 20 * 17 : 82 + (v - 60) / 40 * 18;
 $('windBar').style.background = 'linear-gradient(to right,' + WIND_STOPS.map(([v, c]) => c + ' ' + windPos(v).toFixed(1) + '%').join(',') + ')';
 [1, 10, 22, 40, 60, 100].forEach(v => $('windTicks').append(el('span', { textContent: v, style: 'left:' + windPos(v) + '%' })));
 $('btnWind').addEventListener('click', () => setWind(!windOn));
-setWind(windOn);
+$('btnFlow').addEventListener('click', () => setFlow(!flowOn));
+setFlow(flowOn); setWind(windOn);
 
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){
