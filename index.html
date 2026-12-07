@@ -75,6 +75,8 @@ body.collapsed .lbl,body.collapsed .sec,body.collapsed .zone,body.collapsed .ale
 .opt input{width:18px;height:18px;margin:0;accent-color:var(--teal);flex:none}
 .opt small{display:block;color:var(--muted);font-size:12px}
 .histrow{display:flex;gap:8px;margin:4px 0 8px}
+.histrow select{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.histrow.evf input{text-align:center}
 .histrow input{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .note{font-size:12px;color:var(--muted);margin:8px 4px}
 .sbtn.live{margin-top:4px;border:1px solid var(--teal)}
@@ -101,6 +103,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 body.rainon .legend .rb{display:inline}
 .legend .rmleg{display:flex;align-items:center;gap:8px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
 .legend .rmleg[hidden],.legend .wleg[hidden],.legend .evleg[hidden]{display:none}
+.legend #legIso:not([hidden]){display:block}
 .legend .evleg{display:flex;align-items:center;gap:6px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);white-space:normal}
 .legend .evdot{width:10px;height:10px;border-radius:50%;background:#d32f2f;border:1.5px solid #fff;box-shadow:0 0 0 1px #8e1b1b;flex:none}
 .evpop{max-height:min(60vh,520px);overflow:auto;font-size:13px;line-height:1.45;padding-right:4px}
@@ -112,6 +115,8 @@ body.rainon .legend .rb{display:inline}
 .evpop summary::before{content:'▸ ';color:#d32f2f}
 .evpop details[open] summary::before{content:'▾ '}
 .evpop details p{margin:5px 0}
+.evpop .evimg{display:block;margin:6px 0}
+.evpop .evimg img{display:block;max-width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
 .evpop details p.src{color:var(--muted);font-style:italic;font-size:12px}
 .evpop .others{font-size:11px;color:var(--muted)}
 .evpop .cite{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
@@ -255,10 +260,16 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnFlow" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7c3-2 5 2 8 0s5-2 8 0M3 12c3-2 5 2 8 0s5-2 8 0M3 17c3-2 5 2 8 0s5-2 8 0"/></svg></span><span class="lbl">Flusso del vento<small id="flowLbl">linee di vento animate</small></span>
   </button>
+  <button class="sbtn" id="btnIso" type="button" data-fly="flyIso" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 17c4-6 8 2 12-4s4-5 6-5"/><path d="M3 12c3-4 6 1 9-3s5-4 9-3"/><path d="M3 21c4-3 9 1 18-4" stroke-dasharray="3 2"/></svg></span><span class="lbl">Isolinee<small id="isoLbl">isoterme, isoiete, isobare…</small></span>
+  </button>
+  <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
+  </button>
   <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
-  <button class="sbtn" id="btnEvents" type="button" aria-pressed="false">
+  <button class="sbtn" id="btnEvents" type="button" data-fly="flyEvents" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl"><i>Eventi meteorologici nel Veronese</i><small id="eventsLbl">eventi estremi dal libro di P. Donà</small></span>
   </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
@@ -328,6 +339,48 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT EUMETView</a>, ogni 10 minuti.</p>
 </section>
 
+<section class="fly" id="flyEvents" aria-label="Eventi meteorologici nel Veronese">
+  <header><h2><i>Eventi meteorologici nel Veronese</i></h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <label class="opt"><input type="checkbox" id="evShow"> <span>Mostra gli eventi sulla mappa<small>puntini rossi nei luoghi citati dal libro</small></span></label>
+  <hr>
+  <p class="note" style="margin-top:0">Solo gli eventi di un anno o di una data:</p>
+  <div class="histrow evf">
+    <button class="play" id="evPrev" type="button" title="Anno precedente con eventi" aria-label="Anno precedente con eventi">◀</button>
+    <input type="number" id="evYear" inputmode="numeric" placeholder="Anno" min="1" max="2100" list="evYears" aria-label="Anno">
+    <button class="play" id="evNext" type="button" title="Anno successivo con eventi" aria-label="Anno successivo con eventi">▶</button>
+  </div>
+  <datalist id="evYears"></datalist>
+  <div class="histrow">
+    <select id="evMonth" aria-label="Mese"><option value="">Tutti i mesi</option></select>
+    <input type="number" id="evDay" inputmode="numeric" placeholder="Giorno" min="1" max="31" aria-label="Giorno">
+  </div>
+  <div class="histrow"><button class="play" id="evGo" type="button" style="flex:1">Mostra</button><button class="play" id="evAll" type="button" style="flex:1;background:var(--muted)">Tutti gli anni</button></div>
+  <p class="note" id="evFiltTxt">Tutti gli eventi, dall'epoca romana a oggi.</p>
+</section>
+
+<section class="fly" id="flyIso" aria-label="Isolinee">
+  <header><h2>Isolinee</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="iso" value=""> <span>Nessuna</span></label>
+    <label class="opt"><input type="radio" name="iso" value="T"> <span>Isoterme<small>linee di uguale temperatura</small></span></label>
+    <label class="opt"><input type="radio" name="iso" value="RAIN"> <span>Isoiete<small>linee di uguale pioggia caduta oggi</small></span></label>
+    <label class="opt"><input type="radio" name="iso" value="PR"> <span>Isobare<small>linee di uguale pressione</small></span></label>
+    <label class="opt"><input type="radio" name="iso" value="DP3"> <span>Isallobare<small>linee di uguale variazione di pressione in 3 ore</small></span></label>
+  </div>
+  <p class="note">Calcolate dalle stazioni Meteo4 in vista: dove non ci sono stazioni vicine le linee non vengono tracciate. Con "Controllo qualità" attivo i dati sospetti sono esclusi. Nei "Dati per data" sono disponibili isoterme e isoiete del giorno scelto.</p>
+</section>
+
+<section class="fly" id="flyLight" aria-label="Fulmini">
+  <header><h2>Fulmini in tempo reale</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="light" value=""> <span>Spento</span></label>
+    <label class="opt"><input type="radio" name="light" value="5"> <span>Ultimi 5 minuti</span></label>
+    <label class="opt"><input type="radio" name="light" value="30"> <span>Ultima mezz'ora<small>i fulmini più vecchi sono più chiari</small></span></label>
+  </div>
+  <p class="note" id="lightTime">—</p>
+  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, Lightning Imager del satellite Meteosat Terza Generazione: copre tutta l'Europa, l'Africa e l'Atlantico, aggiornato ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.</p>
+</section>
+
 <div class="viewer" id="viewer" aria-live="polite">
   <header><b id="vTitle">Micro radar</b><button class="x" id="vClose" type="button" aria-label="Chiudi">✕</button></header>
   <img id="vImg" alt="Immagine del micro radar ARPAV">
@@ -340,6 +393,8 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
     <div class="wleg" id="legWind" hidden><b>Vento interpolato (km/h)</b><div class="bar" id="windBar"></div><div class="ticks wt" id="windTicks"></div></div>
+    <div class="evleg" id="legIso" hidden><span id="isoLegTxt">Isolinee</span></div>
+    <div class="wleg" id="legLight" hidden><b>Fulmini (lampi in 5 minuti, satellite MTG)</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
     <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
     <div class="rmleg" id="legRadar" hidden><img id="rmLogo" alt="Radarmeteo"><img id="rmScale" alt="Scala dei colori Radarmeteo"></div>
     <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
@@ -433,7 +488,7 @@ baseLayers[baseName].addTo(map);
 map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); });
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
-[['sat', 320], ['comuni', 330], ['wind', 340], ['radar', 350], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
+[['sat', 320], ['comuni', 330], ['wind', 340], ['iso', 345], ['radar', 350], ['light', 360], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
 map.getPane('stations').style.pointerEvents = 'none';
 const camLayer = L.layerGroup();
 
@@ -565,7 +620,7 @@ function drawStations(ctx, b){
   }
   ctx.setLineDash([]);
 }
-const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn || flowOn) scheduleWind(); };
+const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn || flowOn) scheduleWind(); if (isoKind) scheduleIso(); };
 function hit(lp){
   for (let i = drawn.length - 1; i >= 0; i--){ const d = drawn[i]; if (Math.abs(lp.x - d.x) <= d.rw && Math.abs(lp.y - d.y) <= d.rh) return d; }
   return null;
@@ -834,9 +889,12 @@ $('btnQC').addEventListener('click', () => setQc(!qcOn));
 
 /* ===== EVENTI ESTREMI (dal libro "Eventi meteorologici nel Veronese" di Paolo Donà) ===== */
 let evData = null, evOn = false;
+const MESI_IT = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+let evF = (() => { try { return JSON.parse(store.get('evF') || '{}') || {}; } catch(e){ return {}; } })();   // {y, m, d}
+const evMatch = e => (!evF.y || e.y === evF.y) && (!evF.m || e.m === evF.m) && (!evF.d || e.d === evF.d || (e.d && evF.d > e.d && evF.d <= e.d + 3 && new RegExp('\\b' + e.d + '\\s*[-/e]\\s*' + evF.d + '\\b').test(e.h)));
+const evFiltName = () => !evF.y ? '' : (evF.d ? evF.d + ' ' : '') + (evF.m ? MESI_IT[evF.m - 1] + ' ' : '') + evF.y;
 const evLayer = L.layerGroup();
 const EV_BOUNDS = L.latLngBounds([45.05, 10.6], [45.8, 11.45]);
-const MESI_IT = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
 const placeLabel = n => n === 'Verona (città)' ? 'Verona' : n;
 function evPopup(name, list){
   const box = el('div', { className: 'evpop' });
@@ -844,9 +902,16 @@ function evPopup(name, list){
   box.append(el('h3', { textContent: placeLabel(name) }), el('div', { className: 'n', textContent: list.length === 1 ? '1 evento' : list.length + ' eventi, dal più antico' }));
   for (const e of list){
     const det = el('details', { open: list.length === 1 });
-    det.append(el('summary', { textContent: e.h }));
-    // il testo come scritto nel libro, paragrafo per paragrafo
-    for (const p of e.p) det.append(el('p', { className: /^\(.*\)\.?$/.test(p.trim()) ? 'src' : '', textContent: p }));
+    det.append(el('summary', { textContent: e.h + (e.im ? '  📷' : '') }));
+    // il testo come scritto nel libro, paragrafo per paragrafo, con le foto nel punto in cui il libro le mette
+    const im = e.im || [];
+    const addImgs = pos => im.filter(x => x[1] === pos).forEach(([f, , w, h]) => {
+      const a = el('a', { className: 'evimg', href: 'eventi-img/' + f, target: '_blank', rel: 'noopener', title: 'Apri la foto' });
+      a.append(el('img', { src: 'eventi-img/' + f, loading: 'lazy', width: w, height: h, alt: 'Foto dal libro: ' + e.h }));
+      det.append(a);
+    });
+    e.p.forEach((p, i) => { addImgs(i); det.append(el('p', { className: /^\(.*\)\.?$/.test(p.trim()) ? 'src' : '', textContent: p })); });
+    for (let i = e.p.length; i <= Math.max(e.p.length, ...im.map(x => x[1])); i++) addImgs(i);
     const altri = e.l.filter(n => n !== name).map(placeLabel);
     if (altri.length) det.append(el('div', { className: 'others', textContent: 'Altri luoghi citati: ' + altri.join(', ') }));
     box.append(det);
@@ -861,8 +926,9 @@ async function loadEvents(){
     evData = await (await fetchT('eventi.json', 20000)).json();
   }
   evLayer.clearLayers();
-  const by = {};
-  for (const e of evData.events) for (const n of e.l) (by[n] = by[n] || []).push(e);
+  const by = {}, sel = evData.events.filter(evMatch);
+  for (const e of sel) for (const n of e.l) (by[n] = by[n] || []).push(e);
+  if (!$('evYears').children.length) [...new Set(evData.events.map(e => e.y).filter(Boolean))].sort((a, b) => a - b).forEach(y => $('evYears').append(el('option', { value: y })));
   const sortKey = e => (e.y || 0) * 10000 + (e.m || 0) * 100 + (e.d || 0);
   Object.entries(by).sort((a, b) => a[1].length - b[1].length).forEach(([n, list]) => {
     const ll = evData.places[n]; if (!ll) return;
@@ -874,18 +940,45 @@ async function loadEvents(){
       .addTo(evLayer);
   });
   const nPl = Object.keys(by).length;
-  $('evLegTxt').textContent = `${evData.events.length} eventi estremi in ${nPl} luoghi · fonte: P. Donà, «Eventi meteorologici nel Veronese»`;
-  $('eventsLbl').textContent = `attivo: ${evData.events.length} eventi in ${nPl} luoghi`;
+  const fn = evFiltName(), nEv = sel.length, ev1 = nEv === 1 ? '1 evento' : nEv + ' eventi';
+  $('evLegTxt').textContent = (fn ? (nEv ? `${fn}: ${ev1} in ${nPl} ${nPl === 1 ? 'luogo' : 'luoghi'}` : `${fn}: nessun evento nel libro`) : `${ev1} estremi in ${nPl} luoghi`) + ' · fonte: P. Donà, «Eventi meteorologici nel Veronese»';
+  $('eventsLbl').textContent = fn ? `${fn}: ${nEv ? ev1 : 'nessun evento'}` : `attivo: ${ev1} in ${nPl} luoghi`;
+  $('evFiltTxt').textContent = fn ? (nEv ? `${fn}: ${ev1} — ` + sel.map(e => e.h.replace(/\s*[:.]\s*$/, '')).slice(0, 6).join(' · ') + (nEv > 6 ? ' …' : '') : `Nel libro non ci sono eventi per ${fn}.`) : 'Tutti gli eventi, dall\'epoca romana a oggi.';
 }
 async function setEvents(on){
   evOn = on;
-  $('btnEvents').setAttribute('aria-pressed', String(on));
+  $('btnEvents').setAttribute('aria-pressed', String(on)); $('evShow').checked = on;
   $('legEvents').hidden = !on;
   if (!on){ map.removeLayer(evLayer); $('eventsLbl').textContent = 'eventi estremi dal libro di P. Donà'; return; }
-  try { await loadEvents(); evLayer.addTo(map); if (!map.getBounds().intersects(EV_BOUNDS) || map.getZoom() < 8) map.flyToBounds(EV_BOUNDS, { padding: [20, 20] }); }
+  try { await loadEvents(); if (!evOn) return; evLayer.addTo(map); if (!map.getBounds().intersects(EV_BOUNDS) || map.getZoom() < 8) map.flyToBounds(EV_BOUNDS, { padding: [20, 20] }); }
   catch(e){ $('eventsLbl').textContent = 'elenco non disponibile'; }
 }
-$('btnEvents').addEventListener('click', () => setEvents(!evOn));
+$('evShow').addEventListener('change', e => setEvents(e.target.checked));
+MESI_IT.forEach((m, i) => $('evMonth').append(el('option', { value: i + 1, textContent: m[0].toUpperCase() + m.slice(1) })));
+function evFillForm(){ $('evYear').value = evF.y || ''; $('evMonth').value = evF.m || ''; $('evDay').value = evF.d || ''; }
+function evApply(f){
+  evF = f; store.set('evF', JSON.stringify(evF)); evFillForm();
+  if (evOn) loadEvents(); else setEvents(true);
+}
+$('evGo').addEventListener('click', () => {
+  const y = parseInt($('evYear').value, 10), m = parseInt($('evMonth').value, 10), d = parseInt($('evDay').value, 10);
+  if (!y){ $('evFiltTxt').textContent = (m || d) ? 'Scrivi anche l\'anno.' : 'Tutti gli eventi, dall\'epoca romana a oggi.'; if (!m && !d) evApply({}); return; }
+  evApply({ y, m: m || 0, d: m && d >= 1 && d <= 31 ? d : 0 });
+});
+$('evYear').addEventListener('keydown', e => { if (e.key === 'Enter') $('evGo').click(); });
+$('evDay').addEventListener('keydown', e => { if (e.key === 'Enter') $('evGo').click(); });
+$('evAll').addEventListener('click', () => evApply({}));
+// scorre gli anni in cui il libro ha eventi
+async function evStep(dir){
+  if (!evData){ try { evData = await (await fetchT('eventi.json', 20000)).json(); } catch(e){ return; } }
+  const ys = [...new Set(evData.events.map(e => e.y).filter(Boolean))].sort((a, b) => a - b);
+  const cur = evF.y || parseInt($('evYear').value, 10) || (dir > 0 ? 0 : 1e4);
+  const y = dir > 0 ? ys.find(v => v > cur) : ys.filter(v => v < cur).pop();
+  if (y) evApply({ y, m: 0, d: 0 });
+}
+$('evPrev').addEventListener('click', () => evStep(-1));
+$('evNext').addEventListener('click', () => evStep(1));
+evFillForm();
 
 /* ===== WEBCAM ===== */
 const camSvg = '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
@@ -1165,6 +1258,38 @@ async function updateSat(){
   $('satTime').textContent = time ? 'Ultima immagine: ore ' + hhmm(Date.parse(time)) : 'Ultima immagine disponibile';
   if (time) $('satLbl').textContent = SAT_NAMES[satKind] + ' · ' + hhmm(Date.parse(time));
 }
+
+/* ===== FULMINI IN TEMPO REALE (EUMETSAT MTG Lightning Imager, tutta Europa) ===== */
+let lightKind = store.get('light') || '', lightLayers = [], lightEnd = null;
+const LIGHT_NAMES = { '': 'spento', '5': 'ultimi 5 minuti', '30': 'ultima mezz\'ora' };
+async function updateLight(){
+  $('btnLight').setAttribute('aria-pressed', String(!!lightKind));
+  $('legLight').hidden = !lightKind;
+  if (!lightKind){ lightLayers.forEach(l => map.removeLayer(l)); lightLayers = []; $('lightLbl').textContent = 'spento'; $('lightTime').textContent = '—'; return; }
+  let end = null;
+  try {
+    const s = await (await fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 15000)).text();
+    const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/); if (m) end = m[1];
+  } catch(e){}
+  if (!end) end = new Date(Math.floor((Date.now() - 12 * 60e3) / 3e5) * 3e5).toISOString();
+  const n = lightKind === '30' ? 6 : 1, old = lightLayers; lightLayers = []; lightEnd = Date.parse(end);
+  for (let i = n - 1; i >= 0; i--){
+    const t = new Date(lightEnd - i * 3e5).toISOString().replace('.000Z', 'Z');
+    lightLayers.push(L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms', {
+      layers: 'mtg_fd:li_afa', format: 'image/png', transparent: true, version: '1.1.1', pane: 'light', tileSize: 512, updateWhenIdle: true,
+      opacity: n === 1 ? 0.95 : 0.3 + 0.65 * (n - 1 - i) / (n - 1), time: t,
+      attribution: 'Fulmini &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a> MTG-LI'
+    }).addTo(map));
+  }
+  setTimeout(() => old.forEach(l => map.removeLayer(l)), 1500);   // il vecchio livello resta finché arriva il nuovo: niente sfarfallio
+  const when = 'ore ' + hhmm(lightEnd + 3e5);
+  $('lightLbl').textContent = LIGHT_NAMES[lightKind] + ' · ' + when;
+  $('lightTime').textContent = 'Ultimo aggiornamento: ' + when + (n > 1 ? ' (i fulmini più vecchi sono più chiari)' : '');
+}
+document.querySelectorAll('input[name=light]').forEach(i => { i.checked = i.value === lightKind; i.addEventListener('change', () => { lightKind = i.value; store.set('light', lightKind); updateLight(); }); });
+setInterval(() => { if (lightKind && !document.hidden) updateLight(); }, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lightKind && Date.now() - lightEnd > 11 * 60e3) updateLight(); });
+updateLight();
 
 /* ===== BOLLETTINI E ALLERTE ===== */
 let dpc = { features: null, day: '', id: '' };
@@ -1530,6 +1655,226 @@ $('windBar').style.background = 'linear-gradient(to right,' + WIND_STOPS.map(([v
 $('btnWind').addEventListener('click', () => setWind(!windOn));
 $('btnFlow').addEventListener('click', () => setFlow(!flowOn));
 setFlow(flowOn); setWind(windOn);
+
+/* ===== ISOLINEE: ISOTERME, ISOIETE, ISOBARE, ISALLOBARE (dalle stazioni Meteo4) ===== */
+var isoKind = store.get('iso') || '', isoRaf = 0;
+let ptend = null, ptendAt = 0, isoInfo = '';
+const ISO = {
+  T:   { name: 'Isoterme', what: 'temperatura', unit: '°C', R: 45, mask: 18 },
+  RAIN:{ name: 'Isoiete', what: 'pioggia di oggi', unit: 'mm', R: 30, mask: 14 },
+  PR:  { name: 'Isobare', what: 'pressione', unit: 'hPa', R: 90, mask: 35 },
+  DP3: { name: 'Isallobare', what: 'variazione della pressione in 3 ore', unit: 'hPa/3h', R: 90, mask: 35 }
+};
+const RAIN_LEVELS = [1, 2, 5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200, 300];
+function isoVal(x){
+  if (hist){
+    const a = hist.vals.get(x.k); if (!a) return null;
+    if (isoKind === 'T') return HP(hparam).scale === 'temp' ? a[HP(hparam).i] : a[1];
+    if (isoKind === 'RAIN') return a[3];
+    return null;                                   // pressione: solo in tempo reale
+  }
+  if (x.off) return null;
+  const s = x.st;
+  if (isoKind === 'T') return qcBad(x, PARAM_QC.T) ? null : num(s.T);
+  if (isoKind === 'RAIN') return num(s.RAIN);
+  const p = num(s.PR);
+  if (p == null || p < 950 || p > 1060 || qcBad(x, PARAM_QC.PR)) return null;
+  if (isoKind === 'PR') return p;
+  const o = ptend && ptend[String(s.ID)];
+  if (!o || o[0] < 100) return null;
+  const d = (p - o[1]) * 180 / o[0];
+  return Math.abs(d) > 12 ? null : d;              // oltre 12 hPa in 3 ore è quasi sempre un errore
+}
+async function loadPtend(force){
+  const b = proxyBase(); if (!b || (!force && Date.now() - ptendAt < 9 * 60e3)) return;
+  ptendAt = Date.now();
+  try { ptend = (await (await fetchT(b + 'ptend', 15000)).json()).p || {}; } catch(e){ ptend = ptend || {}; }
+  scheduleIso();
+}
+const IsoLayer = L.Layer.extend({
+  onAdd(m){ this._c = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('iso')); this._draw(); },
+  onRemove(){ L.DomUtil.remove(this._c); this._c = null; },
+  _draw(){
+    const c = this._c; if (!c) return;
+    const size = map.getSize(), dpr = window.devicePixelRatio || 1, cfg = ISO[isoKind];
+    L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+    c.width = size.x * dpr; c.height = size.y * dpr; c.style.width = size.x + 'px'; c.style.height = size.y + 'px';
+    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size.x, size.y);
+    if (!cfg) return;
+    if (isoKind === 'DP3' && !hist) loadPtend();
+    const b = map.getBounds().pad(0.5), pts = [];
+    for (const x of stations){ if (!b.contains(x.ll)) continue; const v = isoVal(x); if (v != null && isFinite(v)) pts.push({ lat: x.ll.lat, lon: x.ll.lng, v }); }
+    isoInfo = pts.length;
+    if (pts.length < 4){ isoLegend(); return; }
+    // griglia: interpolazione IDW e due passate di media mobile per linee morbide
+    const cell = map.getZoom() >= 11 ? 6 : 8, nx = Math.ceil(size.x / cell) + 1, ny = Math.ceil(size.y / cell) + 1;
+    const lats = [], lons = [];
+    for (let j = 0; j < ny; j++) lats.push(map.containerPointToLatLng([0, j * cell]).lat);
+    for (let i = 0; i < nx; i++) lons.push(map.containerPointToLatLng([i * cell, 0]).lng);
+    const G = new Float32Array(nx * ny).fill(NaN), Dm = new Float32Array(nx * ny);
+    const R2 = cfg.R * cfg.R;
+    for (let j = 0; j < ny; j++){
+      const la = lats[j], kx = 111.32 * Math.cos(la * Math.PI / 180);
+      const near = pts.filter(p => Math.abs(p.lat - la) * 111 < cfg.R).sort((a, b) => a.lon - b.lon);
+      const dLon = cfg.R / kx; let lo0 = 0, hi0 = 0;
+      for (let i = 0; i < nx; i++){
+        const lo = lons[i]; let ws = 0, vs = 0, dmin = 1e9;
+        while (lo0 < near.length && near[lo0].lon < lo - dLon) lo0++;
+        while (hi0 < near.length && near[hi0].lon <= lo + dLon) hi0++;
+        for (let q = lo0; q < hi0; q++){ const p = near[q];
+          const dx = (p.lon - lo) * kx, dy = (p.lat - la) * 111, d2 = dx * dx + dy * dy;
+          if (d2 > R2) continue;
+          if (d2 < dmin) dmin = d2;
+          const w = 1 / (d2 + 9); ws += w; vs += w * p.v;
+        }
+        const k = j * nx + i; Dm[k] = Math.sqrt(dmin);
+        if (ws && Dm[k] <= cfg.mask) G[k] = vs / ws;
+      }
+    }
+    for (let pass = 0; pass < 2; pass++){
+      const T = G.slice();
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){
+        const k = j * nx + i; if (isNaN(T[k])) continue;
+        let s = 0, n = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++){
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+          const v = T[jj * nx + ii]; if (!isNaN(v)){ s += v; n++; }
+        }
+        G[k] = s / n;
+      }
+    }
+    let vmin = Infinity, vmax = -Infinity;
+    for (const v of G) if (!isNaN(v)){ if (v < vmin) vmin = v; if (v > vmax) vmax = v; }
+    if (!isFinite(vmin)){ isoLegend(); return; }
+    // campitura leggera
+    const off = document.createElement('canvas'); off.width = nx; off.height = ny;
+    const ox = off.getContext('2d'), img = ox.createImageData(nx, ny), d = img.data;
+    for (let k = 0; k < G.length; k++){
+      const v = G[k]; if (isNaN(v)) continue;
+      let col = null, a = 0.32;
+      if (isoKind === 'T') col = colorFor('temp', v);
+      else if (isoKind === 'RAIN'){ if (v >= 0.2) col = colorFor('rain', v); a = 0.4; }
+      else if (isoKind === 'DP3'){ if (Math.abs(v) >= 0.25){ col = v > 0 ? '#1e88e5' : '#e53935'; a = Math.min(0.4, Math.abs(v) / 4 + 0.08); } }
+      if (!col) continue;
+      const [r, g, bb] = hex(col);
+      d[k * 4] = r; d[k * 4 + 1] = g; d[k * 4 + 2] = bb;
+      d[k * 4 + 3] = Math.round(255 * a * Math.min(1, (cfg.mask - Dm[k]) / 6 + 0.2));
+    }
+    ox.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(off, -cell / 2, -cell / 2, nx * cell, ny * cell);
+    // livelli
+    let levels = [];
+    if (isoKind === 'RAIN') levels = RAIN_LEVELS.filter(v => v > vmin && v < vmax);
+    else {
+      let st = isoKind === 'T' ? (map.getZoom() >= 10 ? 1 : 2) : isoKind === 'PR' ? 1 : 0.5;
+      while ((vmax - vmin) / st > 30) st *= 2;
+      for (let v = Math.ceil(vmin / st) * st; v <= vmax; v += st) levels.push(+v.toFixed(2));
+    }
+    const labels = [];
+    for (const lev of levels){
+      const lines = isoTrace(G, nx, ny, lev, cell);
+      if (!lines.length) continue;
+      // stile della linea
+      let w = 1.3, col = 'rgba(25,30,38,.8)', dash = [];
+      if (isoKind === 'T'){ if (lev === 0){ col = '#1565c0'; w = 2.4; } else if (lev % 10 === 0) w = 1.9; }
+      else if (isoKind === 'RAIN'){ col = 'rgba(13,71,161,.9)'; w = lev >= 50 ? 2 : 1.4; }
+      else if (isoKind === 'PR'){ col = 'rgba(20,20,20,.85)'; w = lev % 4 === 0 ? 2 : 1.1; }
+      else { col = lev > 0 ? '#1565c0' : lev < 0 ? '#c62828' : 'rgba(60,60,60,.8)'; w = lev === 0 ? 1.8 : 1.4; if (lev < 0) dash = [6, 4]; }
+      ctx.setLineDash(dash); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      for (const ln of lines){
+        ctx.beginPath(); ctx.moveTo(ln[0][0], ln[0][1]);
+        for (let q = 1; q < ln.length - 1; q++){ const mx = (ln[q][0] + ln[q + 1][0]) / 2, my = (ln[q][1] + ln[q + 1][1]) / 2; ctx.quadraticCurveTo(ln[q][0], ln[q][1], mx, my); }
+        const e = ln[ln.length - 1]; ctx.lineTo(e[0], e[1]);
+        ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = w + 2; ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+        // etichette lungo la linea, ogni circa 260 px, senza sovrapporsi
+        let acc = 130;
+        for (let q = 1; q < ln.length; q++){
+          acc += Math.hypot(ln[q][0] - ln[q - 1][0], ln[q][1] - ln[q - 1][1]);
+          if (acc < 260) continue;
+          const [lx, ly] = ln[q];
+          if (lx < 20 || ly < 20 || lx > size.x - 20 || ly > size.y - 20) continue;
+          if (labels.some(o => Math.abs(o.x - lx) < 46 && Math.abs(o.y - ly) < 20)) continue;
+          labels.push({ x: lx, y: ly, t: (isoKind === 'DP3' && lev > 0 ? '+' : '') + (Number.isInteger(lev) ? lev : lev.toFixed(1)), col: isoKind === 'DP3' || (isoKind === 'T' && lev === 0) ? col : '#14161a' });
+          acc = 0;
+        }
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const o of labels){
+      const w = ctx.measureText(o.t).width + 8;
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(o.x - w / 2, o.y - 8, w, 16, 4) : ctx.rect(o.x - w / 2, o.y - 8, w, 16); ctx.fill();
+      ctx.fillStyle = o.col; ctx.fillText(o.t, o.x, o.y + 0.5);
+    }
+    isoLegend();
+  }
+});
+// marching squares: segmenti di livello su ogni quadrato, poi uniti in linee
+function isoTrace(G, nx, ny, lev, cell){
+  const segs = [], ends = new Map();
+  const ek = (i, j, h) => ((j * nx + i) << 1) | h;         // lato orizzontale (h=1) o verticale (h=0) che parte dal nodo (i,j)
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++){
+    const a = G[j * nx + i], b = G[j * nx + i + 1], c = G[(j + 1) * nx + i + 1], d = G[(j + 1) * nx + i];
+    if (isNaN(a) || isNaN(b) || isNaN(c) || isNaN(d)) continue;
+    const idx = (a > lev ? 8 : 0) | (b > lev ? 4 : 0) | (c > lev ? 2 : 0) | (d > lev ? 1 : 0);
+    if (idx === 0 || idx === 15) continue;
+    const P = {
+      t: [ek(i, j, 1), ((lev - a) / (b - a) + i) * cell, j * cell],
+      r: [ek(i + 1, j, 0), (i + 1) * cell, ((lev - b) / (c - b) + j) * cell],
+      b: [ek(i, j + 1, 1), ((lev - d) / (c - d) + i) * cell, (j + 1) * cell],
+      l: [ek(i, j, 0), i * cell, ((lev - a) / (d - a) + j) * cell]
+    };
+    const S = { 1: ['l', 'b'], 2: ['b', 'r'], 3: ['l', 'r'], 4: ['t', 'r'], 6: ['t', 'b'], 7: ['l', 't'], 8: ['l', 't'], 9: ['t', 'b'], 11: ['t', 'r'], 12: ['l', 'r'], 13: ['b', 'r'], 14: ['l', 'b'] }[idx];
+    const pairs = S ? [S] : (idx === 5 ? [['l', 't'], ['b', 'r']] : [['t', 'r'], ['l', 'b']]);
+    for (const [u, v] of pairs){ const s = [P[u], P[v]]; segs.push(s); for (const e of s) (ends.get(e[0]) || ends.set(e[0], []).get(e[0])).push(s); }
+  }
+  const used = new Set(), lines = [];
+  for (const s0 of segs){
+    if (used.has(s0)) continue; used.add(s0);
+    const line = [s0[0], s0[1]];
+    for (const dir of [1, 0]){                             // estende in avanti, poi all'indietro
+      for (;;){
+        const end = dir ? line[line.length - 1] : line[0];
+        const nxt = (ends.get(end[0]) || []).find(s => !used.has(s)); if (!nxt) break;
+        used.add(nxt);
+        const p = nxt[0][0] === end[0] ? nxt[1] : nxt[0];
+        dir ? line.push(p) : line.unshift(p);
+      }
+    }
+    if (line.length >= 4) lines.push(line.map(p => [p[1], p[2]]));
+  }
+  return lines;
+}
+const isoLayer = new IsoLayer();
+function scheduleIso(){ cancelAnimationFrame(isoRaf); isoRaf = requestAnimationFrame(() => { if (isoLayer._map) isoLayer._draw(); }); }
+map.on('moveend resize', () => { if (isoKind) scheduleIso(); });
+function isoLegend(){
+  const cfg = ISO[isoKind]; $('legIso').hidden = !cfg; if (!cfg) return;
+  let t = `<b>${cfg.name}</b> · ${cfg.what}`;
+  if (hist && (isoKind === 'PR' || isoKind === 'DP3')) t += ' — disponibili solo in tempo reale';
+  else if (isoInfo < 4) t += isoKind === 'DP3' ? ' — pochi dati: servono le pressioni di 3 ore fa, che il proxy raccoglie mentre l\'app è in uso' : ' — troppe poche stazioni in questa zona';
+  else if (isoKind === 'DP3') t += ' · <span style="color:#1565c0">blu: in aumento</span>, <span style="color:#c62828">rosso tratteggiato: in calo</span>';
+  else if (isoKind === 'PR') t += ' ogni 1 hPa (più spesse ogni 4)';
+  else if (isoKind === 'RAIN') t += ': 1, 2, 5, 10, 20… mm';
+  else t += ` ogni ${map.getZoom() >= 10 ? 1 : 2} °C` + (hist ? ` (${HP(hparam).scale === 'temp' ? HP(hparam).name.toLowerCase() : 'temperatura media'})` : '');
+  $('isoLegTxt').innerHTML = t;
+}
+function setIso(kind){
+  isoKind = ISO[kind] ? kind : ''; store.set('iso', isoKind);
+  $('btnIso').setAttribute('aria-pressed', String(!!isoKind));
+  $('isoLbl').textContent = isoKind ? 'attive: ' + ISO[isoKind].name.toLowerCase() : 'isoterme, isoiete, isobare…';
+  document.querySelectorAll('input[name=iso]').forEach(i => i.checked = i.value === isoKind);
+  if (isoKind){
+    if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
+    if (!isoLayer._map) isoLayer.addTo(map);
+    if (isoKind === 'DP3') loadPtend(true);
+    scheduleIso();
+  } else if (isoLayer._map) map.removeLayer(isoLayer);
+  isoLegend();
+}
+document.querySelectorAll('input[name=iso]').forEach(i => i.addEventListener('change', () => setIso(i.value)));
+setIso(isoKind);
 
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){
