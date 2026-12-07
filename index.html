@@ -363,7 +363,8 @@ $('menuBtn').addEventListener('click', () => setSide(!document.body.classList.co
 $('scrim').addEventListener('click', () => setSide(true));
 
 /* ===== MAPPA ===== */
-const map = L.map('map', { zoomControl: false, minZoom: 5, maxBounds: [[33, 2], [50, 22]], preferCanvas: true }).setView([42.3, 12.6], 6);
+// nessun limite di spostamento: la mappa si muove liberamente anche fuori dall'Italia (prima rimbalzava indietro)
+const map = L.map('map', { zoomControl: false, minZoom: 3, worldCopyJump: true, preferCanvas: true }).setView([42.3, 12.6], 6);
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 const tileOpt = { maxZoom: 19, updateWhenZooming: false, keepBuffer: 3 };
@@ -1223,7 +1224,6 @@ function locate(auto){
     const ll = L.latLng(p.coords.latitude, p.coords.longitude);
     const inItaly = CONFIG.ITALY.contains(ll);
     if (auto && !inItaly) return;                       // all'apertura si centra solo se sei in Italia
-    if (!map.options.maxBounds.contains(ll)){ setStatus('Sei fuori dall\'area coperta dalla mappa', true); return; }
     if (me) map.removeLayer(me);
     me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1, pane: 'stations', interactive: false }).addTo(map);
     map.setView(ll, auto ? 10 : Math.max(map.getZoom(), 12), { animate: !auto });
