@@ -93,6 +93,10 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .legend .lt{color:var(--muted)}
 .legend .rb{display:none;color:#1565c0}
 body.rainon .legend .rb{display:inline}
+.legend .rmleg{display:flex;align-items:center;gap:8px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
+.legend .rmleg[hidden]{display:none}
+.legend .rmleg #rmLogo{height:22px;width:auto;border-radius:3px}
+.legend .rmleg #rmScale{height:20px;width:auto;max-width:min(260px,52vw);object-fit:contain;object-position:left}
 .legend .srow{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .legend .srow #status{overflow:hidden;text-overflow:ellipsis}
 .legend .bar{height:6px;border-radius:3px;margin:3px 0 1px;width:200px;max-width:60vw}
@@ -290,6 +294,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="lrow"><b id="legTitle">Temperatura</b><span id="legOff"><span class="grey" title="Stazione non attiva"></span><span class="lt"> non attiva</span></span><span class="qs" title="Stazioni di qualità: Davis Vantage Pro 2 o rete ARPAV">★<span class="lt"> VP2/ARPAV</span></span><span class="rb" id="legRain" title="Pioggia di oggi (mm)">💧<span class="lt"> pioggia oggi</span></span></div>
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
+    <div class="rmleg" id="legRadar" hidden><img id="rmLogo" alt="Radarmeteo"><img id="rmScale" alt="Scala dei colori Radarmeteo"></div>
     <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
   </div>
 </div>
@@ -834,6 +839,20 @@ async function cleanRadarmeteo(blob){
   const x = c.getContext('2d'); x.drawImage(bmp, 0, 0);
   const img = x.getImageData(0, 0, W, H), d = img.data;
   const cut = [[0.77, 0.045, 0.93, 0.12], [0.03, 0.83, 0.60, 0.96], [0.41, 0.945, 1, 1]];   // logo Meteo4, logo Radarmeteo, scala colori
+  // logo Radarmeteo e scala dei colori originali per la legenda (ritaglio stretto attorno ai pixel non neri)
+  const crop = ([a, b2, c2, e]) => {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (let y = Math.floor(b2 * H); y < Math.min(H, Math.ceil(e * H)); y++) for (let i = Math.floor(a * W); i < Math.min(W, Math.ceil(c2 * W)); i++){
+      const k = (y * W + i) * 4; if (Math.max(d[k], d[k + 1], d[k + 2]) > 60){ if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 <= x0 || y1 <= y0) return '';
+    const cc = document.createElement('canvas'); cc.width = x1 - x0 + 1; cc.height = y1 - y0 + 1;
+    cc.getContext('2d').drawImage(c, x0, y0, cc.width, cc.height, 0, 0, cc.width, cc.height);
+    return cc.toDataURL('image/png');
+  };
+  const logo = crop(cut[1]), scale = crop(cut[2]);
+  if (logo) $('rmLogo').src = logo;
+  if (scale) $('rmScale').src = scale;
   for (let y = 0; y < H; y++) for (let i = 0; i < W; i++){
     const k = (y * W + i) * 4, r = d[k], g = d[k + 1], b = d[k + 2];
     const grey = Math.max(r, g, b) - Math.min(r, g, b) < 22;
@@ -852,6 +871,7 @@ async function updateRadar(){
   const old = radarLayer; radarLayer = null; frames = [];
   $('btnRadar').setAttribute('aria-pressed', !!radarKind); $('radarLbl').textContent = RADAR_NAMES[radarKind] || 'spento';
   $('radarAnim').style.display = 'none';
+  if (radarKind !== 'radarmeteo') $('legRadar').hidden = true;
   if (!radarKind){ if (old) map.removeLayer(old); $('radarTime').textContent = '—'; return; }
   try {
     let layer, t;
@@ -879,6 +899,7 @@ async function updateRadar(){
       if (map.getZoom() < 7 || !map.getBounds().intersects(ARPAV_BOUNDS)) map.flyToBounds(ARPAV_BOUNDS, { padding: [20, 20] });
     }
     layer.addTo(map); radarLayer = layer;
+    $('legRadar').hidden = radarKind !== 'radarmeteo' || !$('rmLogo').src;
     if (old) setTimeout(() => map.removeLayer(old), 1500);
     $('radarTime').textContent = radarKind === 'radarmeteo' ? (t ? 'Immagine Radarmeteo cambiata l\'ultima volta alle ' + hhmm(t) + ' (il file non riporta l\'ora)' : 'Ultima immagine disponibile') : t ? 'Ultima immagine radar: ore ' + hhmm(t) : 'Ultima immagine disponibile';
     $('radarLbl').textContent = RADAR_NAMES[radarKind] + (t ? ' · ' + hhmm(t) : '');
