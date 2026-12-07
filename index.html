@@ -740,7 +740,8 @@ $('btnShowStn').addEventListener('click', () => setStnVisible(!stnVisible));
 var qcOn = store.get('qcOn') === '1', qcServer = {};
 const QC_TEXT = {
   stale: 'dati non aggiornati da più di 3 ore',
-  Trange: 'temperatura fuori scala', Tbuddy: 'temperatura molto diversa dalle stazioni vicine (corretta per la quota)',
+  Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
+  Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
   URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore',
   DP: 'dew point più alto della temperatura',
@@ -749,11 +750,13 @@ const QC_TEXT = {
   wdir: 'direzione del vento bloccata da oltre 48 ore',
   PR: 'pressione fuori scala o molto diversa dalle stazioni vicine'
 };
-const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk'], QC_U = ['stale', 'URrange', 'URstk'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
+const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
   T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: [], RAINR: []
 };
+// conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
+const FROST_HOLLOW = /dolina|campoluzzo|marcesina|cansiglio|busa|buse |torbiera|malga malera|pian del cansiglio/i;
 const qcBad = (x, keys) => qcOn && !hist && x.qc && (keys || []).some(k => x.qc.has(k));
 const dataAgeH = st => { const [d, m, y] = String(st.Giorno || '').split('/').map(Number), [h, mi] = String(st.Ora || '').split(/[.:]/).map(Number); if (!d || !m) return null; return (Date.now() - new Date(2000 + (y % 100), m - 1, d, h || 0, mi || 0)) / 36e5; };
 const median = a => { const b = [...a].sort((p, q) => p - q), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
@@ -764,6 +767,10 @@ function computeQc(){
     const st = x.st, q = x.qc, T = num(st.T), U = num(st.UR), DP = num(st.DP), W = num(st.WIND), G = num(st.RAFF), P = num(st.PR);
     const age = dataAgeH(st); if (age != null && age > 3) q.add('stale');
     if (T != null && (T < -45 || T > 50)) q.add('Trange');
+    if (T === 0 && U === 0) q.add('Trange');                       // stazione che invia solo zeri
+    if (T === -17.8) q.add('Trange');                               // -17,8 °C = 0 °F, valore di default di alcune console
+    const hh = new Date().getHours();
+    if (T != null && hh >= 4 && num(st.T_MIN) === T && num(st.T_MAX) === T) q.add('Tflat');
     if (U != null && (U < 1 || U > 100)) q.add('URrange');
     if (T != null && DP != null && DP > T + 1) q.add('DP');
     if ((W != null && (W < 0 || W > 150)) || (G != null && (G < 0 || G > 250))) q.add('wrange');
@@ -782,14 +789,12 @@ function computeQc(){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
       const Ty = num(y.st.T), zy = num(y.st.Altezza), Py = num(y.st.PR);
-      // temperatura riportata alla quota della stazione (-6,5 °C ogni 1000 m); solo vicine con dislivello contenuto
-      if (d <= 25 && T != null && Ty != null && z != null && zy != null && Math.abs(z - zy) < 500 && !y.qc.has('Trange')) tExp.push(Ty - (z - zy) * 0.0065);
+      // vicine entro 25 km, senza correzione per la quota: di notte in inverno le inversioni la renderebbero sbagliata
+      if (d <= 25 && T != null && Ty != null && !y.qc.has('Trange')) tExp.push(Ty);
       if (P != null && Py != null && Py >= 950 && Py <= 1060) pN.push(Py);
     }
-    if (tExp.length >= 4){
-      const m = median(tExp), mad = median(tExp.map(v => Math.abs(v - m)));
-      if (Math.abs(T - m) > Math.max(8, 4 * mad)) x.qc.add('Tbuddy');      // soglia ampia: in inverno le inversioni termiche creano differenze reali
-    }
+    // esclusa solo se oltre 10 °C fuori dall'intervallo delle vicine; le doline e le conche fredde note non si confrontano
+    if (tExp.length >= 3 && !FROST_HOLLOW.test(x.st._name) && (T < Math.min(...tExp) - 10 || T > Math.max(...tExp) + 10)) x.qc.add('Tbuddy');
     if (P != null && P >= 950 && P <= 1060 && pN.length >= 3 && Math.abs(P - median(pN)) > 8) x.qc.add('PR');
   }
 }
