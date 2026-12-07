@@ -6,7 +6,9 @@ Web app installabile (PWA) che mostra su una mappa dell'Italia le stazioni della
 All'avvio l'app chiede la posizione. Se ti trovi in Italia, la mappa si apre sulla tua zona; altrimenti mostra tutta l'Italia. Il pulsante ◎ in alto ti riporta sulla tua posizione.
 
 ## Menu a sinistra
-Ogni voce ha la sua etichetta e si clicca direttamente. Con ☰ il menu si riduce alle sole icone (sul telefono parte già ridotto).
+Ogni voce ha la sua etichetta e si clicca direttamente. Sul computer ☰ riduce il menu alle sole icone. Sul telefono il menu è a scomparsa: parte chiuso, si apre con ☰ in alto a sinistra e si chiude toccando la mappa.
+
+- 💧 **Pioggia di oggi**: aggiunge sotto ogni stazione un'etichetta con i millimetri caduti da mezzanotte, blu se ha piovuto. Nella scheda della stazione la pioggia di oggi è sempre in evidenza in alto, con l'intensità se sta piovendo.
 - 🌡 **Stazioni**: un cerchietto colorato per ogni stazione, con il valore scelto. Puoi scegliere tra temperatura, dew point, umidità, vento, raffica, pioggia, intensità della pioggia, pressione, minima, massima e bulbo umido. Le stazioni non attive sono grigie.
 - ↖ **Quando mostrare i dati**: al passaggio del mouse oppure solo con un clic.
 - 📷 **Webcam**: un tocco passa alla modalità webcam e nasconde i cerchietti delle stazioni; un altro tocco torna alle stazioni.
