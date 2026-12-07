@@ -259,7 +259,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
   <button class="sbtn" id="btnEvents" type="button" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl">Eventi estremi<small id="eventsLbl">storia meteo del Veronese</small></span>
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl"><i>Eventi meteorologici nel Veronese</i><small id="eventsLbl">eventi estremi dal libro di P. Donà</small></span>
   </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
@@ -881,7 +881,7 @@ async function setEvents(on){
   evOn = on;
   $('btnEvents').setAttribute('aria-pressed', String(on));
   $('legEvents').hidden = !on;
-  if (!on){ map.removeLayer(evLayer); $('eventsLbl').textContent = 'storia meteo del Veronese'; return; }
+  if (!on){ map.removeLayer(evLayer); $('eventsLbl').textContent = 'eventi estremi dal libro di P. Donà'; return; }
   try { await loadEvents(); evLayer.addTo(map); if (!map.getBounds().intersects(EV_BOUNDS) || map.getZoom() < 8) map.flyToBounds(EV_BOUNDS, { padding: [20, 20] }); }
   catch(e){ $('eventsLbl').textContent = 'elenco non disponibile'; }
 }
