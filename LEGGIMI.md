@@ -22,6 +22,7 @@ Ogni voce ha la sua etichetta e si clicca direttamente. Sul computer ☰ riduce 
   - **dati vecchi**, non aggiornati da oltre 3 ore.
 
   La pioggia non viene controllata, perché i temporali danno valori molto diversi anche tra stazioni vicine. Il controllo dei sensori bloccati diventa efficace dopo 12–48 ore di osservazione.
+- ⚡ **Eventi estremi**: segna con puntini rossi i luoghi degli eventi meteorologici raccontati nel libro «Eventi meteorologici nel Veronese» di Paolo Donà, 400 eventi dall'epoca romana a oggi. Il puntino è più grande dove gli eventi sono di più. Toccandolo si apre l'elenco degli eventi di quel luogo in ordine cronologico, con la descrizione come scritta nel libro e la fonte. I dati sono nel file `eventi.json`, ricavato dall'ebook: i luoghi citati sono riconosciuti nel testo e posizionati sul centro del comune o della frazione; gli eventi senza un luogo preciso sono messi su Verona. Restano fuori i 12 eventi avvenuti solo fuori dal Veronese.
 - 💧 **Pioggia di oggi**: aggiunge sotto ogni stazione un'etichetta con i millimetri caduti da mezzanotte, blu se ha piovuto. Nella scheda della stazione la pioggia di oggi è sempre in evidenza in alto, con l'intensità se sta piovendo.
 - 🌡 **Stazioni**: un cerchietto colorato per ogni stazione, con il valore scelto. Puoi scegliere tra temperatura, dew point, umidità, vento, raffica, pioggia, intensità della pioggia, pressione, minima, massima e bulbo umido. Le stazioni non attive sono grigie.
 - ↖ **Quando mostrare i dati**: al passaggio del mouse oppure solo con un clic.

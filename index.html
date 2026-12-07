@@ -100,7 +100,21 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .legend .rb{display:none;color:#1565c0}
 body.rainon .legend .rb{display:inline}
 .legend .rmleg{display:flex;align-items:center;gap:8px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
-.legend .rmleg[hidden],.legend .wleg[hidden]{display:none}
+.legend .rmleg[hidden],.legend .wleg[hidden],.legend .evleg[hidden]{display:none}
+.legend .evleg{display:flex;align-items:center;gap:6px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);white-space:normal}
+.legend .evdot{width:10px;height:10px;border-radius:50%;background:#d32f2f;border:1.5px solid #fff;box-shadow:0 0 0 1px #8e1b1b;flex:none}
+.evpop{max-height:min(60vh,520px);overflow:auto;font-size:13px;line-height:1.45;padding-right:4px}
+.evpop h3{margin:0 0 2px;font-size:15px;color:#8e1b1b}
+.evpop .n{color:var(--muted);font-size:12px;margin-bottom:6px}
+.evpop details{border-top:1px solid var(--line);padding:5px 0}
+.evpop summary{cursor:pointer;font-weight:600;color:var(--ink);list-style:none}
+.evpop summary::-webkit-details-marker{display:none}
+.evpop summary::before{content:'▸ ';color:#d32f2f}
+.evpop details[open] summary::before{content:'▾ '}
+.evpop details p{margin:5px 0}
+.evpop details p.src{color:var(--muted);font-style:italic;font-size:12px}
+.evpop .others{font-size:11px;color:var(--muted)}
+.evpop .cite{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .legend .wleg{margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
 .legend .wt{position:relative;height:12px;display:block}
 .legend .wt span{position:absolute;transform:translateX(-50%)}
@@ -244,6 +258,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
+  <button class="sbtn" id="btnEvents" type="button" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl">Eventi estremi<small id="eventsLbl">storia meteo del Veronese</small></span>
+  </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
   </button>
@@ -323,6 +340,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
     <div class="wleg" id="legWind" hidden><b>Vento interpolato (km/h)</b><div class="bar" id="windBar"></div><div class="ticks wt" id="windTicks"></div></div>
+    <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
     <div class="rmleg" id="legRadar" hidden><img id="rmLogo" alt="Radarmeteo"><img id="rmScale" alt="Scala dei colori Radarmeteo"></div>
     <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
   </div>
@@ -415,7 +433,7 @@ baseLayers[baseName].addTo(map);
 map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); });
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
-[['sat', 320], ['comuni', 330], ['wind', 340], ['radar', 350], ['stations', 450]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
+[['sat', 320], ['comuni', 330], ['wind', 340], ['radar', 350], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
 map.getPane('stations').style.pointerEvents = 'none';
 const camLayer = L.layerGroup();
 
@@ -813,6 +831,60 @@ function setQc(on){
   if (!hist && baseStatus) setBase(baseStatus.replace(/ · QC: .*$/, '') + qcStatus());
 }
 $('btnQC').addEventListener('click', () => setQc(!qcOn));
+
+/* ===== EVENTI ESTREMI (dal libro "Eventi meteorologici nel Veronese" di Paolo Donà) ===== */
+let evData = null, evOn = false;
+const evLayer = L.layerGroup();
+const EV_BOUNDS = L.latLngBounds([45.05, 10.6], [45.8, 11.45]);
+const MESI_IT = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const placeLabel = n => n === 'Verona (città)' ? 'Verona' : n;
+function evPopup(name, list){
+  const box = el('div', { className: 'evpop' });
+  box.append(el('h3', { textContent: placeLabel(name) }), el('div', { className: 'n', textContent: list.length === 1 ? '1 evento' : list.length + ' eventi, dal più antico' }));
+  for (const e of list){
+    const det = el('details', { open: list.length === 1 });
+    det.append(el('summary', { textContent: e.h }));
+    // il testo come scritto nel libro, paragrafo per paragrafo
+    for (const p of e.p) det.append(el('p', { className: /^\(.*\)\.?$/.test(p.trim()) ? 'src' : '', textContent: p }));
+    const altri = e.l.filter(n => n !== name).map(placeLabel);
+    if (altri.length) det.append(el('div', { className: 'others', textContent: 'Altri luoghi citati: ' + altri.join(', ') }));
+    box.append(det);
+  }
+  box.append(el('div', { className: 'cite', textContent: 'Fonte: Paolo Donà, «Eventi meteorologici nel Veronese» – Associazione Estremi di Meteo4' }));
+  L.DomEvent.disableScrollPropagation(box);
+  return box;
+}
+async function loadEvents(){
+  if (!evData){
+    $('eventsLbl').textContent = 'caricamento…';
+    evData = await (await fetchT('eventi.json', 20000)).json();
+  }
+  evLayer.clearLayers();
+  const by = {};
+  for (const e of evData.events) for (const n of e.l) (by[n] = by[n] || []).push(e);
+  const sortKey = e => (e.y || 0) * 10000 + (e.m || 0) * 100 + (e.d || 0);
+  Object.entries(by).sort((a, b) => a[1].length - b[1].length).forEach(([n, list]) => {
+    const ll = evData.places[n]; if (!ll) return;
+    list.sort((a, b) => sortKey(a) - sortKey(b));
+    const r = Math.min(15, 5 + Math.sqrt(list.length) * 1.4);
+    L.circleMarker(ll, { pane: 'events', radius: r, color: '#fff', weight: 1.5, fillColor: '#d32f2f', fillOpacity: .88 })
+      .bindTooltip(placeLabel(n) + ' · ' + (list.length === 1 ? '1 evento' : list.length + ' eventi'), { direction: 'top', offset: [0, -r] })
+      .bindPopup(() => evPopup(n, list), { maxWidth: Math.min(420, innerWidth - 40), minWidth: Math.min(280, innerWidth - 60), autoPanPadding: [30, 60] })
+      .addTo(evLayer);
+  });
+  const nPl = Object.keys(by).length;
+  $('evLegTxt').textContent = `${evData.events.length} eventi estremi in ${nPl} luoghi · fonte: P. Donà, «Eventi meteorologici nel Veronese»`;
+  $('eventsLbl').textContent = `attivo: ${evData.events.length} eventi in ${nPl} luoghi`;
+}
+async function setEvents(on){
+  evOn = on;
+  $('btnEvents').setAttribute('aria-pressed', String(on));
+  $('legEvents').hidden = !on;
+  if (!on){ map.removeLayer(evLayer); $('eventsLbl').textContent = 'storia meteo del Veronese'; return; }
+  try { await loadEvents(); evLayer.addTo(map); if (!map.getBounds().intersects(EV_BOUNDS) || map.getZoom() < 8) map.flyToBounds(EV_BOUNDS, { padding: [20, 20] }); }
+  catch(e){ $('eventsLbl').textContent = 'elenco non disponibile'; }
+}
+$('btnEvents').addEventListener('click', () => setEvents(!evOn));
 
 /* ===== WEBCAM ===== */
 const camSvg = '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
