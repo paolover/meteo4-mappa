@@ -364,7 +364,7 @@ $('scrim').addEventListener('click', () => setSide(true));
 
 /* ===== MAPPA ===== */
 // nessun limite di spostamento: la mappa si muove liberamente anche fuori dall'Italia (prima rimbalzava indietro)
-const map = L.map('map', { zoomControl: false, minZoom: 3, worldCopyJump: true, inertiaMaxSpeed: 2500, preferCanvas: true }).setView([42.3, 12.6], 6);
+const map = L.map('map', { zoomControl: false, minZoom: 3, worldCopyJump: true, inertiaMaxSpeed: 1500, preferCanvas: true }).setView([42.3, 12.6], 6);
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 const tileOpt = { maxZoom: 19, updateWhenZooming: false, keepBuffer: 3 };
