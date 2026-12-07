@@ -11,6 +11,9 @@
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
+//  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
+//                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
+//                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
 
 const SOURCE = 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.json';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -105,10 +108,11 @@ async function fetchYesterday() {
   const rows = {};
   for (const c of rowsOf(html)) {
     if (c.length < 16 || fnum(c[1]) == null) continue;
-    const [name, tmin, tmed, tmax, , , , , , , wmed, wmax, gust, dir, rain] = c;
+    const [name, tmin, tmed, tmax, urmin, urmax, , , , , wmed, wmax, gust, dir, rain] = c;
     const w = [fnum(wmed), fnum(wmax), fnum(gust)];
     const noWind = w.every(v => !v);                       // tutto 0: anemometro assente
-    rows[nkey(name)] = [fnum(tmin), fnum(tmed), fnum(tmax), fnum(rain), noWind ? null : w[0], noWind ? null : w[2], noWind ? null : dir];
+    const u0 = fnum(urmin), u1 = fnum(urmax), noUr = !u0 && !u1;   // 0 e 0: igrometro assente
+    rows[nkey(name)] = [fnum(tmin), fnum(tmed), fnum(tmax), fnum(rain), noWind ? null : w[0], noWind ? null : w[2], noWind ? null : dir, noUr ? null : u0, noUr ? null : u1];
   }
   if (Object.keys(rows).length < 50) throw new Error('tabella incompleta');
   return { d, rows };
@@ -117,6 +121,54 @@ async function archiveYesterday(env) {
   const day = await fetchYesterday();
   if (env.ARCHIVE) await env.ARCHIVE.put('day:' + day.d, JSON.stringify(day.rows));
   return day;
+}
+
+
+/* ===== CONTROLLO QUALITÀ: sensori bloccati ===== */
+// per ogni stazione si ricorda l'ultimo valore e da quando non cambia; uno stato piccolo, una scrittura KV all'ora
+const QC_KEY = 'qc:state', H = 3600e3;
+const QC_DIRS = new Set(['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW']);
+let qcCheckedAt = 0;
+async function qcUpdate(env, data, force) {
+  if (!env.ARCHIVE) return;
+  const now = Date.now();
+  const raw = await env.ARCHIVE.get(QC_KEY);
+  const S = raw ? JSON.parse(raw) : { start: now, last: 0, st: {} };
+  if (!force && now - S.last < 50 * 60e3) return;
+  if (!data) data = await (await fetch(SOURCE, { headers: UA })).json();
+  S.last = now;
+  for (const st of data.rete || []) {
+    const id = String(st.ID || ''); if (!id) continue;
+    const s = S.st[id] || (S.st[id] = {});
+    const ts = (st.Giorno || '') + ' ' + (st.Ora || '');
+    s.seen = now;
+    if (s.ts === ts) continue;                       // nessun dato nuovo dall'ultima volta
+    s.ts = ts;
+    const dir = String(st.WIND_DIR || '').trim().toUpperCase().replace(/O/g, 'W');
+    const w = fnum(st.WIND), t = fnum(st.T), u = fnum(st.UR);
+    if (QC_DIRS.has(dir)) { if (s.d !== dir) { s.d = dir; s.ds = now; } } else { s.d = null; s.ds = null; }
+    if (w != null) {
+      if (w > 0) { s.wz = null; if (s.w !== w) { s.w = w; s.ws = now; } }
+      else { if (!s.wz) s.wz = now; s.w = 0; s.ws = null; }
+    }
+    if (t != null && s.t !== t) { s.t = t; s.tc = now; }
+    if (u != null && s.u !== u) { s.u = u; s.uc = now; }
+  }
+  for (const id in S.st) if (now - S.st[id].seen > 7 * 24 * H) delete S.st[id];
+  await env.ARCHIVE.put(QC_KEY, JSON.stringify(S));
+}
+function qcFlags(S) {
+  const now = Date.now(), out = {};
+  for (const [id, s] of Object.entries(S.st || {})) {
+    const f = [];
+    if (s.ds && now - s.ds > 48 * H) f.push('wdir');               // direzione del vento sempre uguale da 48 ore
+    if (s.wz && now - s.wz > 48 * H) f.push('wind0');              // anemometro fermo a zero da 48 ore
+    if (s.ws && s.w > 0 && now - s.ws > 24 * H) f.push('windc');   // velocità sempre identica da 24 ore
+    if (s.tc && now - s.tc > 12 * H) f.push('Tstk');               // temperatura identica da 12 ore
+    if (s.uc && s.u < 100 && now - s.uc > 24 * H) f.push('URstk'); // umidità identica da 24 ore (escluso 100%: nebbia)
+    if (f.length) out[id] = f;
+  }
+  return out;
 }
 
 function withCors(res) {
@@ -185,7 +237,7 @@ export default {
         const v = await env.ARCHIVE.get('day:' + d);
         if (v) return new Response(`{"d":"${d}","full":true,"src":"archivio","rows":${v}}`, { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
       }
-      const res = await cached(ctx, 'ieri', 1800, async () => {
+      const res = await cached(ctx, 'ieri2', 1800, async () => {
         try { const day = await archiveYesterday(env); return json(day); } catch (e) { return json({ error: String(e.message || e) }, 502); }
       });
       if (res.ok) {
@@ -202,13 +254,13 @@ export default {
       const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
       if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
       const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
-      const res = await cached(ctx, `month:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
+      const res = await cached(ctx, `month2:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
         try {
           const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
           const days = {};
           for (const c of rowsOf(html)) {
             if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
-            const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10])];
+            const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
             if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
             days[+c[0]] = v;
           }
@@ -259,13 +311,30 @@ export default {
       return withCors(res);
     }
 
+    if (p === '/qc') {
+      if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
+      const res = await cached(ctx, 'qc', 900, async () => {
+        const raw = await env.ARCHIVE.get(QC_KEY);
+        const S = raw ? JSON.parse(raw) : { start: Date.now(), last: 0, st: {} };
+        return json({ start: S.start, last: S.last, flags: qcFlags(S) });
+      });
+      return withCors(res);
+    }
+
     // dati Meteo4
     const res = await getData(ctx);
+    // controllo qualità senza Cron: al massimo un controllo ogni 10 minuti per istanza, una scrittura all'ora
+    if (res.ok && env.ARCHIVE && Date.now() - qcCheckedAt > 10 * 60e3) {
+      qcCheckedAt = Date.now();
+      const copy = res.clone();
+      ctx.waitUntil(copy.json().then(d => qcUpdate(env, d)).catch(() => {}));
+    }
     return res.ok ? withCors(res) : json({ error: 'Meteo4 non raggiungibile' }, 502, 0);
   },
 
   // Cron Trigger notturno: archivia i dati di ieri (serve il KV ARCHIVE)
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(archiveYesterday(env).catch(() => {}));
+    if (event.cron === '30 1,5 * * *') ctx.waitUntil(archiveYesterday(env).catch(() => {}));
+    else ctx.waitUntil(qcUpdate(env, null).catch(() => {}));   // Cron orario del controllo qualità
   }
 };
