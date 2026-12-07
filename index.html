@@ -840,6 +840,7 @@ const MESI_IT = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio
 const placeLabel = n => n === 'Verona (città)' ? 'Verona' : n;
 function evPopup(name, list){
   const box = el('div', { className: 'evpop' });
+  box.style.width = Math.min(400, innerWidth - 70) + 'px';   // larghezza esplicita: Leaflet altrimenti stringe il riquadro
   box.append(el('h3', { textContent: placeLabel(name) }), el('div', { className: 'n', textContent: list.length === 1 ? '1 evento' : list.length + ' eventi, dal più antico' }));
   for (const e of list){
     const det = el('details', { open: list.length === 1 });
