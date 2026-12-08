@@ -521,7 +521,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt small"><input type="checkbox" id="rkInc"> <span>Includi le stazioni con mesi mancanti</span></label>
     <button class="play" id="rkGo" type="button" style="width:100%;margin-top:6px">Calcola la classifica</button>
     <p class="note" id="rkInfo"></p>
-    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
+    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
   </div>
   <div id="stPaneAn" hidden>
     <p class="note" style="margin-top:0">Anomalia rispetto alla media trentennale, sulla mappa</p>
@@ -2176,6 +2176,8 @@ const RK_PAR = {
   tmin: { n: 'Temperatura minima più bassa', u: '°C', d: 1, hi: false, col: 0, f: 'min' }, tminhi: { n: 'Temperatura minima più alta', u: '°C', d: 1, hi: true, col: 2, f: 'max' },
   tmed: { n: 'Temperatura media', u: '°C', d: 1, hi: true }, gust: { n: 'Raffica massima', u: 'km/h', d: 0, hi: true }
 };
+// nell'intestazione delle pagine Meteo4 i nomi di regione composti arrivano troncati alla prima parola
+const REG_FULL = { EMILIA: 'EMILIA ROMAGNA', TRENTINO: 'TRENTINO A. A.', FRIULI: 'FRIULI VENEZIA GIULIA', VALLE: "VALLE D'AOSTA" };
 const stById = () => { const m = new Map(); stations.forEach(x => m.set(String(parseInt(x.st.ID, 10)), x)); return m; };
 const kmDist = (a, b) => a.distanceTo(b) / 1000;
 // vicini di ogni stazione (entro 40 km e 250 m di quota), per il controllo dei valori sospetti
@@ -2194,19 +2196,22 @@ function rkQc(d){
     if (v[7] != null && (v[7] < 0 || v[7] > 1500)){ v[7] = null; bad++; }
     if (v[0] != null && v[6] != null && v[0] > v[6]){ for (let k = 0; k < 7; k++) v[k] = null; bad++; }
     if (v[3] != null && ((v[0] != null && v[3] < v[0] - 0.5) || (v[6] != null && v[3] > v[6] + 0.5))){ v[3] = null; bad++; }
+    // un estremo isolato lontanissimo dalla media del mese è quasi sempre un picco del sensore
+    if (v[6] != null && v[5] != null && v[6] - v[5] > 15){ v[6] = null; bad++; }
+    if (v[0] != null && v[1] != null && v[1] - v[0] > 15){ v[0] = null; bad++; }
   });
   const nb = rkNeighbours(Object.keys(d)), orig = {};
   for (const [id, m] of Object.entries(d)) orig[id] = m.map(v => v ? v.slice() : null);
   const TH = { 0: 6, 2: 5, 3: 3.5, 4: 5, 6: 6 };
   for (const [id, m] of Object.entries(d)){
     const ns = (nb[id] || []).filter(n => orig[n]);
-    if (ns.length < 3) continue;
     m.forEach((v, i) => {
       if (!v) return;
       for (const k of [0, 2, 3, 4, 6, 7]){
         if (v[k] == null) continue;
         const vals = ns.map(n => orig[n][i] && orig[n][i][k]).filter(x => x != null);
-        if (vals.length < 3) continue;
+        // senza vicini per il confronto: oltre 600 mm in un mese il dato non è verificabile e si scarta
+        if (vals.length < 3){ if (k === 7 && v[7] > 600){ v[7] = null; bad++; } continue; }
         const md = median(vals);
         if (k === 7 ? (v[k] > 2.5 * md + 60 && v[k] - md > 150) : Math.abs(v[k] - md) > TH[k]){ v[k] = null; bad++; }
       }
@@ -2272,7 +2277,7 @@ function rkPeriodUi(){
 function rkRegions(){
   const sel = $('rkReg'), have = new Set([...sel.options].map(o => o.value));
   const regs = new Set();
-  Object.values(RK.y).forEach(Y => Object.values(Y.info).forEach(i => i[2] && regs.add(i[2])));
+  Object.values(RK.y).forEach(Y => Object.values(Y.info).forEach(i => i[2] && regs.add(REG_FULL[i[2]] || i[2])));
   [...regs].sort().forEach(r => { if (!have.has(r)) sel.append(el('option', { value: r, textContent: r.charAt(0) + r.slice(1).toLowerCase() })); });
 }
 async function runRank(){
@@ -2284,7 +2289,7 @@ async function runRank(){
   try {
     let rows = [], label = '', when = null, bad = 0, refreshY = null;
     const nameOf = (id, inf) => { const x = by.get(String(id)); return x ? stName(x) : (inf && inf[1] ? inf[1] + (inf[0] ? ' (' + inf[0].slice(0, 2) + ')' : '') : 'Stazione ' + id); };
-    const regOf = (id, inf) => inf && inf[2] ? inf[2] : '';
+    const regOf = (id, inf) => inf && inf[2] ? REG_FULL[inf[2]] || inf[2] : '';
     if (per === 'day'){
       const d = $('rkDay').value; if (!d) throw new Error('Scegli il giorno');
       const j = await (await fetchT(proxyBase() + 'day?d=' + d, 25000)).json();
@@ -2294,7 +2299,9 @@ async function runRank(){
       const RNG = par === 'rain' ? [0, 600] : par === 'gust' ? [0, 250] : [-40, 48];
       const byK = new Map(stations.map(x => [x.k, x]));
       const vals = {};
-      for (const [k, r] of Object.entries(j.rows)){ const x = byK.get(k); if (!x || !(parseInt(x.st.ID, 10) > 0)) continue; const v = r[IDX]; if (v == null || v < RNG[0] || v > RNG[1]) { if (v != null) bad++; continue; } vals[String(parseInt(x.st.ID, 10))] = v; }
+      for (const [k, r] of Object.entries(j.rows)){ const x = byK.get(k); if (!x || !(parseInt(x.st.ID, 10) > 0)) continue; const v = r[IDX];
+        if (IDX <= 2 && r[0] != null && r[1] != null && r[2] != null && (r[2] - r[0] > 30 || r[1] - r[0] > 18 || r[2] - r[1] > 18)){ bad++; continue; }   // giornata incoerente
+        if (v == null || v < RNG[0] || v > RNG[1]) { if (v != null) bad++; continue; } vals[String(parseInt(x.st.ID, 10))] = v; }
       // stesso controllo con le stazioni vicine (temperature)
       if (par !== 'rain' && par !== 'gust'){
         const nb = rkNeighbours(Object.keys(vals)), th = par === 'tmed' ? 3.5 : 6;
@@ -2346,7 +2353,7 @@ async function runRank(){
     rows.sort((a, b) => desc ? b.v - a.v : a.v - b.v);
     if (!rows.length){ info.textContent = 'Nessuna stazione con dati per questa scelta'; return; }
     const fv = v => (+v).toFixed(P.d).replace('.', ',') + ' ' + P.u;
-    const showAt = rows.some(r => r.at), showMiss = rows.some(r => r.miss);
+    const showAt = rows.some(r => r.at), showMiss = (par === 'rain' || par === 'tmed') && rows.some(r => r.miss);
     const head = ['Pos.', 'Stazione', 'Regione', P.n.replace(/ più (alta|bassa)$/, '')];
     if (showAt) head.push(per === 'day' ? 'Giorno' : 'Quando'); if (showMiss) head.push('Mesi mancanti');
     let pos = 0, prev = null;
