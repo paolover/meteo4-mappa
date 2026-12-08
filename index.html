@@ -2649,7 +2649,10 @@ function netPopup(o, net){
   ]);
   // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
   const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
-  if (Date.now() - o.ts < 3600e3) wxDecorate(root, { RAINR: rate, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
+  // i fulmini si cercano sempre (sono in tempo reale); pioggia e neve dal dato della stazione solo se è recente
+  // (i METAR escono ogni ora o mezz'ora, e di notte molti aeroporti piccoli non li emettono)
+  const fresh = Date.now() - o.ts < (net === 'metar' ? 90 : 40) * 60e3;
+  wxDecorate(root, { RAINR: fresh ? rate : null, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: fresh && net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: fresh && net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
   return root;
 }
 function netRedraw(){
