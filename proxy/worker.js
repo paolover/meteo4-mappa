@@ -465,7 +465,7 @@ export default {
       const id = parseInt(url.searchParams.get('id'), 10), lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon'), alt = parseFloat(url.searchParams.get('alt'));
       if (!(id > 0) || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'parametri non validi' }, 400, 0);
       const today = romeDate(), [Y, M, D] = today.split('-').map(Number);
-      const res = await cached(ctx, `ytd3:${id}:${today}:${isFinite(alt) ? Math.round(alt) : ''}`, 3 * 3600, async () => {
+      const res = await cached(ctx, `ytd4:${id}:${today}:${isFinite(alt) ? Math.round(alt) : ''}`, 3 * 3600, async () => {
         const months = await Promise.all(Array.from({ length: M }, (_, i) => monthRes(ctx, id, Y, i + 1).then(r => r.ok ? r.json() : null).catch(() => null)));
         let rain = 0, days = 0;
         months.forEach((mo, i) => {
