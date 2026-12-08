@@ -20,6 +20,8 @@
 //  GET /stlist?p=N       pagina N dell'elenco di tutte le stazioni Meteo4 (Stazioni.php)
 //  GET /rk?y=  /rkstep?y=[&ids=]   riepiloghi mensili di tutte le stazioni per anno, salvati in ARCHIVE (rk:ANNO);
 //                        rkstep aggiorna l'anno in corso 25 stazioni alla volta, oppure aggiunge le stazioni ids (max 40)
+//  GET /anom?ds=t|p&b=1961|1991&y=&m=   anomalia mensile su griglia 0,5° (NOAA PSL: GHCN-CAMS temperatura, PREC/L pioggia)
+//                        e media trentennale dello stesso mese; &info=1 dà l'ultimo mese disponibile
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
 //                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
@@ -252,6 +254,42 @@ async function rkStep(env, ctx, y, ids0) {
   if (fetched) await env.ARCHIVE.put('rk:' + y, JSON.stringify(B));
   return { y, left: Math.max(0, todo.length - fetched), done: fetched, total: ids.length };
 }
+// ===== ANOMALIE: griglie mensili NOAA PSL (OPeNDAP), area italiana =====
+// t: GHCN-CAMS temperatura media mensile 0,5° (dal 1948); p: PREC/L precipitazione 0,5° (dal 1948, mm/giorno)
+const PSL = {
+  t: 'https://psl.noaa.gov/thredds/dodsC/Datasets/ghcncams/air.mon.mean.nc', tv: 'air',
+  p: 'https://psl.noaa.gov/thredds/dodsC/Datasets/precl/0.5deg/precip.mon.mean.0.5x0.5.nc', pv: 'precip'
+};
+const PSL_BOX = { la0: 35.5, la1: 47.75, lo0: 5.5, lo1: 19.25 };
+async function pslGrid(ctx, ds) {   // indici della griglia e numero di mesi disponibili
+  const r = await cached(ctx, 'pslg2:' + ds, 86400, async () => {
+    const dds = await (await fetch(PSL[ds] + '.dds', { headers: UA, signal: AbortSignal.timeout(20000) })).text();
+    const nt = +(dds.match(/time\s*=\s*(\d+)\]/) || [])[1];
+    const ax = await (await fetch(PSL[ds] + '.ascii?lat,lon', { headers: UA, signal: AbortSignal.timeout(20000) })).text();
+    const arr = name => { const m = ax.match(new RegExp('^' + name + '\\[\\d+\\]\\s*\\n([^\\n]+)', 'm')); return m ? m[1].split(',').map(Number) : []; };
+    const lat = arr('lat'), lon = arr('lon');
+    if (!nt || !lat.length || !lon.length) return json({ error: 'griglia non leggibile' }, 502);
+    const li = lat.map((v, i) => [v, i]).filter(([v]) => v >= PSL_BOX.la0 && v <= PSL_BOX.la1).map(x => x[1]);
+    const lj = lon.map((v, i) => [v > 180 ? v - 360 : v, i]).filter(([v]) => v >= PSL_BOX.lo0 && v <= PSL_BOX.lo1).map(x => x[1]);
+    const i0 = Math.min(...li), i1 = Math.max(...li), j0 = Math.min(...lj), j1 = Math.max(...lj);
+    return json({ nt, i0, i1, j0, j1, lat: lat.slice(i0, i1 + 1), lon: lon.slice(j0, j1 + 1).map(v => v > 180 ? v - 360 : v) });
+  });
+  if (!r.ok) throw new Error('griglia');
+  return r.json();
+}
+// valori della variabile per gli indici di tempo t0:passo:t1 -> array [tempo][lat][lon]
+async function pslData(ds, g, t0, st, t1) {
+  const u = `${PSL[ds]}.ascii?${PSL[ds + 'v']}[${t0}:${st}:${t1}][${g.i0}:${g.i1}][${g.j0}:${g.j1}]`;
+  const txt = await (await fetch(u, { headers: UA, signal: AbortSignal.timeout(25000) })).text();
+  const out = [];
+  for (const m of txt.matchAll(/^\[(\d+)\]\[(\d+)\],\s*([^\n]+)$/gm)) {
+    const t = +m[1], i = +m[2];
+    ((out[t] = out[t] || [])[i] = m[3].split(',').map(x => { const v = parseFloat(x); return !isFinite(v) || Math.abs(v) > 1e5 ? null : v; }));
+  }
+  if (!out.length) throw new Error('dati non leggibili');
+  return out;
+}
+const tIdx = (y, m) => (y - 1948) * 12 + (m - 1);
 // ===== ALTRE RETI: METAR (mondo), SwissMetNet (Svizzera), TAWES (Austria), in un formato comune =====
 // st: { id, n: nome, lat, lon, alt, ts: ms, T, DP, UR, W: vento km/h, G: raffica km/h, D: direzione °, P: pressione al livello del mare hPa, R10: pioggia 10 min mm, raw }
 const rh = (t, d) => t == null || d == null ? null : Math.round(100 * Math.exp(17.625 * d / (243.04 + d)) / Math.exp(17.625 * t / (243.04 + t)));
@@ -571,6 +609,36 @@ export default {
       const ids = (url.searchParams.get('ids') || '').split(',').map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 40);
       if (!(y >= 1985 && y <= Y) || (!ids.length && y < Y - 1)) return json({ error: 'anno non aggiornabile' }, 400, 0);
       try { return json(await rkStep(env, ctx, y, ids.length ? ids : null), 200, 0); } catch (e) { return json({ error: String(e.message || e) }, 502, 0); }
+    }
+
+    if (p === '/anom') {
+      // campo mensile e media trentennale (1961-1990 o 1991-2020) sull'Italia: ds=t (°C) o p (mm/mese)
+      const ds = url.searchParams.get('ds'), b = parseInt(url.searchParams.get('b'), 10);
+      const y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
+      if (!PSL[ds]) return json({ error: 'parametri non validi' }, 400, 0);
+      try {
+        const g = await pslGrid(ctx, ds);
+        const last = g.nt - 1, ly = 1948 + Math.floor(last / 12), lm = last % 12 + 1;
+        if (url.searchParams.has('info')) return json({ ds, last: [ly, lm] }, 200, 3600);
+        if (![1961, 1991].includes(b) || !(y >= 1948) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
+        const t = tIdx(y, m);
+        if (t > last) return json({ error: 'mese non ancora disponibile', last: [ly, lm] }, 404, 3600);
+        const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        const conv = ds === 'p' ? (v, d) => v == null ? null : Math.round(v * d * 10) / 10 : v => v == null ? null : Math.round(v * 100) / 100;
+        const nres = await cached(ctx, `pslnorm1:${ds}:${b}:${m}`, 30 * 86400, async () => {
+          const d = await pslData(ds, g, tIdx(b, m), 12, tIdx(b + 29, m));
+          const dm = new Date(Date.UTC(2001, m, 0)).getUTCDate();
+          const nrm = d[0].map((row, i) => row.map((_, j) => { const v = d.map(T => T && T[i] ? T[i][j] : null).filter(x => x != null); return v.length >= 20 ? conv(v.reduce((a, c) => a + c, 0) / v.length, dm) : null; }));
+          return json({ nrm });
+        });
+        const vres = await cached(ctx, `pslval1:${ds}:${y}:${m}`, t < last - 2 ? 30 * 86400 : 86400, async () => {
+          const d = await pslData(ds, g, t, 1, t);
+          return json({ val: d[0].map(row => row.map(v => conv(v, days))) });
+        });
+        if (!nres.ok || !vres.ok) throw new Error('NOAA');
+        const { nrm } = await nres.json(), { val } = await vres.json();
+        return json({ ds, b, y, m, lat: g.lat, lon: g.lon, val, nrm, last: [ly, lm] }, 200, 3600);
+      } catch (e) { return json({ error: 'NOAA non raggiungibile: ' + (e.message || e) }, 502, 0); }
     }
 
     if (p === '/ytd') {
