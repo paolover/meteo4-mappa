@@ -938,10 +938,10 @@ function wxDecorate(host, st, ll, opt = {}){
 /* ===== PIOGGIA DAL 1° GENNAIO E MEDIA 1991-2020 ===== */
 const ytdCache = new Map();
 // media della pioggia calcolata dall'archivio della stazione stessa: anni completi (almeno 335 giorni con dato, totale tra 300 e 4000 mm),
-// al massimo gli ultimi 20; tenuta 30 giorni sul dispositivo. Serve almeno 3 anni, altrimenti si usa la rianalisi.
+// al massimo gli ultimi 20; tenuta 30 giorni sul dispositivo. Basta un anno completo (con meno di 3 anni la scheda avvisa che è poco rappresentativa); senza anni completi si usa la rianalisi.
 async function stationNormal(id){
   const k = 'stnorm:' + id;
-  try { const c = JSON.parse(localStorage.getItem(k)); if (c && Date.now() - c.at < 30 * 864e5) return c.ok ? c : null; } catch(e){}
+  try { const c = JSON.parse(localStorage.getItem(k)); if (c && c.v === 2 && Date.now() - c.at < 30 * 864e5) return c.ok ? c : null; } catch(e){}
   const now = new Date(), Y = now.getFullYear();
   const first = await statsFetch(id, Y, now.getMonth() + 1);
   const years = (first.years || []).filter(y => y < Y).sort((a, b) => b - a).slice(0, 20);
@@ -953,7 +953,7 @@ async function stationNormal(id){
     if (rain.length < 335 || tot < 300 || tot > 4000) continue;
     totals.push({ y, tot }); for (const [md, v] of rain){ const key = md.replace('-', ''); byMd[key] = (byMd[key] || 0) + v; } } };
   await Promise.all([work(), work(), work()]);
-  const r = { at: Date.now(), ok: totals.length >= 3 };
+  const r = { v: 2, at: Date.now(), ok: totals.length >= 1 };
   if (r.ok){
     r.n = totals.length; r.y0 = Math.min(...totals.map(t => t.y)); r.y1 = Math.max(...totals.map(t => t.y));
     r.annual = Math.round(totals.reduce((a, t) => a + t.tot, 0) / r.n);
@@ -985,7 +985,7 @@ function ytdBox(st, ll){
         el('b', { textContent: pct + '%' }), ' della media dello stesso periodo (' + n.toDate + ' mm, ' + (diff >= 0 ? '+' : '') + diff + ' mm)', el('br'),
         'Media annua: ' + n.annual + ' mm · finora ' + Math.round(tot / n.annual * 100) + '% dell\'anno'
       ]));
-      box.append(el('div', { className: 'src', textContent: n.station ? `Media della stazione: ${n.n} anni completi tra il ${n.y0} e il ${n.y1}, dall'archivio Meteo4.` : 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ': la stazione non ha almeno 3 anni completi in archivio. Non è misurata dalla stazione: in montagna e con i temporali può differire.' }));
+      box.append(el('div', { className: 'src', textContent: n.station ? (n.n >= 3 ? `Media della stazione: ${n.n} anni completi tra il ${n.y0} e il ${n.y1}, dall'archivio Meteo4.` : `Media della stazione su ${n.n === 1 ? 'un solo anno completo (' + n.y0 + ')' : 'soli ' + n.n + ' anni completi (' + n.y0 + '-' + n.y1 + ')'}, dall'archivio Meteo4: poco rappresentativa.`) : 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ': la stazione non ha ancora un anno completo in archivio. Non è misurata dalla stazione: in montagna e con i temporali può differire.' }));
     } else box.append(el('div', { className: 'src', textContent: 'Media della pioggia non disponibile in questo momento' }));
     const miss = j.through - j.days;
     if (miss > 3) box.append(el('div', { className: 'src', textContent: `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.` }));
