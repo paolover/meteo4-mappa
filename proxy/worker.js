@@ -14,6 +14,7 @@
 //  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (CERRA)
 //  GET /stats?id=&y=[&m=]   valori giornalieri completi di un mese o di un anno, per le statistiche
 //  GET /net?src=metar&la=&lo=|ch|at   altre reti di stazioni in formato comune (METAR per tessere di 10°, Svizzera, Austria)
+//  GET /radpt?lat=&lon=     radar DPC nel punto: riflettività (dBZ) e intensità di pioggia (mm/h), per neve e grandine
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -383,6 +384,39 @@ export default {
       const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
       if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
       return withCors(await monthRes(ctx, id, y, m));
+    }
+
+    if (p === '/radpt') {
+      // radar della Protezione Civile in un punto: riflettività VMI (dBZ) e intensità di pioggia SRI (mm/h) dell'ultima immagine
+      const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+      if (!(lat > 35 && lat < 48 && lon > 6 && lon < 19.5)) return json({ error: 'fuori dalla copertura del radar italiano' }, 400, 3600);
+      const la = lat.toFixed(2), lo = lon.toFixed(2);
+      const res = await cached(ctx, `radpt:${la},${lo}`, 180, async () => {
+        const one = async type => {
+          const lp = await cached(ctx, 'radlast:' + type, 120, async () => {
+            const r = await fetch('https://radar-api.protezionecivile.it/findLastProductByType?type=' + type, { headers: UA, signal: AbortSignal.timeout(10000) });
+            return r.ok ? new Response(await r.text(), { headers: { 'Content-Type': 'application/json' } }) : new Response('x', { status: 502 });
+          });
+          if (!lp.ok) return { v: null, t: null };
+          const t = (await lp.clone().json()).lastProducts?.[0]?.time;
+          if (!t) return { v: null, t: null };
+          const d = 0.01, u = `https://radar-geowebcache.protezionecivile.it/service/wms?service=WMS&version=1.1.1&request=GetFeatureInfo&layers=radar:${type.toLowerCase()}&query_layers=radar:${type.toLowerCase()}&styles=&srs=EPSG:4326&bbox=${lon - d},${lat - d},${lon + d},${lat + d}&width=3&height=3&x=1&y=1&info_format=application/json&time=${new Date(t).toISOString()}`;
+          const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(10000) });
+          if (!r.ok) return { v: null, t };
+          let v = null;
+          try {
+            const j = await r.json(), pr = j.features?.[0]?.properties || {};
+            for (const x of Object.values(pr)) { const n = typeof x === 'number' ? x : parseFloat(x); if (isFinite(n)) { v = n; break; } }
+          } catch (e) {}
+          if (v != null && (v < -30 || v > 500)) v = null;          // valori di riempimento (nessun dato)
+          return { v, t };
+        };
+        try {
+          const [vmi, sri] = await Promise.all([one('VMI'), one('SRI')]);
+          return json({ dbz: vmi.v, mmh: sri.v, t: vmi.t || sri.t }, 200, 180);
+        } catch (e) { return json({ error: 'radar non raggiungibile' }, 502, 0); }
+      });
+      return withCors(res);
     }
 
     if (p === '/net') {
