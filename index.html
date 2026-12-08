@@ -1654,7 +1654,7 @@ function setWorldCam(on){
 $('btnWorldCam').addEventListener('click', () => setWorldCam(!worldCamOn));
 map.on('moveend', () => { if (!worldCamOn) return; clearTimeout(worldCamTimer); worldCamTimer = setTimeout(loadWorldCams, 450); });
 // le foto Windy del piano gratuito scadono dopo 10 minuti: ogni 9 minuti si rileggono quelle dell'area visibile
-setInterval(() => { if (worldCamOn && !document.hidden){ worldCamLayer.clearLayers(); worldMarkers.clear(); loadWorldCams(); } }, 9 * 60e3);
+setInterval(() => { if (worldCamOn && !document.hidden && !(map._popup && map._popup.isOpen() && worldCamLayer.hasLayer(map._popup._source))){ worldCamLayer.clearLayers(); worldMarkers.clear(); loadWorldCams(); } }, 9 * 60e3);
 
 /* ===== LEGENDA ===== */
 function drawLegend(){
@@ -2666,10 +2666,15 @@ function netPopup(o, net){
   return root;
 }
 function netRedraw(){
-  netLayer.clearLayers();
-  if (!Object.values(netOn).some(Boolean)) return;
+  // la stazione con la scheda aperta resta al suo posto: toglierla chiuderebbe la scheda (succedeva quando la mappa
+  // si spostava da sola per far stare la scheda nello schermo)
+  const pop = map._popup && map._popup.isOpen() ? map._popup._source : null;
+  const keep = pop && netLayer.hasLayer(pop) ? pop : null;
+  netLayer.eachLayer(l => { if (l !== keep) netLayer.removeLayer(l); });
+  if (!Object.values(netOn).some(Boolean)){ if (keep) netLayer.removeLayer(keep); return; }
   const b = map.getBounds().pad(0.1), p = P(param);
   const add = (o, net) => {
+    if (keep && keep._o && keep._o.lat === o.lat && keep._o.lon === o.lon && keep._net === net) return;
     if (!b.contains([o.lat, o.lon])) return;
     if (Date.now() - o.ts > 3 * 3600e3) return;                // dato vecchio di oltre 3 ore
     const v = netVal(o), col = v == null ? '#b0bec5' : colorFor(p.scale, v);
@@ -2677,8 +2682,9 @@ function netRedraw(){
     const icon = L.divIcon({ className: 'netmk', html: `<div class="netm${txt ? '' : ' dot'}" style="background:${col};color:${textOn(col)};border-color:${NETS[net].border}">${txt}</div>`, iconSize: null });
     // la scheda si costruisce una volta per apertura: gli aggiornamenti (pioggia, temporale) ridisegnano il popup senza ricrearla
     let card = null;
-    L.marker([o.lat, o.lon], { icon, pane: 'stations', keyboard: false }).bindPopup(() => card || (card = netPopup(o, net)), { maxWidth: 300 })
-      .on('popupclose', () => { card = null; }).addTo(netLayer);
+    const mk = L.marker([o.lat, o.lon], { icon, pane: 'stations', keyboard: false }).bindPopup(() => card || (card = netPopup(o, net)), { maxWidth: 300 })
+      .on('popupclose', () => { card = null; });
+    mk._o = o; mk._net = net; mk.addTo(netLayer);
   };
   if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => add(o, 'metar'));
   if (netOn.ch && netData.ch) netData.ch.st.forEach(o => add(o, 'ch'));
