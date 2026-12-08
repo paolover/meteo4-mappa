@@ -378,7 +378,8 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="light" value="30"> <span>Ultima mezz'ora<small>i fulmini più vecchi sono più chiari</small></span></label>
   </div>
   <p class="note" id="lightTime">—</p>
-  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, Lightning Imager del satellite Meteosat Terza Generazione: copre tutta l'Europa, l'Africa e l'Atlantico, aggiornato ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.</p>
+  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, Lightning Imager del satellite Meteosat Terza Generazione: Europa, Africa, Medio Oriente, Atlantico e Sud America orientale, ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.</p>
+  <p class="note">Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite <a href="https://www.ssec.wisc.edu/realearth/" target="_blank" rel="noopener">SSEC RealEarth, UW-Madison</a>. Asia e Oceania non sono coperte: per quelle zone non c'è un servizio gratuito.</p>
 </section>
 
 <div class="viewer" id="viewer" aria-live="polite">
@@ -394,7 +395,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="ticks" id="ticks"></div>
     <div class="wleg" id="legWind" hidden><b>Vento interpolato (km/h)</b><div class="bar" id="windBar"></div><div class="ticks wt" id="windTicks"></div></div>
     <div class="evleg" id="legIso" hidden><span id="isoLegTxt">Isolinee</span></div>
-    <div class="wleg" id="legLight" hidden><b>Fulmini (lampi in 5 minuti, satellite MTG)</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
+    <div class="wleg" id="legLight" hidden><b>Fulmini (lampi in 5 minuti, satellite MTG; Americhe: GOES)</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
     <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
     <div class="rmleg" id="legRadar" hidden><img id="rmLogo" alt="Radarmeteo"><img id="rmScale" alt="Scala dei colori Radarmeteo"></div>
     <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
@@ -1285,6 +1286,18 @@ async function updateLight(){
       attribution: 'Fulmini &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a> MTG-LI'
     }).addTo(map));
   }
+  // Americhe: GLM del satellite GOES-East (NOAA), servito da SSEC RealEarth, un'immagine al minuto
+  try {
+    const tj = await (await fetchT('https://realearth.ssec.wisc.edu/api/times?products=glmgroupdensity', 15000)).json();
+    const ts = (tj.glmgroupdensity || []).slice(-(lightKind === '30' ? 30 : 5));
+    const step = lightKind === '30' ? 3 : 1;                       // mezz'ora: un minuto ogni tre, per non caricare 30 livelli
+    const pick = ts.filter((t, i) => (ts.length - 1 - i) % step === 0);
+    pick.forEach((t, i) => lightLayers.push(L.tileLayer(`https://realearth.ssec.wisc.edu/tiles/glmgroupdensity/${t.replace('.', '/')}/{z}/{x}/{y}.png`, {
+      pane: 'light', maxNativeZoom: 8, bounds: [[-60, -165], [60, -25]], updateWhenIdle: true,
+      opacity: pick.length === 1 ? 0.95 : 0.35 + 0.6 * i / (pick.length - 1),
+      attribution: 'Fulmini Americhe: NOAA GOES GLM – Source: SSEC RealEarth, UW-Madison'
+    }).addTo(map)));
+  } catch(e){}
   setTimeout(() => old.forEach(l => map.removeLayer(l)), 1500);   // il vecchio livello resta finché arriva il nuovo: niente sfarfallio
   const when = 'ore ' + hhmm(lightEnd + 3e5);
   $('lightLbl').textContent = LIGHT_NAMES[lightKind] + ' · ' + when;
