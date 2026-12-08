@@ -797,7 +797,7 @@ function rainFx(host, rr){
   const tick = () => {
     if (!cv.isConnected) return;
     [W, H] = fit();
-    g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(30,110,200,.26)'; g.lineWidth = 1.2; g.beginPath();
+    g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(30,110,200,.33)'; g.lineWidth = 1.4; g.beginPath();
     for (const p of drops){
       g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.18, p.y + p.l);
       p.y += p.v; p.x -= p.v * 0.18;
@@ -832,7 +832,7 @@ function wxDecorate(host, st, ll){
   if (!ll) return;
   stormNear(ll).then(s => {
     if (!host.isConnected || !s.near) return;
-    const dist = s.min != null ? ` (fulmini a circa ${Math.max(1, Math.round(s.min))} km)` : '';
+    const dist = s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '';
     if (raining) bar.append(el('div', { className: 'wxb storm', textContent: '⚡ Fulmini entro 15 km' + dist }));
     else bar.append(el('div', { className: 'wxb storm', textContent: (s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione') + dist }));
     if (!reduceMotion) flashFx(host);
