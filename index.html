@@ -108,15 +108,19 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .wxfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;border-radius:inherit}
 .wxflash{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;border-radius:inherit;background:radial-gradient(ellipse at 50% 0%,rgba(225,235,255,.95),rgba(190,210,255,.35) 55%,rgba(255,255,255,0) 80%)}
 .card.lit{box-shadow:0 0 0 2px rgba(170,190,255,.8),0 0 24px rgba(160,185,255,.75)}
-.wxsky{display:block;width:calc(100% - 16px);height:64px;margin:6px 8px 0;border-radius:10px;overflow:hidden}
-.wxsky .cl1{animation:skydrift 14s linear infinite}
-.wxsky .cl2{animation:skydrift 9s linear infinite reverse}
-.wxsky.still .cl1,.wxsky.still .cl2{animation:none}
-@keyframes skydrift{from{transform:translateX(0)}to{transform:translateX(-120px)}}
+.wxsky{display:block;width:calc(100% - 16px);height:84px;margin:6px 8px 0;border-radius:10px;overflow:hidden}
+.wxsky .cl1{animation:cbdrift 18s ease-in-out infinite alternate}
+.wxsky .cl2{animation:skydrift 11s linear infinite}
+.wxsky .shaft{animation:shaft .6s linear infinite}
+.wxsky.still .cl1,.wxsky.still .cl2,.wxsky.still .shaft{animation:none}
+@keyframes cbdrift{from{transform:translateX(-6px)}to{transform:translateX(6px)}}
+@keyframes skydrift{from{transform:translateX(0)}to{transform:translateX(-104px)}}
+@keyframes shaft{from{stroke-dashoffset:0}to{stroke-dashoffset:-10}}
 .wxsky .bolt{opacity:0}
 .wxsky.lit .bolt{opacity:1}
-.wxsky.lit rect{fill:#5d6680}
-.wxsky.lit circle{filter:brightness(1.9)}
+.wxsky.lit .sk{fill:#6b7590}
+.wxsky .glo{opacity:0}
+.wxsky.lit .glo{opacity:.32}
 .wxbar{margin:6px 8px 0;display:flex;flex-direction:column;gap:4px}
 .wxbar:empty{display:none}
 .wxb{padding:6px 10px;border-radius:8px;font-weight:600;font-size:13px}
@@ -979,37 +983,59 @@ const precipAmount = p => p.k === 'hail' ? 45 : p.k === 'snow' ? ({ debole: 25, 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 function stormSky(host, before, still){
-  const svg = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'xMidYMid slice', class: 'wxsky' + (still ? ' still' : ''), 'aria-hidden': 'true' });
-  const defs = svgEl('defs', {}), gr = svgEl('linearGradient', { id: 'skyg', x1: 0, y1: 0, x2: 0, y2: 1 });
-  gr.append(svgEl('stop', { offset: '0', 'stop-color': '#1b1f2a' }), svgEl('stop', { offset: '1', 'stop-color': '#3a4152' }));
-  const glow = svgEl('filter', { id: 'boltglow', x: '-50%', y: '-50%', width: '200%', height: '200%' });
-  glow.append(svgEl('feGaussianBlur', { stdDeviation: '2.2', result: 'b' }));
-  const mg = svgEl('feMerge', {}); mg.append(svgEl('feMergeNode', { in: 'b' }), svgEl('feMergeNode', { in: 'SourceGraphic' })); glow.append(mg);
-  defs.append(gr, glow); svg.append(defs, svgEl('rect', { x: 0, y: 0, width: 300, height: 72, fill: 'url(#skyg)' }));
-  // due strati di nuvole (cerchi sovrapposti) che scorrono a velocità diverse
-  // nuvole a cumulo: cerchi di misure diverse, più chiari in alto e scuri alla base
-  const layer = (y, r, top, base, cls, seed) => {
-    const g = svgEl('g', { class: cls });
-    for (let x = -60, i = 0; x < 660; i++){
-      const k = 0.65 + 0.7 * Math.abs(Math.sin((i + seed) * 2.39)), rr = r * k;
-      g.append(svgEl('circle', { cx: x, cy: y - rr * 0.35, r: rr, fill: top }), svgEl('circle', { cx: x + rr * 0.2, cy: y + rr * 0.25, r: rr * 0.85, fill: base }));
-      x += rr * 1.25;
-    }
-    return g;
-  };
-  svg.append(layer(20, 20, '#4a5266', '#2a2f3c', 'cl1', 1), layer(34, 15, '#5b6378', '#353b4a', 'cl2', 4));
-  const bolt = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fff8d6', 'stroke-width': '3', 'stroke-linejoin': 'round', filter: 'url(#boltglow)', points: '' });
-  const branch = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fff8d6', 'stroke-width': '1.8', 'stroke-linejoin': 'round', filter: 'url(#boltglow)', points: '' });
+  // cumulonembo disegnato in SVG: torre e incudine fatte di cerchi, bordi sfrangiati e chiaroscuro con rumore frattale (feTurbulence)
+  const W = 300, H = 90, uid = 'cb' + Math.random().toString(36).slice(2, 7);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid slice', class: 'wxsky' + (still ? ' still' : ''), 'aria-hidden': 'true' });
+  const defs = svgEl('defs', {});
+  const sky = svgEl('linearGradient', { id: uid + 's', x1: 0, y1: 0, x2: 0, y2: 1 });
+  sky.append(svgEl('stop', { offset: '0', 'stop-color': '#3b4458' }), svgEl('stop', { offset: '.6', 'stop-color': '#232936' }), svgEl('stop', { offset: '1', 'stop-color': '#151922' }));
+  const body = svgEl('linearGradient', { id: uid + 'b', x1: 0, y1: 0, x2: 0, y2: 1 });
+  body.append(svgEl('stop', { offset: '0', 'stop-color': '#d9dee8' }), svgEl('stop', { offset: '.28', 'stop-color': '#9aa3b6' }), svgEl('stop', { offset: '.62', 'stop-color': '#4d5568' }), svgEl('stop', { offset: '1', 'stop-color': '#1c2029' }));
+  const fx = svgEl('filter', { id: uid + 'f', x: '-15%', y: '-25%', width: '130%', height: '150%' });
+  fx.append(
+    svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.035', numOctaves: '4', seed: String(1 + Math.floor(Math.random() * 50)), result: 'n' }),
+    svgEl('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: '13', xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' }),
+    svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.11', numOctaves: '3', seed: '7', result: 'n2' }),
+    svgEl('feColorMatrix', { in: 'n2', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.7 0 0 0 -0.75', result: 'a' }),
+    svgEl('feFlood', { 'flood-color': '#0b0d12', 'flood-opacity': '0.6', result: 'k' }),
+    svgEl('feComposite', { in: 'k', in2: 'a', operator: 'in', result: 'spots' }),
+    svgEl('feComposite', { in: 'spots', in2: 'd', operator: 'in', result: 'shade' }));
+  const mg = svgEl('feMerge', {}); mg.append(svgEl('feMergeNode', { in: 'd' }), svgEl('feMergeNode', { in: 'shade' })); fx.append(mg);
+  const glow = svgEl('filter', { id: uid + 'g', x: '-50%', y: '-50%', width: '200%', height: '200%' });
+  glow.append(svgEl('feGaussianBlur', { stdDeviation: '2.4', result: 'b' }));
+  const gm = svgEl('feMerge', {}); gm.append(svgEl('feMergeNode', { in: 'b' }), svgEl('feMergeNode', { in: 'b' }), svgEl('feMergeNode', { in: 'SourceGraphic' })); glow.append(gm);
+  const blur = svgEl('filter', { id: uid + 'r' }); blur.append(svgEl('feGaussianBlur', { stdDeviation: '1.2' }));
+  defs.append(sky, body, fx, glow, blur);
+  svg.append(defs, svgEl('rect', { class: 'sk', x: 0, y: 0, width: W, height: H, fill: `url(#${uid}s)` }));
+  // nuvole basse lontane, sfocate, che scorrono
+  const far = svgEl('g', { class: 'cl2', filter: `url(#${uid}r)`, opacity: '.8' });
+  for (let x = -40; x < 700; x += 26) far.append(svgEl('ellipse', { cx: x, cy: 70 + Math.sin(x) * 3, rx: 22, ry: 9, fill: '#2b313f' }));
+  svg.append(far);
+  // il cumulonembo: incudine larga e piatta in alto, torre al centro, base scura e piatta
+  const cb = svgEl('g', { class: 'cl1', filter: `url(#${uid}f)`, fill: `url(#${uid}b)` });
+  const C = (cx, cy, r) => cb.append(svgEl('circle', { cx, cy, r }));
+  const E = (cx, cy, rx, ry) => cb.append(svgEl('ellipse', { cx, cy, rx, ry }));
+  E(150, 11, 108, 8); E(92, 13, 40, 7); E(212, 12, 46, 7);                                  // incudine
+  for (const [x, y, r] of [[150, 22, 16], [135, 28, 15], [166, 27, 15], [126, 38, 15], [175, 38, 16], [150, 34, 18], [140, 46, 15], [162, 46, 15]]) C(x, y, r);   // torre
+  for (const [x, y, r] of [[95, 48, 12], [112, 45, 14], [190, 45, 14], [208, 49, 12], [78, 52, 9], [224, 52, 9]]) C(x, y, r);   // fianchi
+  E(150, 55, 88, 7);                                                                            // base
+  svg.append(cb);
+  // scrosci di pioggia sotto la base
+  const rain = svgEl('g', { class: 'shaft', stroke: '#8a95ab', 'stroke-width': '1', opacity: '.35' });
+  for (let x = 84; x < 220; x += 5) rain.append(svgEl('line', { x1: x, y1: 60, x2: x - 6, y2: H, 'stroke-dasharray': '6 4' }));
+  svg.append(rain);
+  svg.append(svgEl('rect', { class: 'glo', x: 0, y: 0, width: W, height: H, fill: '#e3e9ff' }));   // il lampo illumina tutto il cielo
+  const bolt = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fffbe6', 'stroke-width': '2.6', 'stroke-linejoin': 'round', filter: `url(#${uid}g)`, points: '' });
+  const branch = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fffbe6', 'stroke-width': '1.5', 'stroke-linejoin': 'round', filter: `url(#${uid}g)`, points: '' });
   svg.append(bolt, branch);
   host.insertBefore(svg, before);
-  // saetta a zig-zag dalla base delle nuvole al fondo, con un ramo laterale
+  // saetta a zig-zag dalla base del cumulonembo al suolo, al centro perché nelle schede strette i lati vengono tagliati
   const make = () => {
-    // al centro, perché nelle schede strette i lati del cielo vengono tagliati
-    let x = 110 + Math.random() * 80, y = 26; const pts = [[x, y]];
-    while (y < 72){ y += 6 + Math.random() * 9; x = Math.max(95, Math.min(205, x + (Math.random() - 0.5) * 24)); pts.push([x, Math.min(72, y)]); }
+    let x = 115 + Math.random() * 70, y = 56; const pts = [[x, y]];
+    while (y < H){ y += 5 + Math.random() * 8; x = Math.max(98, Math.min(202, x + (Math.random() - 0.5) * 22)); pts.push([x, Math.min(H, y)]); }
     bolt.setAttribute('points', pts.map(p => p.join(',')).join(' '));
-    const k = 1 + Math.floor(Math.random() * (pts.length - 2)); let [bx, by] = pts[k]; const dir = Math.random() < 0.5 ? -1 : 1, bp = [[bx, by]];
-    for (let i = 0; i < 3; i++){ bx += dir * (6 + Math.random() * 10); by += 5 + Math.random() * 7; bp.push([bx, Math.min(72, by)]); }
+    const k = 1 + Math.floor(Math.random() * Math.max(1, pts.length - 3)); let [bx, by] = pts[k]; const dir = Math.random() < 0.5 ? -1 : 1, bp = [[bx, by]];
+    for (let i = 0; i < 3; i++){ bx += dir * (5 + Math.random() * 9); by += 4 + Math.random() * 6; bp.push([bx, Math.min(H, by)]); }
     branch.setAttribute('points', bp.map(p => p.join(',')).join(' '));
   };
   make();
