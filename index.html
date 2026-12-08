@@ -1576,7 +1576,7 @@ async function wmsTimes(cfg){
 // immagine Radarmeteo di Meteo4: coordinate come sulla mappa Leaflet di Meteo4 (LMap.js)
 const RADARMETEO_BOUNDS = L.latLngBounds([44.90, 10.50], [46.00, 11.60]);
 const dpcLayer = (name, t) => L.tileLayer.wms('https://radar-geowebcache.protezionecivile.it/service/wms', {
-  layers: 'radar:' + name, format: 'image/png', transparent: true, version: '1.1.1', tiled: true, tileSize: 512, updateWhenIdle: true,
+  layers: 'radar:' + name, format: 'image/png', transparent: true, version: '1.1.1', tiled: true, tileSize: 256, updateWhenIdle: true,   // il GeoWebCache del DPC accetta solo tessere 256x256
   time: t ? new Date(t).toISOString() : undefined, opacity: radarOpacity, pane: 'radar',
   attribution: 'Radar <a href="https://radar.protezionecivile.it" target="_blank" rel="noopener">DPC</a> CC BY-SA'
 });
