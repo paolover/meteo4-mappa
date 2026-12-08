@@ -811,11 +811,13 @@ function rainFx(host, rr){
   const cv = el('canvas', { className: 'wxfx', ariaHidden: 'true' }); host.append(cv);
   const g = cv.getContext('2d'), n = Math.max(18, Math.min(110, Math.round(18 + rr * 5))), drops = [];
   const fit = () => { const w = host.clientWidth, h = host.clientHeight; if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } return [w, h]; };
-  let [W, H] = fit();
-  for (let i = 0; i < n; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 7 + Math.random() * 9, v: 4 + Math.random() * 4 });
+  let W = 0, H = 0, born = 0;
   const tick = () => {
-    if (!cv.isConnected) return;
+    if (!cv.isConnected && born) return;
     [W, H] = fit();
+    if (!W || !H){ if (Date.now() - (born || (born = Date.now())) < 10000) requestAnimationFrame(tick); return; }
+    if (!drops.length) for (let i = 0; i < n; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 7 + Math.random() * 9, v: 4 + Math.random() * 4 });
+    born = born || Date.now();
     g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(30,110,200,.33)'; g.lineWidth = 1.4; g.beginPath();
     for (const p of drops){
       g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.18, p.y + p.l);
@@ -831,8 +833,9 @@ function rainFx(host, rr){
 function flashFx(host){
   const fl = el('div', { className: 'wxflash', ariaHidden: 'true' }); host.append(fl);
   const seq = [[0.5, 70], [0, 110], [0.3, 60], [0, 0]];
+  let waited = 0;
   const strike = () => {
-    if (!fl.isConnected) return;
+    if (!fl.isConnected){ if ((waited += 1) < 20) setTimeout(strike, 500); return; }
     let i = 0;
     const step = () => { if (!fl.isConnected) return; const [o, ms] = seq[i++]; fl.style.opacity = o; host.classList.toggle('lit', o > 0); if (i < seq.length) setTimeout(step, ms); };
     step();
@@ -840,13 +843,15 @@ function flashFx(host){
   };
   setTimeout(strike, 600);
 }
-function wxDecorate(host, st, ll){
-  const rr = num(st.RAINR), raining = rr > 0;
+// opt.raining: pioggia segnalata senza intensità (es. METAR); opt.update: aggiorna il popup dopo l'aggiunta delle scritte
+function wxDecorate(host, st, ll, opt = {}){
+  const rr = num(st.RAINR), raining = rr > 0 || !!opt.raining;
+  const upd = opt.update || refreshPopup;
   const bar = el('div', { className: 'wxbar' });
   host.insertBefore(bar, host.children[1] || null);
   if (raining){
-    bar.append(el('div', { className: 'wxb rain', textContent: '🌧 Pioggia in corso · ' + fmt(st.RAINR, 'mm/h') }));
-    if (!reduceMotion) rainFx(host, rr);
+    bar.append(el('div', { className: 'wxb rain', textContent: '🌧 Pioggia in corso' + (rr > 0 ? ' · ' + fmt(st.RAINR, 'mm/h') : '') }));
+    if (!reduceMotion) rainFx(host, rr > 0 ? rr : 3);
   }
   if (!ll) return;
   stormNear(ll).then(s => {
@@ -855,7 +860,7 @@ function wxDecorate(host, st, ll){
     if (raining) bar.append(el('div', { className: 'wxb storm', textContent: '⚡ Fulmini entro 15 km' + dist }));
     else bar.append(el('div', { className: 'wxb storm', textContent: (s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione') + dist }));
     if (!reduceMotion) flashFx(host);
-    refreshPopup();
+    upd();
   }).catch(() => {});
 }
 
@@ -1853,17 +1858,23 @@ function netVal(o){
     default: return null;                                    // pioggia del giorno: queste reti non danno il totale giornaliero
   }
 }
+// pioggia nei METAR: codici RA (pioggia), DZ (pioviggine), SHRA, TSRA, anche con FZ; esclusi i fenomeni "nelle vicinanze" (VC) e quelli recenti (RE)
+const metarRain = raw => { if (!raw) return false; const body = raw.split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0]; return body.split(/\s+/).some(t => /^[-+]?(?:SH|TS|FZ)?(?:RA|DZ)/.test(t)); };
 function netPopup(o, net){
   const f = (v, u, d = 1) => v == null ? '–' : (+v).toFixed(d) + ' ' + u;
   const rows = [['Temperatura', f(o.T, '°C')], ['Umidità', f(o.UR, '%', 0)], ['Dew point', f(o.DP, '°C')],
     ['Vento', o.W == null ? '–' : o.W + ' km/h' + (o.D != null ? ' da ' + Math.round(o.D) + '°' : '')], ['Raffica', f(o.G, 'km/h', 0)],
     ['Pressione', f(o.P, 'hPa')], ['Pioggia ultimi 10 min', o.R10 == null ? '–' : f(o.R10, 'mm')]].filter(r => r[1] !== '–' || net !== 'metar' || r[0] !== 'Pioggia ultimi 10 min');
-  return el('div', { className: 'card' }, [
+  const root = el('div', { className: 'card' }, [
     el('h3', {}, [o.n, el('small', { textContent: [NETS[net].name, o.alt != null ? Math.round(o.alt) + ' m s.l.m.' : '', o.ts ? 'ore ' + hhmm(o.ts) : ''].filter(Boolean).join(' · ') })]),
     el('table', {}, rows.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))),
     o.raw ? el('div', { className: 'foot' }, [el('code', { className: 'metar', textContent: o.raw })]) : '',
     el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
   ]);
+  // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
+  const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
+  if (Date.now() - o.ts < 3600e3) wxDecorate(root, { RAINR: rate }, L.latLng(o.lat, o.lon), { raining: net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
+  return root;
 }
 function netRedraw(){
   netLayer.clearLayers();
