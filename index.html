@@ -1004,8 +1004,9 @@ function stormSky(host, before, still){
   host.insertBefore(svg, before);
   // saetta a zig-zag dalla base delle nuvole al fondo, con un ramo laterale
   const make = () => {
-    let x = 40 + Math.random() * 220, y = 26; const pts = [[x, y]];
-    while (y < 72){ y += 6 + Math.random() * 9; x += (Math.random() - 0.5) * 26; pts.push([x, Math.min(72, y)]); }
+    // al centro, perché nelle schede strette i lati del cielo vengono tagliati
+    let x = 110 + Math.random() * 80, y = 26; const pts = [[x, y]];
+    while (y < 72){ y += 6 + Math.random() * 9; x = Math.max(95, Math.min(205, x + (Math.random() - 0.5) * 24)); pts.push([x, Math.min(72, y)]); }
     bolt.setAttribute('points', pts.map(p => p.join(',')).join(' '));
     const k = 1 + Math.floor(Math.random() * (pts.length - 2)); let [bx, by] = pts[k]; const dir = Math.random() < 0.5 ? -1 : 1, bp = [[bx, by]];
     for (let i = 0; i < 3; i++){ bx += dir * (6 + Math.random() * 10); by += 5 + Math.random() * 7; bp.push([bx, Math.min(72, by)]); }
