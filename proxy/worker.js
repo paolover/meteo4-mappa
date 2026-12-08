@@ -18,7 +18,8 @@
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /anno?id=&y=      riepilogo mensile di un anno della stazione (Anno.php), per le classifiche
 //  GET /stlist?p=N       pagina N dell'elenco di tutte le stazioni Meteo4 (Stazioni.php)
-//  GET /rk?y=  /rkstep?y=   classifica dell'anno in corso salvata in ARCHIVE (rk:ANNO); rkstep la aggiorna 25 stazioni alla volta
+//  GET /rk?y=  /rkstep?y=[&ids=]   riepiloghi mensili di tutte le stazioni per anno, salvati in ARCHIVE (rk:ANNO);
+//                        rkstep aggiorna l'anno in corso 25 stazioni alla volta, oppure aggiunge le stazioni ids (max 40)
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
 //                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
@@ -213,10 +214,23 @@ function stList(ctx, pg) {
   });
 }
 // classifica dell'anno in corso: in ARCHIVE "rk:ANNO" = {st: {id: [aggiornato ms, mesi]}}; ogni chiamata aggiorna fino a 25 stazioni
-async function rkStep(env, ctx, y) {
+// con ids (anni passati, al massimo 40 stazioni) aggiunge solo le stazioni che mancano, dai riepiloghi già in cache
+async function rkStep(env, ctx, y, ids0) {
   const Y = +romeDate().slice(0, 4), now = Date.now();
   const raw = await env.ARCHIVE.get('rk:' + y);
   const B = raw ? JSON.parse(raw) : { y, st: {} };
+  if (ids0) {
+    const miss = ids0.filter(id => !B.st[id] || (y >= Y && B.st[id][0] + 6 * 3600e3 < now));
+    let n = 0;
+    await Promise.all(miss.map(async id => {
+      const r = await annoRes(ctx, id, y).catch(() => null);
+      if (!r || !r.ok) return;
+      const a = await r.json(); n++;
+      B.st[id] = [now, a.m.some(Boolean) ? a.m : null, a.code, a.name, a.reg];
+    }));
+    if (n) { B.at = now; await env.ARCHIVE.put('rk:' + y, JSON.stringify(B)); }
+    return { y, added: n, asked: ids0.length };
+  }
   const src = await (await getData(ctx)).clone().json().catch(() => null);
   if (!src) throw new Error('Meteo4 non raggiungibile');
   const on = new Set((src.rete || []).map(s => +s.ID).filter(x => x > 0)), off = (src.reteoff || []).map(s => +s.ID).filter(x => x > 0);
@@ -231,7 +245,7 @@ async function rkStep(env, ctx, y) {
     try {
       const html = await getText(`${BASE}Anno.php?IDStazione=${id}&Anno=${y}`);
       const a = parseAnno(html, id, y); fetched++;
-      B.st[id] = [now, a.m.some(Boolean) ? a.m : null];
+      B.st[id] = [now, a.m.some(Boolean) ? a.m : null, a.code, a.name, a.reg];
     } catch (e) {}
   }));
   B.at = now;
@@ -542,20 +556,21 @@ export default {
     }
 
     if (p === '/rk') {
-      // classifica annuale (anno in corso o successivi): riepiloghi mensili di tutte le stazioni
+      // classifica di un anno: riepiloghi mensili di tutte le stazioni {st: {id: [agg., mesi, codice, nome, regione]}}
       const y = parseInt(url.searchParams.get('y'), 10);
       if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
-      if (!(y >= 2026 && y <= 2100)) return json({ error: 'parametri non validi' }, 400, 0);
+      if (!(y >= 1985 && y <= 2100)) return json({ error: 'parametri non validi' }, 400, 0);
       const v = await env.ARCHIVE.get('rk:' + y);
-      return new Response(v || `{"y":${y},"st":{}}`, { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' } });
+      return new Response(v || `{"y":${y},"st":{}}`, { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + (y < +romeDate().slice(0, 4) ? 21600 : 120) } });
     }
 
     if (p === '/rkstep') {
       // aggiorna un pezzo della classifica dell'anno (fino a 25 stazioni per chiamata)
       const y = parseInt(url.searchParams.get('y'), 10), Y = +romeDate().slice(0, 4);
       if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
-      if (!(y >= 2026 && (y === Y || y === Y - 1))) return json({ error: 'anno non aggiornabile' }, 400, 0);
-      try { return json(await rkStep(env, ctx, y), 200, 0); } catch (e) { return json({ error: String(e.message || e) }, 502, 0); }
+      const ids = (url.searchParams.get('ids') || '').split(',').map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 40);
+      if (!(y >= 1985 && y <= Y) || (!ids.length && y < Y - 1)) return json({ error: 'anno non aggiornabile' }, 400, 0);
+      try { return json(await rkStep(env, ctx, y, ids.length ? ids : null), 200, 0); } catch (e) { return json({ error: String(e.message || e) }, 502, 0); }
     }
 
     if (p === '/ytd') {
