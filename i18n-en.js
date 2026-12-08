@@ -144,6 +144,12 @@ const EX = {
 'Griglie mensili di 0,5° (circa 50 km): temperatura GHCN-CAMS e precipitazione PREC/L di NOAA (Physical Sciences Laboratory), con le due medie ufficiali OMM calcolate sugli stessi dati. Si vede il regime della zona (siccità o surplus, mese caldo o freddo), non il dettaglio delle singole valli. I dati escono con circa 1-2 mesi di ritardo.': 'Monthly 0.5° grids (about 50 km): GHCN-CAMS temperature and PREC/L precipitation from NOAA (Physical Sciences Laboratory), with the two official WMO averages computed on the same data. It shows the regime of the area (drought or surplus, warm or cold month), not the detail of single valleys. Data come out about 1-2 months late.',
 'Esclusi # valori fuori scala o molto diversi dalle stazioni vicine.': '# out-of-range values or values very different from nearby stations excluded.', '# stazioni': '# stations',
 'Esclusi # valori fuori scala.': '# out-of-range values excluded.', 'Ultimo mese disponibile: #.': 'Latest available month: #.',
+'Con una data scelta, in alto compare la barra dell\'orario: sposta radar, satellite e fulmini all\'ora voluta (anche in animazione) dove esiste un archivio. Radar della Protezione Civile: ultimi 14 giorni. Radar tedesco DWD: ultimi 3-4 giorni. Radar USA: dal 2011 (archivio Iowa State University). Satellite Meteosat: da settembre 2024. Fulmini MTG (Europa): da giugno 2025. ARPAV, Radarmeteo, RainViewer e Canada non hanno archivio. I valori delle stazioni restano quelli del giorno.': 'With a date chosen, the time bar appears at the top: it moves radar, satellite and lightning to the chosen time (also animated) where an archive exists. Civil Protection radar: last 14 days. German DWD radar: last 3-4 days. US radar: since 2011 (Iowa State University archive). Meteosat satellite: since September 2024. MTG lightning (Europe): since June 2025. ARPAV, Radarmeteo, RainViewer and Canada have no archive. Station values remain the daily ones.',
+'Accendi radar, satellite o fulmini per vederli all\'ora scelta.': 'Turn on radar, satellite or lightning to see them at the chosen time.', '▶ Anima': '▶ Animate', '■ Ferma': '■ Stop', 'Orario': 'Time',
+'5 minuti prima': '5 minutes earlier', '5 minuti dopo': '5 minutes later', 'Orario per radar, satellite e fulmini': 'Time for radar, satellite and lightning', 'Radar ✓': 'Radar ✓', 'Satellite ✓': 'Satellite ✓', 'Fulmini ✓': 'Lightning ✓',
+'Protezione Civile: l\'archivio copre solo gli ultimi 14 giorni': 'Civil Protection: the archive covers only the last 14 days', 'DWD: l\'archivio copre solo gli ultimi 3-4 giorni': 'DWD: the archive covers only the last 3-4 days',
+'Stati Uniti: archivio dal 2011': 'United States: archive since 2011', 'Satellite: archivio da settembre 2024': 'Satellite: archive since September 2024', 'Archivio Meteosat terza generazione: da settembre 2024': 'Meteosat Third Generation archive: since September 2024',
+'Fulmini: archivio da giugno 2025': 'Lightning: archive since June 2025', 'Archivio dei fulmini MTG: da fine maggio 2025': 'MTG lightning archive: since late May 2025', 'non in archivio': 'not archived',
 // --- impostazioni, posizione, stato ---
 'Indirizzo proxy dati (Cloudflare Worker)': 'Data proxy address (Cloudflare Worker)', 'Lascia vuoto per usare quello predefinito.': 'Leave empty to use the default one.',
 'Caricamento dati…': 'Loading data…', 'caricamento…': 'loading…', 'Caricamento…': 'Loading…', 'Ricerca della tua posizione…': 'Finding your location…', 'Nessuna stazione trovata': 'No station found',
@@ -152,6 +158,7 @@ const EX = {
 'Stradale': 'Road map', 'Mappa meteo': 'Weather map', 'Stazioni': 'Stations', 'Satellitare': 'Satellite', 'Topografica': 'Topographic', 'Associazione Estremi di Meteo4': 'Associazione Estremi di Meteo4'
 };
 const PRE = [
+  ['Archivio: ore ', 'Archive: '], ['Archivio: ', 'Archive: '],
   ['Classifica – ', 'Ranking – '], ['Confronto – ', 'Comparison – '], ['Prima: ', 'First: '], ['Lettura dell\'archivio: ', 'Reading the archive: '], ['Lettura delle griglie NOAA: ', 'Reading the NOAA grids: '],
   ['Aggiornamento dei dati dell\'anno in corso: mancano ', 'Updating current year data: stations left '], ['Rispetto alla media ', 'Against the average '], ['Dati non ancora disponibili: l\'ultimo mese pubblicato è ', 'Data not yet available: the latest published month is '],
   ['Calcolato sui ', 'Computed on the '], ['Dal 1° gennaio ', 'Since 1 January '], ['Anno ', 'Year '], ['Gennaio-', 'January-'], ['Da sempre: periodo comune ', 'All time: common period '],
@@ -200,7 +207,7 @@ Object.assign(EX, {
   'Mappa © Esri, HERE, Garmin, © OpenStreetMap contributors, Dati stazioni:': 'Map © Esri, HERE, Garmin, © OpenStreetMap contributors, Station data:', ', ogni # minuti.': ', every # minutes.',
   'nessuna allerta nella zona in vista (oggi)': 'no alerts in the area in view (today)', 'nessuna allerta nella zona in vista (domani)': 'no alerts in the area in view (tomorrow)', 'oggi': 'today', 'domani': 'tomorrow'
 });
-const SUF = [[': nessuna allerta (oggi)', ': no alerts (today)'], [': nessuna allerta (domani)', ': no alerts (tomorrow)'], [': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
+const SUF = [[': nessun archivio, solo tempo reale', ': no archive, real time only'], [' · non in archivio', ' · not archived'], [': nessuna allerta (oggi)', ': no alerts (today)'], [': nessuna allerta (domani)', ': no alerts (tomorrow)'], [': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
 const num = /-?\d+(?:[.,]\d+)?/g;
 function T(s){
   if (typeof s !== 'string' || !s.trim()) return s;

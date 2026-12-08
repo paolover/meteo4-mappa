@@ -75,6 +75,13 @@ Da quel momento la tabella indica "Previsione meteoblue". Se meteoblue non rispo
 Scegli una data nel calendario e premi **Mostra**: i cerchietti riportano il valore scelto per quel giorno, tra minima, media o massima di temperatura, umidità minima o massima, pioggia, vento medio e raffica massima. Toccando una stazione vedi il riepilogo completo del giorno. Con **Torna al tempo reale** si ritorna ai dati in diretta.
 - **Ieri e i giorni già archiviati**: tutte le stazioni con tutti i valori, vento compreso. Il proxy salva ogni giorno in un archivio (Cloudflare KV `ARCHIVE`, namespace `meteo4-archivio`), quindi questi giorni aumentano col tempo.
 - **Date precedenti**: minime, medie, massime e pioggia vengono dal database storico Meteo4 e si caricano per le stazioni in vista (zoom 8 o più). Il database storico di Meteo4 non contiene il vento.
+- **Barra dell'orario**: con una data scelta compare in alto una barra con l'ora del giorno a passi di 5 minuti (◀ ▶, cursore e «Anima», un passo ogni 1,6 secondi). Radar, satellite e fulmini accesi si spostano all'ora scelta dove esiste un archivio:
+  - radar Protezione Civile (VMI e SRI): ultimi 14 giorni, dal servizio WMS del Dipartimento con il parametro `time`;
+  - radar DWD (Germania): ultimi 3-4 giorni;
+  - radar Stati Uniti: mosaico NEXRAD dal 2011, archivio dell'Iowa Environmental Mesonet (Iowa State University, tessere `ridge::USCOMP-N0Q-AAAAMMGGHHMM`);
+  - satellite Meteosat terza generazione (EUMETSAT): da settembre 2024, ogni 10 minuti;
+  - fulmini MTG (EUMETSAT, Europa e Africa): da fine maggio 2025, ogni 5 minuti; il GLM delle Americhe è solo in tempo reale.
+  ARPAV, Radarmeteo, RainViewer e il radar canadese non hanno archivio pubblico: in modalità data la barra lo segnala. I valori delle stazioni restano quelli giornalieri, perché l'archivio Meteo4 non ha i dati orari.
 
 ### Salvataggio notturno automatico (consigliato)
 L'archivio si riempie già quando qualcuno apre l'app. Per essere sicuri che nessun giorno vada perso:

@@ -128,6 +128,14 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .stin{font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;margin:2px 0}
 .stsel{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--soft);border-radius:10px}
 .linkbtn{border:0;background:none;color:var(--teal);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.timebar{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);top:var(--top);width:min(500px,calc(100vw - 20px));background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:6px 8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.timebar[hidden]{display:none}
+.timebar .tbrow{display:flex;align-items:center;gap:6px}
+.timebar input[type=range]{flex:1;accent-color:var(--teal)}
+.timebar button{border:0;background:var(--soft);border-radius:8px;height:30px;min-width:30px;padding:0 8px;cursor:pointer;font:inherit}
+.timebar button.on{background:var(--teal);color:#fff}
+.timebar b{min-width:44px;text-align:center;font-size:14px}
+.timebar small{color:var(--muted);line-height:1.35}
 .sttabs{display:flex;gap:4px;margin:0 0 10px;background:var(--soft);border-radius:10px;padding:3px}
 .sttabs button{flex:1;border:0;background:none;border-radius:8px;padding:7px 2px;font:600 12.5px system-ui,sans-serif;color:var(--muted);cursor:pointer}
 .sttabs button[aria-selected="true"]{background:var(--card);color:var(--teal);box-shadow:0 1px 3px rgba(0,0,0,.15)}
@@ -368,7 +376,12 @@ dialog .pri{background:var(--teal);color:#fff}
   <div id="histParamList" role="radiogroup"></div>
   <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima ci sono per ieri e per i giorni già archiviati dall'app.</p>
   <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
+  <p class="note">Con una data scelta, in alto compare la barra dell'orario: sposta radar, satellite e fulmini all'ora voluta (anche in animazione) dove esiste un archivio. Radar della Protezione Civile: ultimi 14 giorni. Radar tedesco DWD: ultimi 3-4 giorni. Radar USA: dal 2011 (archivio Iowa State University). Satellite Meteosat: da settembre 2024. Fulmini MTG (Europa): da giugno 2025. ARPAV, Radarmeteo, RainViewer e Canada non hanno archivio. I valori delle stazioni restano quelli del giorno.</p>
 </section>
+<div class="timebar" id="timeBar" hidden aria-label="Orario per radar, satellite e fulmini">
+  <div class="tbrow"><button type="button" id="tbPrev" aria-label="5 minuti prima">◀</button><input type="range" id="tbRange" min="0" max="287" step="1" aria-label="Orario"><button type="button" id="tbNext" aria-label="5 minuti dopo">▶</button><b id="tbLbl">12:00</b><button type="button" id="tbPlay">▶ Anima</button></div>
+  <small id="tbInfo">Accendi radar, satellite o fulmini per vederli all'ora scelta.</small>
+</div>
 
 <section class="fly" id="flyParam" aria-label="Stazioni">
   <header><h2>Valore nei cerchietti</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
@@ -699,6 +712,7 @@ const HPARAMS = [
 ];
 const HP = k => HPARAMS.find(p => p.k === k) || HPARAMS[2];
 let hist = null;              // { d, full, src, vals: Map(chiave stazione -> valori) }
+let histT = null;             // con una data scelta: istante (ms) per radar, satellite e fulmini d'archivio
 let hparam = HP(store.get('hparam')).k;
 const nkey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const histVal = x => { const a = hist && hist.vals.get(x.k); return a ? a[HP(hparam).i] : null; };
@@ -1612,7 +1626,8 @@ async function updateRadar(){
   $('btnRadar').setAttribute('aria-pressed', !!radarKind); $('radarLbl').textContent = RADAR_NAMES[radarKind] || 'spento';
   $('radarAnim').style.display = 'none';
   if (radarKind !== 'radarmeteo') $('legRadar').hidden = true;
-  if (!radarKind){ if (old) map.removeLayer(old); $('radarTime').textContent = '—'; return; }
+  if (!radarKind){ if (old) map.removeLayer(old); $('radarTime').textContent = '—'; tbInfo(); return; }
+  if (histT){ return radarHist(old); }
   try {
     let layer, t;
     if (radarKind.startsWith('dpc-')){
@@ -1651,6 +1666,31 @@ async function updateRadar(){
     $('radarLbl').textContent = RADAR_NAMES[radarKind] + (t ? ' · ' + hhmm(t) : '');
     $('radarAnim').style.display = frames.length > 1 ? 'block' : 'none';
   } catch(e){ if (old) map.removeLayer(old); $('radarTime').textContent = 'Radar non raggiungibile in questo momento'; }
+}
+// radar d'archivio all'istante della barra dell'orario (Dati per data)
+const IEM_BOUNDS = [[20, -130], [52, -60]];
+const HIST_STATE = { radar: '', sat: '', light: '' };
+const ymdhm = t => new Date(t).toISOString().slice(0, 16).replace(/\D/g, '');
+const at5 = t => Math.floor(t / 3e5) * 3e5;
+function radarHist(old){
+  const t = at5(histT), age = Date.now() - t, when = new Date(t).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  let layer = null, msg = '';
+  if (radarKind.startsWith('dpc-')){
+    if (age > 14 * 864e5) msg = 'Protezione Civile: l\'archivio copre solo gli ultimi 14 giorni';
+    else layer = dpcLayer(radarKind === 'dpc-vmi' ? 'vmi' : 'sri', t);
+  } else if (radarKind === 'dwd'){
+    if (age > 3.8 * 864e5) msg = 'DWD: l\'archivio copre solo gli ultimi 3-4 giorni';
+    else layer = frameLayer({ kind: 'wms', t, cfg: RADAR_WMS.dwd });
+  } else if (radarKind === 'noaa'){
+    if (t < Date.UTC(2011, 0, 1)) msg = 'Stati Uniti: archivio dal 2011';
+    else layer = L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-${ymdhm(t)}/{z}/{x}/{y}.png`, { opacity: radarOpacity, pane: 'radar', bounds: IEM_BOUNDS, maxNativeZoom: 10, updateWhenIdle: true,
+      attribution: 'Radar USA: NEXRAD, archivio <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>' });
+  } else msg = RADAR_NAMES[radarKind] + ': nessun archivio, solo tempo reale';
+  if (layer){ layer.addTo(map); radarLayer = layer; }
+  if (old) setTimeout(() => map.removeLayer(old), 1200);
+  $('radarTime').textContent = layer ? 'Archivio: ' + when : msg;
+  $('radarLbl').textContent = RADAR_NAMES[radarKind] + (layer ? ' · ' + hhmm(t) : ' · non in archivio');
+  HIST_STATE.radar = layer ? 'Radar ✓' : msg; tbInfo();
 }
 $('radarPlay').addEventListener('click', () => {
   if (animTimer){ stopAnim(); return; }
@@ -1706,11 +1746,16 @@ document.querySelectorAll('.micro').forEach(c => c.addEventListener('change', ()
 let satLayer = null, satKind = store.get('sat') || '', satOpacity = (+store.get('satOp') || 75) / 100;
 const SAT_NAMES = { '': 'spento', 'mtg_fd:rgb_geocolour': 'GeoColour', 'mtg_fd:ir105_hrfi': 'infrarosso', 'mtg_fd:vis06_hrfi': 'visibile' };
 async function updateSat(){
-  if (satLayer){ map.removeLayer(satLayer); satLayer = null; }
+  const oldSat = satLayer; satLayer = null;
+  const dropOld = () => { if (oldSat) setTimeout(() => map.removeLayer(oldSat), 1200); };
   $('btnSat').setAttribute('aria-pressed', !!satKind); $('satLbl').textContent = SAT_NAMES[satKind] || 'spento';
-  if (!satKind){ $('satTime').textContent = '—'; return; }
+  if (!satKind){ if (oldSat) map.removeLayer(oldSat); $('satTime').textContent = '—'; HIST_STATE.sat = ''; tbInfo(); return; }
   let time;
-  try {
+  if (histT){
+    const t = Math.floor(histT / 6e5) * 6e5;
+    if (t < Date.UTC(2024, 8, 23)){ dropOld(); $('satTime').textContent = 'Archivio Meteosat terza generazione: da settembre 2024'; HIST_STATE.sat = 'Satellite: archivio da settembre 2024'; tbInfo(); return; }
+    time = new Date(t).toISOString();
+  } else try {
     const [ws, ly] = satKind.split(':');
     const s = await (await fetchT(`https://view.eumetsat.int/geoserver/${ws}/${ly}/ows?service=WMS&request=GetCapabilities&version=1.3.0`, 15000)).text();
     const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/); if (m) time = m[1];
@@ -1719,7 +1764,9 @@ async function updateSat(){
     layers: satKind, format: 'image/png', transparent: true, version: '1.1.1', opacity: satOpacity, pane: 'sat', tileSize: 512, updateWhenIdle: true,
     time, attribution: 'Satellite &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>'
   }).addTo(map);
-  $('satTime').textContent = time ? 'Ultima immagine: ore ' + hhmm(Date.parse(time)) : 'Ultima immagine disponibile';
+  dropOld();
+  HIST_STATE.sat = histT ? 'Satellite ✓' : ''; tbInfo();
+  $('satTime').textContent = histT ? 'Archivio: ore ' + hhmm(Date.parse(time)) : time ? 'Ultima immagine: ore ' + hhmm(Date.parse(time)) : 'Ultima immagine disponibile';
   if (time) $('satLbl').textContent = SAT_NAMES[satKind] + ' · ' + hhmm(Date.parse(time));
 }
 
@@ -1729,9 +1776,16 @@ const LIGHT_NAMES = { '': 'spento', '5': 'ultimi 5 minuti', '30': 'ultima mezz\'
 async function updateLight(){
   $('btnLight').setAttribute('aria-pressed', String(!!lightKind));
   $('legLight').hidden = !lightKind;
-  if (!lightKind){ lightLayers.forEach(l => map.removeLayer(l)); lightLayers = []; $('lightLbl').textContent = 'spento'; $('lightTime').textContent = '—'; return; }
+  if (!lightKind){ lightLayers.forEach(l => map.removeLayer(l)); lightLayers = []; $('lightLbl').textContent = 'spento'; $('lightTime').textContent = '—'; HIST_STATE.light = ''; tbInfo(); return; }
   let end = null;
-  try {
+  if (histT){
+    const e = at5(histT) - 3e5;                                    // immagine dei 5 minuti che finiscono all'ora scelta
+    if (e < Date.UTC(2025, 4, 30, 15)){
+      const old = lightLayers; lightLayers = []; old.forEach(l => map.removeLayer(l));
+      $('lightLbl').textContent = 'non in archivio'; $('lightTime').textContent = 'Archivio dei fulmini MTG: da fine maggio 2025'; HIST_STATE.light = 'Fulmini: archivio da giugno 2025'; tbInfo(); return;
+    }
+    end = new Date(e).toISOString();
+  } else try {
     const s = await (await fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 15000)).text();
     const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/); if (m) end = m[1];
   } catch(e){}
@@ -1745,8 +1799,8 @@ async function updateLight(){
       attribution: 'Fulmini &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a> MTG-LI'
     }).addTo(map));
   }
-  // Americhe: GLM del satellite GOES-East (NOAA), servito da SSEC RealEarth, un'immagine al minuto
-  try {
+  // Americhe: GLM del satellite GOES-East (NOAA), servito da SSEC RealEarth, un'immagine al minuto (solo tempo reale)
+  if (!histT) try {
     const tj = await (await fetchT('https://realearth.ssec.wisc.edu/api/times?products=glmgroupdensity', 15000)).json();
     const ts = (tj.glmgroupdensity || []).slice(-(lightKind === '30' ? 30 : 5));
     const step = lightKind === '30' ? 3 : 1;                       // mezz'ora: un minuto ogni tre, per non caricare 30 livelli
@@ -1759,12 +1813,13 @@ async function updateLight(){
   } catch(e){}
   setTimeout(() => old.forEach(l => map.removeLayer(l)), 1500);   // il vecchio livello resta finché arriva il nuovo: niente sfarfallio
   const when = 'ore ' + hhmm(lightEnd + 3e5);
+  HIST_STATE.light = histT ? 'Fulmini ✓' : ''; tbInfo();
   $('lightLbl').textContent = LIGHT_NAMES[lightKind] + ' · ' + when;
   $('lightTime').textContent = 'Ultimo aggiornamento: ' + when + (n > 1 ? ' (i fulmini più vecchi sono più chiari)' : '');
 }
 document.querySelectorAll('input[name=light]').forEach(i => { i.checked = i.value === lightKind; i.addEventListener('change', () => { lightKind = i.value; store.set('light', lightKind); updateLight(); }); });
-setInterval(() => { if (lightKind && !document.hidden) updateLight(); }, 5 * 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && lightKind && Date.now() - lightEnd > 11 * 60e3) updateLight(); });
+setInterval(() => { if (lightKind && !document.hidden && !histT) updateLight(); }, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lightKind && !histT && Date.now() - lightEnd > 11 * 60e3) updateLight(); });
 updateLight();
 
 /* ===== STATISTICHE DELLA STAZIONE, ESPORTABILI IN PDF ===== */
@@ -2623,6 +2678,7 @@ function histCard(st, q){
 }
 async function loadHist(d){
   hist = { d, full: false, vals: new Map(), loading: true, pending: 0 };
+  tbStart(d);
   document.body.classList.add('hist'); $('histLbl').textContent = itDate(d); $('btnHist').setAttribute('aria-pressed', 'true'); $('histOff').hidden = false;
   if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
   map.closePopup(); histStatus(); redraw(); drawLegend();
@@ -2662,8 +2718,52 @@ async function loadHistVisible(){
   await Promise.all(Array.from({ length: 6 }, worker));
   histStatus();
 }
+/* barra dell'orario: un giorno a passi di 5 minuti (ora locale) per radar, satellite e fulmini d'archivio */
+let tbTimer = 0, tbPlayTimer = 0;
+const tbDayStart = () => { const [y, m, d] = hist.d.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+function tbInfo(){
+  if (!histT) return;
+  const parts = [HIST_STATE.radar, HIST_STATE.sat, HIST_STATE.light].filter(Boolean);
+  $('tbInfo').textContent = parts.length ? parts.join(' · ') : 'Accendi radar, satellite o fulmini per vederli all\'ora scelta.';
+}
+function tbApply(now){
+  if (!hist) return;
+  histT = tbDayStart() + (+$('tbRange').value) * 3e5;
+  if (histT > Date.now() - 6e5) histT = at5(Date.now() - 6e5);
+  $('tbLbl').textContent = hhmm(histT);
+  clearTimeout(tbTimer);
+  const go = () => { if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); tbInfo(); };
+  if (now) go(); else tbTimer = setTimeout(go, 350);
+}
+function tbStart(d){
+  stopAnim(); tbPlayStop();
+  $('timeBar').hidden = false; $('tbRange').value = 144;          // mezzogiorno
+  HIST_STATE.radar = HIST_STATE.sat = HIST_STATE.light = '';
+  hist.d = d; tbApply(true);
+}
+function tbStop(){
+  tbPlayStop(); $('timeBar').hidden = true;
+  const was = histT; histT = null;
+  if (was){ if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); }
+}
+function tbPlayStop(){ clearInterval(tbPlayTimer); tbPlayTimer = 0; $('tbPlay').textContent = '▶ Anima'; $('tbPlay').classList.remove('on'); }
+(() => {
+  const r = $('tbRange');
+  r.addEventListener('input', () => tbApply(false));
+  $('tbPrev').addEventListener('click', () => { r.value = Math.max(0, +r.value - 1); tbApply(true); });
+  $('tbNext').addEventListener('click', () => { r.value = Math.min(287, +r.value + 1); tbApply(true); });
+  $('tbPlay').addEventListener('click', () => {
+    if (tbPlayTimer) return tbPlayStop();
+    $('tbPlay').textContent = '■ Ferma'; $('tbPlay').classList.add('on');
+    tbPlayTimer = setInterval(() => {
+      if (!hist || +r.value >= 287 || (histT && histT >= Date.now() - 6e5)) return tbPlayStop();
+      r.value = +r.value + 1; tbApply(true);
+    }, 1600);
+  });
+})();
 function stopHist(){
   hist = null; document.body.classList.remove('hist');
+  tbStop();
   $('histLbl').textContent = 'tempo reale'; $('btnHist').setAttribute('aria-pressed', 'false'); $('histOff').hidden = true;
   map.closePopup(); redraw(); drawLegend(); load();
 }
@@ -3289,7 +3389,7 @@ if (satKind) updateSat(); else $('satLbl').textContent = 'spento';
 idle(() => { loadDpc(); updateRegion(); updateComuni(); });
 // ogni apertura dell'app aiuta a riempire l'archivio giornaliero (dati di ieri, una richiesta leggera e in cache)
 setTimeout(() => { const b = proxyBase(); if (b) fetch(b + 'day?d=' + isoDay(Date.now() - 864e5)).catch(() => {}); }, 8000);
-const tick = () => { if (document.hidden) return; load(); if (radarKind && !animTimer) updateRadar(); if (satKind) updateSat(); };
+const tick = () => { if (document.hidden) return; load(); if (histT) return; if (radarKind && !animTimer) updateRadar(); if (satKind) updateSat(); };
 setInterval(tick, CONFIG.REFRESH_MIN * 60000);
 setInterval(loadDpc, 30 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
