@@ -88,6 +88,20 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 /* micro radar */
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
+.statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
+.statsbox header div{display:flex;gap:6px;align-items:center}
+.stsub{margin:0 0 8px;color:var(--muted);font-size:13px}
+.sttab{width:100%;border-collapse:collapse;font-size:13px;margin:0 0 10px}
+.sttab th{background:var(--teal);color:#fff;text-align:left;padding:5px 6px;font-weight:600}
+.sttab td{padding:4px 6px;border-bottom:1px solid var(--line)}
+.sttab.small{font-size:11.5px;white-space:nowrap}
+.sttab.small td:not(:first-child){text-align:right}
+.stscroll{overflow-x:auto}
+.stchart{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin:0 0 10px}
+.stin{font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;margin:2px 0}
+.stsel{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--soft);border-radius:10px}
+.linkbtn{border:0;background:none;color:var(--teal);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.stres{display:block;width:100%;text-align:left;border:0;background:var(--soft);border-radius:8px;padding:7px 9px;margin:3px 0;font:inherit;cursor:pointer}
 .windybox header{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px}
 .windybox h2{font-size:15px;margin:0}
 .windybox iframe{flex:1;width:100%;border:0;border-radius:8px;background:#444}
@@ -291,6 +305,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
   </button>
+  <button class="sbtn" id="btnStats" type="button" data-fly="flyStats" aria-expanded="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Statistiche<small>scegli una stazione</small></span>
+  </button>
   <button class="sbtn" id="btnCom" type="button" aria-pressed="true">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5l6-2 5 3 5-2v15l-5 2-5-3-6 2z"/><path d="M10 3v15M15 6v15" stroke-dasharray="2 2"/></svg></span><span class="lbl">Confini comunali<small id="comLbl">visibili da zoom 9</small></span>
   </button>
@@ -386,6 +403,31 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="evFiltTxt">Tutti gli eventi, dall'epoca romana a oggi.</p>
 </section>
 
+<section class="fly" id="flyStats" aria-label="Statistiche">
+  <header><h2>Statistiche</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <p class="note" style="margin-top:0">Stazione</p>
+  <div class="stsel"><b id="stStation">Nessuna stazione scelta</b> <button type="button" class="linkbtn" id="stChange">cambia</button></div>
+  <div id="stPick">
+    <p class="note">Tocca un cerchietto sulla mappa oppure cerca la stazione qui:</p>
+    <input id="stFind" type="search" class="stin" placeholder="Nome della stazione…" autocomplete="off" aria-label="Cerca la stazione per le statistiche">
+    <div id="stFindRes"></div>
+  </div>
+  <p class="note">Periodo</p>
+  <select id="stPeriod" class="stin" aria-label="Periodo">
+    <option value="day">Giorno</option>
+    <option value="dec">Decade</option>
+    <option value="month" selected>Mese</option>
+    <option value="year">Anno</option>
+    <option value="all">Da sempre (da quando la stazione trasmette)</option>
+  </select>
+  <div class="histrow" id="stDayRow"><input type="date" id="stDay" class="stin" aria-label="Giorno"></div>
+  <div class="histrow" id="stDecRow"><select id="stDec" class="stin" aria-label="Decade"><option value="1">Prima decade (1-10)</option><option value="2">Seconda decade (11-20)</option><option value="3">Terza decade (21-fine mese)</option></select></div>
+  <div class="histrow"><select id="stMonth" class="stin" aria-label="Mese" style="flex:1.4"></select><input type="number" id="stYear" class="stin" min="1985" max="2100" aria-label="Anno"></div>
+  <button class="play" id="stGo" type="button" style="width:100%;margin-top:6px">Calcola le statistiche</button>
+  <p class="note" id="stInfo"></p>
+  <p class="note">Parametri: temperatura minima, media e massima, umidità, pressione, dew point, pioggia e neve, dall'archivio giornaliero Meteo4. Il risultato si può esportare in PDF.</p>
+</section>
+
 <section class="fly" id="flyIso" aria-label="Isolinee">
   <header><h2>Isolinee</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div role="radiogroup">
@@ -408,6 +450,11 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="lightTime">—</p>
   <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, Lightning Imager del satellite Meteosat Terza Generazione: Europa, Africa, Medio Oriente, Atlantico e Sud America orientale, ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.</p>
   <p class="note">Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite <a href="https://www.ssec.wisc.edu/realearth/" target="_blank" rel="noopener">SSEC RealEarth, UW-Madison</a>. Asia e Oceania non sono coperte: per quelle zone non c'è un servizio gratuito.</p>
+</section>
+
+<section class="windybox statsbox" id="statsBox" aria-label="Statistiche della stazione" hidden>
+  <header><h2 id="statsTitle">Statistiche</h2><div><button class="play" id="stPdf" type="button">📄 Esporta PDF</button> <button class="x" type="button" id="statsClose" aria-label="Chiudi">✕</button></div></header>
+  <div id="statsBody"></div>
 </section>
 
 <section class="windybox" id="windyBox" aria-label="Radar Windy" hidden>
@@ -812,6 +859,7 @@ map.on('mousemove', e => {
 });
 map.on('mouseout movestart', () => { if (tipFor){ map.closeTooltip(tip); tipFor = null; } });
 function openStation(x){
+  if (parseInt(x.st.ID, 10) > 0 && typeof statsStationLabel === 'function'){ selStation = x; statsStationLabel(); }
   if (tipFor){ map.closeTooltip(tip); tipFor = null; }
   curPopup = L.popup({ maxWidth: Math.min(360, innerWidth - 30), offset: [0, map.getZoom() < 8 ? -6 : -14], autoPanPadding: [20, 60] }).setLatLng(x.ll).setContent(card(x.st, true, x.off, x.q, x.ll)).openOn(map);
 }
@@ -1428,6 +1476,238 @@ document.querySelectorAll('input[name=light]').forEach(i => { i.checked = i.valu
 setInterval(() => { if (lightKind && !document.hidden) updateLight(); }, 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lightKind && Date.now() - lightEnd > 11 * 60e3) updateLight(); });
 updateLight();
+
+/* ===== STATISTICHE DELLA STAZIONE, ESPORTABILI IN PDF ===== */
+let selStation = null, statsRes = null;
+const ST_COLS = ['T min', 'T med', 'T max', 'UR min', 'UR max', 'PR min', 'PR max', 'DP min', 'DP max', 'Pioggia', 'Neve'];
+const ST_UNIT = ['°C', '°C', '°C', '%', '%', 'hPa', 'hPa', '°C', '°C', 'mm', 'cm'];
+const ST_DEC = [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1];
+const MESI_CAP = MESI_IT.map(m => m[0].toUpperCase() + m.slice(1));
+const fmtD = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
+const stFmt = (v, i) => v == null || isNaN(v) ? '–' : (+v).toFixed(ST_DEC[i]).replace('.', ',');
+function statsStationLabel(){
+  const x = selStation;
+  $('stStation').textContent = x ? x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : '') : 'Nessuna stazione scelta';
+  $('stPick').hidden = !!x; $('stGo').disabled = !x;
+  $('btnStats').querySelector('small').textContent = x ? x.st._name : 'scegli una stazione';
+}
+function statsPeriodUi(){
+  const p = $('stPeriod').value;
+  $('stDayRow').hidden = p !== 'day'; $('stDecRow').hidden = p !== 'dec';
+  $('stMonth').hidden = !['dec', 'month'].includes(p); $('stYear').hidden = p === 'all' || p === 'day';
+}
+(function statsInit(){
+  const now = new Date();
+  MESI_CAP.forEach((m, i) => $('stMonth').append(el('option', { value: i + 1, textContent: m })));
+  $('stMonth').value = now.getMonth() + 1; $('stYear').value = now.getFullYear();
+  $('stDay').value = now.toISOString().slice(0, 10);
+  $('stDec').value = now.getDate() <= 10 ? 1 : now.getDate() <= 20 ? 2 : 3;
+  $('stPeriod').addEventListener('change', statsPeriodUi); statsPeriodUi(); statsStationLabel();
+  $('stFind').addEventListener('input', () => {
+    const s = $('stFind').value.trim().toLowerCase(), box = $('stFindRes'); box.textContent = '';
+    if (s.length < 2) return;
+    stations.filter(x => parseInt(x.st.ID, 10) > 0 && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).slice(0, 8)
+      .forEach(x => box.append(el('button', { type: 'button', className: 'stres', textContent: x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : ''), onclick: () => { selStation = x; $('stFind').value = ''; box.textContent = ''; statsStationLabel(); } })));
+  });
+  $('stChange').addEventListener('click', () => { selStation = null; statsStationLabel(); $('stFind').focus(); });
+  $('stGo').addEventListener('click', runStats);
+  $('statsClose').addEventListener('click', () => { $('statsBox').hidden = true; });
+  $('stPdf').addEventListener('click', statsPdf);
+})();
+// periodo scelto -> {label, months: [[y, m|null]], from, to}
+function statsPeriod(){
+  const p = $('stPeriod').value, y = parseInt($('stYear').value, 10), m = parseInt($('stMonth').value, 10);
+  const pad = n => String(n).padStart(2, '0');
+  if (p === 'day'){
+    const d = $('stDay').value; if (!d) throw new Error('Scegli il giorno');
+    const [yy, mm] = d.split('-').map(Number);
+    return { kind: p, label: 'Giorno ' + fmtD(d), reqs: [[yy, mm]], from: d, to: d };
+  }
+  if (!(y >= 1985 && y <= new Date().getFullYear()) && p !== 'all') throw new Error('Anno non valido');
+  if (p === 'dec'){
+    const k = +$('stDec').value, last = new Date(y, m, 0).getDate();
+    const a = k === 1 ? 1 : k === 2 ? 11 : 21, b = k === 1 ? 10 : k === 2 ? 20 : last;
+    return { kind: p, label: `${['Prima', 'Seconda', 'Terza'][k - 1]} decade di ${MESI_IT[m - 1]} ${y} (${a}-${b})`, reqs: [[y, m]], from: `${y}-${pad(m)}-${pad(a)}`, to: `${y}-${pad(m)}-${pad(b)}` };
+  }
+  if (p === 'month') return { kind: p, label: `${MESI_CAP[m - 1]} ${y}`, reqs: [[y, m]], from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-31` };
+  if (p === 'year') return { kind: p, label: `Anno ${y}`, reqs: [[y, null]], from: `${y}-01-01`, to: `${y}-12-31` };
+  return { kind: 'all', label: 'Da sempre', reqs: null, from: '0000', to: '9999' };
+}
+async function statsFetch(id, y, m){
+  const r = await fetchT(proxyBase() + `stats?id=${id}&y=${y}` + (m ? `&m=${m}` : ''), 45000);
+  const j = await r.json(); if (j.error) throw new Error(j.error);
+  return j;
+}
+async function runStats(){
+  const x = selStation; if (!x) return;
+  const id = parseInt(x.st.ID, 10);
+  const info = $('stInfo');
+  let per;
+  try { per = statsPeriod(); } catch(e){ info.textContent = e.message; return; }
+  if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per leggere l\'archivio'; return; }
+  $('stGo').disabled = true; info.textContent = 'Lettura dell\'archivio Meteo4…';
+  try {
+    const days = [];
+    const add = j => { for (const [md, v] of Object.entries(j.days || {})) days.push({ d: j.y + '-' + md, v }); };
+    let reqs = per.reqs, years = [];
+    if (!reqs){
+      const now = new Date(), first = await statsFetch(id, now.getFullYear(), now.getMonth() + 1);
+      years = (first.years || []).filter(y => y <= now.getFullYear()).sort((a, b) => a - b);
+      if (!years.length) years = [now.getFullYear()];
+      reqs = years.map(y => [y, null]);
+    }
+    let done = 0;
+    const queue = reqs.slice();
+    const worker = async () => { while (queue.length){ const [y, m] = queue.shift(); add(await statsFetch(id, y, m)); done++; if (reqs.length > 1) info.textContent = `Lettura dell'archivio Meteo4: ${done} di ${reqs.length} ${per.kind === 'all' ? 'anni' : 'parti'}…`; } };
+    await Promise.all([worker(), worker(), worker()]);
+    const sel = days.filter(o => o.d >= per.from && o.d <= per.to).sort((a, b) => a.d < b.d ? -1 : 1);
+    if (!sel.length){ info.textContent = 'Nessun dato nell\'archivio Meteo4 per questo periodo'; return; }
+    if (per.kind === 'all') per.label = `Da sempre (${fmtD(sel[0].d)} – ${fmtD(sel[sel.length - 1].d)})`;
+    statsRes = { x, per, days: sel };
+    info.textContent = '';
+    showStats();
+  } catch(e){ info.textContent = 'Archivio non raggiungibile: riprova tra poco'; }
+  finally { $('stGo').disabled = !selStation; }
+}
+// riepilogo: medie, estremi con la data, conteggi di giorni
+function statsSummary(days){
+  const col = i => days.map(o => ({ d: o.d, v: o.v[i] })).filter(o => o.v != null && !isNaN(o.v));
+  const ext = (i, f) => { const c = col(i); if (!c.length) return null; const v = f(...c.map(o => o.v)); const ds = c.filter(o => o.v === v).map(o => o.d); return { v, d: ds[0], n: ds.length }; };
+  const mean = i => { const c = col(i); return c.length ? c.reduce((a, o) => a + o.v, 0) / c.length : null; };
+  const cnt = (i, f) => col(i).filter(o => f(o.v)).length;
+  const rows = [[0, 'Temperatura minima'], [1, 'Temperatura media'], [2, 'Temperatura massima'], [3, 'Umidità minima'], [4, 'Umidità massima'], [5, 'Pressione minima'], [6, 'Pressione massima'], [7, 'Dew point minimo'], [8, 'Dew point massimo']]
+    .map(([i, n]) => ({ i, n, mean: mean(i), min: ext(i, Math.min), max: ext(i, Math.max) })).filter(r => r.min);
+  const rain = col(9), snow = col(10);
+  const tot = rain.reduce((a, o) => a + o.v, 0);
+  const extra = [
+    ['Pioggia totale', rain.length ? stFmt(tot, 9) + ' mm' : '–'],
+    ['Giorni di pioggia (≥ 1 mm)', String(cnt(9, v => v >= 1))],
+    ['Giorno più piovoso', rain.length ? (r => r.v > 0 ? stFmt(r.v, 9) + ' mm il ' + fmtD(r.d) : 'nessuna pioggia')(ext(9, Math.max)) : '–'],
+    ['Neve totale', snow.length ? stFmt(snow.reduce((a, o) => a + o.v, 0), 10) + ' cm (' + cnt(10, v => v > 0) + ' giorni)' : '–'],
+    ['Giorni di gelo (T min < 0 °C)', String(cnt(0, v => v < 0))],
+    ['Giorni di ghiaccio (T max < 0 °C)', String(cnt(2, v => v < 0))],
+    ['Giorni estivi (T max ≥ 25 °C)', String(cnt(2, v => v >= 25))],
+    ['Giorni caldi (T max ≥ 30 °C)', String(cnt(2, v => v >= 30))],
+    ['Notti tropicali (T min ≥ 20 °C)', String(cnt(0, v => v >= 20))],
+    ['Giorni con dati', String(days.length)]
+  ];
+  return { rows, extra };
+}
+// tabella di dettaglio: giorni (mese/decade), mesi (anno) o anni (da sempre)
+function statsBreakdown(per, days){
+  if (per.kind === 'day') return null;
+  if (per.kind === 'dec' || per.kind === 'month')
+    return { head: ['Giorno', ...ST_COLS], rows: days.map(o => [String(+o.d.slice(8)), ...o.v.map((v, i) => stFmt(v, i))]), chart: days.map(o => ({ k: String(+o.d.slice(8)), v: o.v })) };
+  const keyOf = per.kind === 'year' ? o => o.d.slice(5, 7) : o => o.d.slice(0, 4);
+  const groups = {};
+  days.forEach(o => (groups[keyOf(o)] = groups[keyOf(o)] || []).push(o));
+  const avg = (g, i) => { const c = g.map(o => o.v[i]).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : null; };
+  const ex = (g, i, f) => { const c = g.map(o => o.v[i]).filter(v => v != null); return c.length ? f(...c) : null; };
+  const sum = (g, i) => { const c = g.map(o => o.v[i]).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) : null; };
+  const keys = Object.keys(groups).sort();
+  const name = k => per.kind === 'year' ? MESI_CAP[+k - 1] : k;
+  return {
+    head: [per.kind === 'year' ? 'Mese' : 'Anno', 'T min media', 'T media', 'T max media', 'T min ass.', 'T max ass.', 'UR media', 'PR media', 'Pioggia mm', 'Giorni pioggia', 'Neve cm', 'Giorni dati'],
+    rows: keys.map(k => { const g = groups[k]; return [name(k), stFmt(avg(g, 0), 0), stFmt(avg(g, 1), 1), stFmt(avg(g, 2), 2), stFmt(ex(g, 0, Math.min), 0), stFmt(ex(g, 2, Math.max), 2),
+      stFmt(g.length && avg(g, 3) != null && avg(g, 4) != null ? (avg(g, 3) + avg(g, 4)) / 2 : null, 3), stFmt(avg(g, 5) != null && avg(g, 6) != null ? (avg(g, 5) + avg(g, 6)) / 2 : null, 5),
+      stFmt(sum(g, 9), 9), String(g.filter(o => o.v[9] >= 1).length), stFmt(sum(g, 10), 10), String(g.length)]; }),
+    chart: keys.map(k => { const g = groups[k]; return { k: per.kind === 'year' ? MESI_CAP[+k - 1].slice(0, 3) : k, v: [avg(g, 0), avg(g, 1), avg(g, 2), 0, 0, 0, 0, 0, 0, sum(g, 9), 0] }; })
+  };
+}
+// grafico: temperature minima, media e massima (linee) e pioggia (barre)
+function statsChart(points, W = 760, H = 280){
+  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+  const g = c.getContext('2d'); g.scale(2, 2); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const L = 46, R = 46, T = 26, B = 34, w = W - L - R, h = H - T - B, n = points.length;
+  const ts = points.flatMap(p => [p.v[0], p.v[1], p.v[2]]).filter(v => v != null);
+  if (!ts.length) return c;
+  let tmin = Math.floor(Math.min(...ts) / 5) * 5, tmax = Math.ceil(Math.max(...ts) / 5) * 5; if (tmax === tmin) tmax += 5;
+  const rmax = Math.max(10, ...points.map(p => p.v[9] || 0)) * 1.1;
+  const X = i => L + (n === 1 ? w / 2 : (i + 0.5) * w / n), Y = v => T + h - (v - tmin) / (tmax - tmin) * h, YR = v => T + h - v / rmax * h;
+  g.font = '10px system-ui, sans-serif'; g.strokeStyle = '#e3e8eb'; g.fillStyle = '#5b6670'; g.lineWidth = 1;
+  for (let v = tmin; v <= tmax; v += 5){ g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + w, Y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(v + '°', L - 5, Y(v) + 3); }
+  g.textAlign = 'left'; for (let k = 0; k <= 4; k++){ const v = rmax / 1.1 * k / 4; g.fillText(Math.round(v) + ' mm', L + w + 5, YR(v) + 3); }
+  if (tmin < 0 && tmax > 0){ g.strokeStyle = '#90a4ae'; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(L + w, Y(0)); g.stroke(); }
+  const bw = Math.max(1, w / n * 0.7);
+  g.fillStyle = 'rgba(30,136,229,.45)';
+  points.forEach((p, i) => { if (p.v[9] > 0) g.fillRect(X(i) - bw / 2, YR(p.v[9]), bw, T + h - YR(p.v[9])); });
+  [[0, '#1e63c6'], [1, '#2e7d32'], [2, '#d32f2f']].forEach(([k, col]) => {
+    g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath(); let on = false;
+    points.forEach((p, i) => { const v = p.v[k]; if (v == null){ on = false; return; } on ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)); on = true; }); g.stroke();
+  });
+  g.fillStyle = '#5b6670'; g.textAlign = 'center';
+  const step = Math.ceil(n / 16);
+  points.forEach((p, i) => { if (i % step === 0) g.fillText(p.k, X(i), T + h + 14); });
+  g.textAlign = 'left'; g.font = '11px system-ui, sans-serif';
+  [['T min', '#1e63c6'], ['T media', '#2e7d32'], ['T max', '#d32f2f'], ['Pioggia', 'rgba(30,136,229,.6)']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 90, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(t, L + i * 90 + 16, 16); });
+  return c;
+}
+function showStats(){
+  const { x, per, days } = statsRes, box = $('statsBody');
+  const sum = statsSummary(days), br = statsBreakdown(per, days);
+  box.textContent = '';
+  $('statsTitle').textContent = 'Statistiche – ' + x.st._name;
+  box.append(el('p', { className: 'stsub', textContent: per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : '') }));
+  if (per.kind === 'day'){
+    const v = days[0].v;
+    box.append(el('table', { className: 'sttab' }, [el('tr', {}, [el('th', { textContent: 'Parametro' }), el('th', { textContent: 'Valore' })]), ...ST_COLS.map((n, i) => el('tr', {}, [el('td', { textContent: n }), el('td', { textContent: stFmt(v[i], i) + (v[i] == null ? '' : ' ' + ST_UNIT[i]) })]))]));
+  } else {
+    box.append(el('table', { className: 'sttab' }, [el('tr', {}, ['Parametro', 'Media', 'Minimo', 'Massimo'].map(t => el('th', { textContent: t }))),
+      ...sum.rows.map(r => el('tr', {}, [el('td', { textContent: r.n }), el('td', { textContent: stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i] }),
+        el('td', { textContent: stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' e altri ' + (r.min.n - 1) : '') + ')' }),
+        el('td', { textContent: stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' e altri ' + (r.max.n - 1) : '') + ')' })]))]));
+    box.append(el('table', { className: 'sttab' }, sum.extra.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))));
+    if (br && br.chart.length > 1){ const cv = statsChart(br.chart); cv.className = 'stchart'; box.append(cv); }
+    if (br) box.append(el('div', { className: 'stscroll' }, [el('table', { className: 'sttab small' }, [el('tr', {}, br.head.map(t => el('th', { textContent: t }))), ...br.rows.map(r => el('tr', {}, r.map(t => el('td', { textContent: t }))))])]));
+  }
+  box.append(el('p', { className: 'src', textContent: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' }));
+  $('statsBox').hidden = false; openFly(null);
+}
+// PDF con jsPDF (caricato solo quando serve)
+async function statsPdf(){
+  if (!statsRes) return;
+  const btn = $('stPdf'); btn.disabled = true; btn.textContent = 'Preparazione PDF…';
+  try {
+    if (!window.jspdf){
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    }
+    const { x, per, days } = statsRes, sum = statsSummary(days), br = statsBreakdown(per, days);
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const PW = doc.internal.pageSize.getWidth();
+    // logo dell'associazione
+    try {
+      const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = 'icons/logo-associazione.png'; });
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0);
+      doc.addImage(c.toDataURL('image/png'), 'PNG', PW - 34, 8, 22, 22);
+    } catch(e){}
+    doc.setFontSize(16); doc.setTextColor(11, 93, 99); doc.text('Statistiche – ' + x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : ''), 14, 18, { maxWidth: PW - 52 });
+    doc.setFontSize(10.5); doc.setTextColor(60); doc.text(per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : ''), 14, 26);
+    doc.setFontSize(8.5); doc.text('Creato il ' + new Date().toLocaleString('it-IT') + ' con Meteo4 Mappa · Associazione Estremi di Meteo4', 14, 31);
+    const head = { fillColor: [11, 93, 99], textColor: 255, fontStyle: 'bold' };
+    let y = 37;
+    if (per.kind === 'day'){
+      const v = days[0].v;
+      doc.autoTable({ startY: y, head: [['Parametro', 'Valore']], body: ST_COLS.map((n, i) => [n, stFmt(v[i], i) + (v[i] == null ? '' : ' ' + ST_UNIT[i])]), headStyles: head, styles: { fontSize: 10 } });
+    } else {
+      doc.autoTable({ startY: y, head: [['Parametro', 'Media', 'Minimo', 'Massimo']], headStyles: head, styles: { fontSize: 9 },
+        body: sum.rows.map(r => [r.n, stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i], stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' +' + (r.min.n - 1) : '') + ')', stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' +' + (r.max.n - 1) : '') + ')']) });
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 4, body: sum.extra, styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } } });
+      y = doc.lastAutoTable.finalY + 5;
+      if (br && br.chart.length > 1){
+        const cv = statsChart(br.chart, 760, 280), iw = PW - 28, ih = iw * 280 / 760;
+        if (y + ih > 280){ doc.addPage(); y = 15; }
+        doc.addImage(cv.toDataURL('image/png'), 'PNG', 14, y, iw, ih); y += ih + 5;
+      }
+      if (br) doc.autoTable({ startY: y, head: [br.head], body: br.rows, headStyles: { ...head, fontSize: 7 }, styles: { fontSize: 7, cellPadding: 1.2, halign: 'right' }, columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } } });
+    }
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('Dati: archivio della rete Meteo4 (www.meteo4.com) · pagina ' + i + ' di ' + pages, 14, 290); }
+    const safe = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_');
+    doc.save(`Statistiche_${safe(x.st._name)}_${safe(per.label)}.pdf`);
+  } catch(e){ alert('Non è stato possibile creare il PDF: controlla la connessione e riprova.'); }
+  finally { btn.disabled = false; btn.textContent = '📄 Esporta PDF'; }
+}
 
 /* ===== BOLLETTINI E ALLERTE ===== */
 let dpc = { features: null, day: '', id: '' };
@@ -2060,7 +2340,7 @@ map.on('click', e => {
   if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
-[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
+[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox'), $('statsBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
 
 PARAMS.forEach(p => {
   const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
