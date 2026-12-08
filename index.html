@@ -2102,7 +2102,12 @@ function cmpMetrics(days){
 function cmpChart(pa, pb, na, nb, W = 760, H = 280){
   const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
   const g = c.getContext('2d'); g.scale(2, 2); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  const L = 46, R = 46, T = 26, B = 34, w = W - L - R, h = H - T - B, n = pa.length;
+  // legenda: le due voci una dopo l'altra in base alla lunghezza del testo, su due righe se non ci stanno
+  g.font = '11px system-ui, sans-serif';
+  const leg = [[na, '#d32f2f'], [nb, '#1e63c6']].map(([t, col]) => ({ t: t + ' – ' + window.T('T media e pioggia'), col }));
+  let lx = 46, ly = 16;
+  leg.forEach(it => { const tw = g.measureText(it.t).width; if (lx > 46 && lx + 16 + tw > W - 10){ lx = 46; ly += 16; } it.x = lx; it.y = ly; lx += 16 + tw + 24; });
+  const L = 46, R = 46, T = ly + 12, B = 34, w = W - L - R, h = H - T - B, n = pa.length;
   const ts = [...pa, ...pb].map(p => p.t).filter(v => v != null);
   if (!ts.length) return c;
   let tmin = Math.floor(Math.min(...ts) / 5) * 5, tmax = Math.ceil(Math.max(...ts) / 5) * 5; if (tmax === tmin) tmax += 5;
@@ -2121,7 +2126,7 @@ function cmpChart(pa, pb, na, nb, W = 760, H = 280){
   const step = Math.ceil(n / 16);
   pa.forEach((p, i) => { if (i % step === 0) g.fillText(p.k, X(i), T + h + 14); });
   g.textAlign = 'left'; g.font = '11px system-ui, sans-serif';
-  [[na, '#d32f2f'], [nb, '#1e63c6']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 250, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(t + ' – ' + window.T('T media e pioggia'), L + i * 250 + 16, 16); });
+  leg.forEach(it => { g.fillStyle = it.col; g.fillRect(it.x, it.y - 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(it.t, it.x + 16, it.y); });
   return c;
 }
 async function runCompare(){
