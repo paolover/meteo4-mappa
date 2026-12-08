@@ -137,10 +137,6 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .sttab tr.win td{background:#fff6d6;font-weight:600}
 .sttab td.num{text-align:right;white-space:nowrap}
 .rklink{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted}
-.anleg{position:absolute;right:10px;bottom:28px;z-index:800;background:var(--card);border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);padding:6px 8px;font-size:11.5px;max-width:260px}
-.anleg b{display:block;margin-bottom:4px;font-size:12px}
-.anleg .bar{height:10px;border-radius:3px;margin:2px 0}
-.anleg .tk{display:flex;justify-content:space-between;color:var(--muted)}
 #stFindRes,#stFindRes2{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
 .stres{display:block;width:100%;text-align:left;border:0;background:var(--soft);border-radius:8px;padding:7px 9px;margin:3px 0;font:inherit;cursor:pointer}
 .windybox header{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px}
@@ -464,7 +460,6 @@ dialog .pri{background:var(--teal);color:#fff}
     <button type="button" role="tab" data-t="st" aria-selected="true">Stazione</button>
     <button type="button" role="tab" data-t="cmp" aria-selected="false">Confronto</button>
     <button type="button" role="tab" data-t="rk" aria-selected="false">Classifiche</button>
-    <button type="button" role="tab" data-t="an" aria-selected="false">Anomalie</button>
   </div>
   <div id="stPaneSt">
   <p class="note" style="margin-top:0" id="stLbl1">Stazione</p>
@@ -523,16 +518,6 @@ dialog .pri{background:var(--teal);color:#fff}
     <button class="play" id="rkGo" type="button" style="width:100%;margin-top:6px">Calcola la classifica</button>
     <p class="note" id="rkInfo"></p>
     <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
-  </div>
-  <div id="stPaneAn" hidden>
-    <p class="note" style="margin-top:0">Anomalia rispetto alla media trentennale, sulla mappa</p>
-    <select id="anPar" class="stin" aria-label="Parametro"><option value="p">Precipitazione (% della media)</option><option value="t">Temperatura media (scarto in °C)</option></select>
-    <select id="anPer" class="stin" aria-label="Periodo"><option value="m">Mese</option><option value="y">Anno (o da inizio anno)</option></select>
-    <div class="histrow"><select id="anMonth" class="stin" aria-label="Mese" style="flex:1.4"></select><input type="number" id="anYear" class="stin" min="1948" max="2100" aria-label="Anno"></div>
-    <select id="anBase" class="stin" aria-label="Media di riferimento"><option value="1991">Media 1991-2020 (attuale normale climatologica)</option><option value="1961">Media 1961-1990 (normale storica)</option></select>
-    <div class="histrow"><button class="play" id="anGo" type="button" style="flex:1">Mostra sulla mappa</button><button class="play off" id="anOff" type="button">Togli</button></div>
-    <p class="note" id="anInfo"></p>
-    <p class="note">Griglie mensili di 0,5° (circa 50 km): temperatura GHCN-CAMS e precipitazione PREC/L di NOAA (Physical Sciences Laboratory), con le due medie ufficiali OMM calcolate sugli stessi dati. Si vede il regime della zona (siccità o surplus, mese caldo o freddo), non il dettaglio delle singole valli. I dati escono con circa 1-2 mesi di ritardo.</p>
   </div>
 </section>
 
@@ -2380,73 +2365,13 @@ async function runRank(){
   finally { $('rkGo').disabled = false; }
 }
 
-/* ===== ANOMALIE DI TEMPERATURA E PRECIPITAZIONE SULLA MAPPA ===== */
-let anLayer = null, anLeg = null;
-const AN_T = [[-4, '#2166ac'], [-2.5, '#4393c3'], [-1.5, '#92c5de'], [-0.5, '#e0ecf4'], [0, '#f7f7f7'], [0.5, '#fde0d2'], [1.5, '#f4a582'], [2.5, '#d6604d'], [4, '#b2182b']];
-const AN_P = [[0, '#8c510a'], [25, '#bf812d'], [50, '#dfc27d'], [75, '#f6e8c3'], [100, '#f5f5f5'], [125, '#c7eae5'], [150, '#80cdc1'], [200, '#35978f'], [300, '#01665e']];
-async function anFetch(ds, b, y, m){
-  const j = await (await fetchT(proxyBase() + `anom?ds=${ds}&b=${b}&y=${y}&m=${m}`, 45000)).json();
-  if (j.error) { const e = new Error(j.error); e.last = j.last; throw e; }
-  return j;
-}
-function anClear(){ if (anLayer){ map.removeLayer(anLayer); anLayer = null; } if (anLeg){ anLeg.remove(); anLeg = null; } }
-async function runAnom(){
-  const info = $('anInfo'), ds = $('anPar').value, per = $('anPer').value, b = +$('anBase').value;
-  const y = parseInt($('anYear').value, 10), m = parseInt($('anMonth').value, 10);
-  if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per le anomalie'; return; }
-  if (!(y >= 1948)){ info.textContent = 'Anno non valido'; return; }
-  $('anGo').disabled = true; info.textContent = 'Lettura delle griglie NOAA…';
-  try {
-    let months = per === 'm' ? [m] : [...Array(12).keys()].map(i => i + 1), got = [], last = null;
-    const res = [];
-    for (const mm of months){
-      try { res.push(await anFetch(ds, b, y, mm)); info.textContent = `Lettura delle griglie NOAA: ${res.length} di ${months.length}…`; }
-      catch(e){ if (e.last){ last = e.last; break; } throw e; }
-    }
-    if (!res.length) throw new Error(last ? `Dati non ancora disponibili: l'ultimo mese pubblicato è ${MESI_IT[last[1] - 1]} ${last[0]}` : 'Dati non disponibili');
-    const g = res[0], NI = g.lat.length, NJ = g.lon.length;
-    // anomalia: temperatura = scarto medio (°C), precipitazione = totale del periodo in % della media dello stesso periodo
-    const an = [];
-    for (let i = 0; i < NI; i++){ an[i] = []; for (let j = 0; j < NJ; j++){
-      let sv = 0, sn = 0, k = 0;
-      for (const r of res){ const v = r.val[i] && r.val[i][j], n = r.nrm[i] && r.nrm[i][j]; if (v == null || n == null) { k = -1; break; } sv += v; sn += n; k++; }
-      an[i][j] = k <= 0 ? null : ds === 't' ? (sv - sn) / k : (sn > 0 ? sv / sn * 100 : null);
-    } }
-    const pal = ds === 't' ? AN_T : AN_P;
-    const colOf = v => { for (let k = 1; k < pal.length; k++) if (v <= pal[k][0]){ const [a, ca] = pal[k - 1], [c, cc] = pal[k], t = Math.max(0, (v - a) / (c - a)), A = hex(ca), C = hex(cc); return A.map((x, q) => Math.round(x + (C[q] - x) * t)); } return hex(pal[pal.length - 1][1]); };
-    // tela piccola (una cella per pixel) ingrandita con sfumatura
-    const S = 8, cv = document.createElement('canvas'); cv.width = NJ * S; cv.height = NI * S;
-    const small = document.createElement('canvas'); small.width = NJ; small.height = NI;
-    const sg = small.getContext('2d'), im = sg.createImageData(NJ, NI);
-    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++){ const v = an[i][j], p = (i * NJ + j) * 4; if (v == null) continue; const c = colOf(v); im.data[p] = c[0]; im.data[p + 1] = c[1]; im.data[p + 2] = c[2]; im.data[p + 3] = 200; }
-    sg.putImageData(im, 0, 0);
-    const cg = cv.getContext('2d'); cg.imageSmoothingEnabled = true; cg.imageSmoothingQuality = 'high'; cg.drawImage(small, 0, 0, cv.width, cv.height);
-    const dlat = Math.abs(g.lat[1] - g.lat[0]), dlon = Math.abs(g.lon[1] - g.lon[0]);
-    const la = [Math.min(...g.lat) - dlat / 2, Math.max(...g.lat) + dlat / 2], lo = [Math.min(...g.lon) - dlon / 2, Math.max(...g.lon) + dlon / 2];
-    anClear();
-    anLayer = L.imageOverlay(cv.toDataURL(), [[la[0], lo[0]], [la[1], lo[1]]], { pane: 'iso', opacity: .85, interactive: false, attribution: 'Anomalie: NOAA PSL (GHCN-CAMS, PREC/L)' }).addTo(map);
-    const lastM = res.length, period = per === 'm' ? MESI_CAP[m - 1] + ' ' + y : (lastM < 12 ? `Gennaio-${MESI_IT[lastM - 1]} ${y}` : 'Anno ' + y);
-    const vals = an.flat().filter(v => v != null), mean = vals.reduce((s, v) => s + v, 0) / vals.length;
-    anLeg = el('div', { className: 'anleg' }, [
-      el('b', { textContent: (ds === 't' ? 'Anomalia di temperatura' : 'Precipitazione in % della media') + ' · ' + period }),
-      el('div', { className: 'bar', style: `background:linear-gradient(90deg,${pal.map(p => p[1]).join(',')})` }),
-      el('div', { className: 'tk' }, (ds === 't' ? ['−4 °C', '0', '+4 °C'] : ['0%', '100%', '300%']).map(t => el('span', { textContent: t }))),
-      el('div', { textContent: `Rispetto alla media ${b}-${b + 29}` })
-    ]);
-    $('map').append(anLeg);
-    if (!map.getBounds().intersects(anLayer.getBounds())) map.fitBounds(anLayer.getBounds());
-    info.textContent = `${period}: ` + (ds === 't' ? `scarto medio sull'area ${mean >= 0 ? '+' : '−'}${Math.abs(mean).toFixed(1).replace('.', ',')} °C` : `in media ${Math.round(mean)}% della pioggia normale (${mean < 80 ? 'deficit, tendenza alla siccità' : mean > 120 ? 'surplus' : 'vicino alla norma'})`) + ` rispetto al ${b}-${b + 29}.` + (per === 'y' && lastM < 12 ? ` Ultimo mese disponibile: ${MESI_IT[lastM - 1]}.` : '');
-  } catch(e){ info.textContent = e.message && !/fetch|abort/i.test(e.message) ? e.message : 'Griglie NOAA non raggiungibili: riprova tra poco'; }
-  finally { $('anGo').disabled = false; }
-}
-
 /* ===== SCHEDE DELLA SEZIONE STATISTICHE ===== */
 var stTab = 'st';
 function setStTab(t){
   stTab = t;
   document.querySelectorAll('.sttabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   $('stPaneSt').hidden = !['st', 'cmp'].includes(t);
-  if (t === 'rk' && proxyBase()) rkLoad(curYM()[0]).then(rkRegions).catch(() => {}); $('stPaneRk').hidden = t !== 'rk'; $('stPaneAn').hidden = t !== 'an';
+  if (t === 'rk' && proxyBase()) rkLoad(curYM()[0]).then(rkRegions).catch(() => {}); $('stPaneRk').hidden = t !== 'rk';
   $('stCmpRow').hidden = t !== 'cmp';
   $('stLbl1').textContent = t === 'cmp' ? 'Prima stazione' : 'Stazione';
   $('stGo').textContent = t === 'cmp' ? 'Confronta le stazioni' : 'Calcola le statistiche';
@@ -2463,15 +2388,11 @@ function setStTab(t){
   });
   $('stChange2').addEventListener('click', () => { selStation2 = null; statsStationLabel2(); $('stFind2').focus(); });
   statsStationLabel2();
-  MESI_CAP.forEach((m, i) => { $('rkMonth').append(el('option', { value: i + 1, textContent: m })); $('anMonth').append(el('option', { value: i + 1, textContent: m })); });
+  MESI_CAP.forEach((m, i) => $('rkMonth').append(el('option', { value: i + 1, textContent: m })));
   $('rkMonth').value = CM; $('rkYear').value = CY; $('rkYear').max = CY;
   const yd = new Date(Date.now() - 864e5); $('rkDay').value = yd.toISOString().slice(0, 10);
-  // anomalie: di default l'ultimo mese che NOAA ha già pubblicato (di solito due mesi fa)
-  const am = new Date(CY, CM - 3, 1); $('anMonth').value = am.getMonth() + 1; $('anYear').value = am.getFullYear(); $('anYear').max = CY;
   $('rkPer').addEventListener('change', rkPeriodUi); $('rkPar').addEventListener('change', () => { $('rkOrd').value = RK_PAR[$('rkPar').value].hi ? 'd' : 'a'; rkPeriodUi(); }); rkPeriodUi();
   $('rkGo').addEventListener('click', runRank);
-  $('anGo').addEventListener('click', runAnom); $('anOff').addEventListener('click', () => { anClear(); $('anInfo').textContent = ''; });
-  $('anPer').addEventListener('change', () => { $('anMonth').hidden = $('anPer').value === 'y'; });
   $('stCsv').addEventListener('click', () => repCsv(curRep));
 })();
 
