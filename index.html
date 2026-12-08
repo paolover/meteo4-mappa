@@ -2,6 +2,14 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<script>
+// lingua: italiano (predefinita) o inglese; con l'inglese si carica il dizionario che traduce i testi della pagina
+(function(){
+  var L = 'it'; try { L = localStorage.getItem('lang') === 'en' ? 'en' : 'it'; } catch(e){}
+  window.LANG = L; window.LOC = L === 'en' ? 'en-GB' : 'it-IT'; window.T = function(s){ return s; };
+  if (L === 'en'){ document.documentElement.lang = 'en'; document.write('<script src="i18n-en.js"><\/script>'); }
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meteo4 Mappa</title>
 <meta name="description" content="Stazioni meteo della rete Meteo4, webcam, radar, satellite, confini comunali e allerte in una mappa">
@@ -89,6 +97,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
 .histrow[hidden],.stin[hidden]{display:none}
+.btn.lang{display:flex;align-items:center;justify-content:center}
+.btn.lang svg{border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .netmk{background:none;border:0}
 .netm{transform:translate(-50%,-50%);min-width:22px;height:18px;padding:0 3px;box-sizing:border-box;border:2.5px solid;border-radius:4px;font:700 10.5px/13px system-ui,sans-serif;text-align:center;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer}
 .netm.dot{min-width:12px;height:12px}
@@ -103,6 +113,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .wxb{padding:6px 10px;border-radius:8px;font-weight:600;font-size:13px}
 .wxb.rain{background:#e3f0fd;color:#0d47a1}
 .wxb.storm{background:#ede7f6;color:#4a148c}
+.wxb.snow{background:#eef3f8;color:#2c4a6e}
+.wxb.hail{background:#fdeaea;color:#8e1b1b}
 .statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
 .statsbox header div{display:flex;gap:6px;align-items:center}
 .stsub{margin:0 0 8px;color:var(--muted);font-size:13px}
@@ -270,6 +282,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="btn" id="locate" title="La mia posizione" aria-label="La mia posizione">◎</button>
   <button class="btn" id="refresh" title="Aggiorna dati" aria-label="Aggiorna dati">⟳</button>
   <button class="btn" id="settings" title="Impostazioni" aria-label="Impostazioni">⚙</button>
+  <button class="btn lang" id="langBtn" type="button"></button>
 </div>
 
 <div class="scrim" id="scrim" hidden></div>
@@ -666,7 +679,7 @@ function el(tag, attrs = {}, kids = []){
   return e;
 }
 const canHover = matchMedia('(hover: hover)').matches;
-const hhmm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const hhmm = t => new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
 const fetchT = (u, ms = 15000, opt = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(u, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); };
 const popupWidth = () => Math.max(240, Math.min(640, Math.round(innerWidth * 0.92) - 24));
 const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 2500 }) : setTimeout(f, 800));
@@ -806,29 +819,76 @@ async function stormNear(ll){
   stormCache.set(key, { at: Date.now(), r });
   return r;
 }
-// pioggia che scende sopra la scheda, leggera per non coprire il testo
-function rainFx(host, rr){
+// precipitazione che cade sopra la scheda, leggera per non coprire il testo: gocce, fiocchi, chicchi di grandine o un misto
+function precipFx(host){
   const cv = el('canvas', { className: 'wxfx', ariaHidden: 'true' }); host.append(cv);
-  const g = cv.getContext('2d'), n = Math.max(18, Math.min(110, Math.round(18 + rr * 5))), drops = [];
+  const g = cv.getContext('2d'); let parts = [], kind = '', amount = 0, W = 0, H = 0, born = 0;
   const fit = () => { const w = host.clientWidth, h = host.clientHeight; if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } return [w, h]; };
-  let W = 0, H = 0, born = 0;
+  const make = (t, y) => t === 'drop' ? { t, x: Math.random() * (W + 20), y, l: 7 + Math.random() * 9, v: 4 + Math.random() * 4 }
+    : t === 'flake' ? { t, x: Math.random() * W, y, r: 1.4 + Math.random() * 1.8, v: 0.5 + Math.random() * 0.8, ph: Math.random() * 6.3 }
+    : { t, x: Math.random() * W, y, r: 1.8 + Math.random() * 1.8, v: 5 + Math.random() * 3.5, b: 0 };
+  const types = () => kind === 'snow' ? ['flake'] : kind === 'sleet' ? ['drop', 'flake'] : kind === 'hail' ? ['hail', 'hail', 'drop'] : ['drop'];
+  const fill = () => { const ts = types(); parts = Array.from({ length: amount }, (_, i) => make(ts[i % ts.length], Math.random() * H)); };
   const tick = () => {
     if (!cv.isConnected && born) return;
     [W, H] = fit();
     if (!W || !H){ if (Date.now() - (born || (born = Date.now())) < 10000) requestAnimationFrame(tick); return; }
-    if (!drops.length) for (let i = 0; i < n; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 7 + Math.random() * 9, v: 4 + Math.random() * 4 });
     born = born || Date.now();
-    g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(30,110,200,.33)'; g.lineWidth = 1.4; g.beginPath();
-    for (const p of drops){
-      g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.18, p.y + p.l);
-      p.y += p.v; p.x -= p.v * 0.18;
-      if (p.y > H){ p.y = -p.l; p.x = Math.random() * (W + 20); }
-    }
+    if (parts.length !== amount) fill();
+    g.clearRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(30,110,200,.33)'; g.lineWidth = 1.4; g.beginPath();
+    for (const p of parts) if (p.t === 'drop'){ g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.18, p.y + p.l); }
     g.stroke();
+    for (const p of parts){
+      if (p.t === 'flake'){ g.beginPath(); g.arc(p.x + Math.sin(p.ph) * 3, p.y, p.r, 0, 6.3); g.fillStyle = 'rgba(120,150,195,.55)'; g.fill(); }
+      else if (p.t === 'hail'){ g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.3); g.fillStyle = 'rgba(240,246,252,.95)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(95,120,155,.75)'; g.stroke(); }
+    }
+    for (const p of parts){
+      if (p.t === 'drop'){ p.y += p.v; p.x -= p.v * 0.18; if (p.y > H) Object.assign(p, make('drop', -p.l)); }
+      else if (p.t === 'flake'){ p.y += p.v; p.ph += 0.05; if (p.y > H + 4) Object.assign(p, make('flake', -4)); }
+      else { p.y += p.v; if (p.y > H - p.r && !p.b){ p.b = 1; p.v = -p.v * 0.35; } else if (p.b) p.v += 0.6; if (p.y > H + 6) Object.assign(p, make('hail', -6)); }
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  return { set(k, n){ kind = k; amount = n; parts = []; } };
 }
+// temperatura di bulbo umido (formula di Stull) quando la stazione non la fornisce
+const wetBulb = (T, RH) => T == null || RH == null ? null : T * Math.atan(0.151977 * Math.sqrt(RH + 8.313659)) + Math.atan(T + RH) - Math.atan(RH - 1.676331) + 0.00391838 * RH ** 1.5 * Math.atan(0.023101 * RH) - 4.686035;
+// tipo di precipitazione: METAR prima di tutto, poi radar (dBZ, mm/h) e misure della stazione
+// neve: bulbo umido <= 0,5 °C oppure T < 1 °C con dew point <= 0; nevischio: bulbo umido <= 1,5 °C
+// grandine (probabile): riflettività >= 55 dBZ con temperatura >= 4 °C e almeno uno tra >= 60 dBZ, fulmini entro 15 km, pioggia >= 30 mm/h
+function precipKind(w){
+  const m = w.metar || '';
+  const has = re => m.split(/\s+/).some(t => re.test(t));
+  const mInt = m ? (has(/^\+/) ? 'forte' : has(/^-/) ? 'debole' : 'moderata') : null;
+  if (has(/^[-+]?(?:TS|SH)?(?:GR|GS)/)) return { k: 'hail' };
+  if (has(/^[-+]?(?:SH|FZ|BL)?(?:RA)?SN|^[-+]?SG|^[-+]?PL/)) return { k: has(/RASN|SNRA|PL/) ? 'sleet' : 'snow', i: mInt };
+  const rr = w.rr || 0, dbz = w.dbz, mmh = w.mmh;
+  const wet = rr > 0 || w.metarRain || (dbz != null && dbz >= 15) || (mmh != null && mmh >= 0.2);
+  if (!wet) return null;
+  if (dbz != null && dbz >= 55 && w.T != null && w.T >= 4 && (dbz >= 60 || w.storm || rr >= 30)) return { k: 'hail' };
+  const tw = w.Tw != null ? w.Tw : wetBulb(w.T, w.UR);
+  const cold = (tw != null && tw <= 0.5) || (w.T != null && w.DP != null && w.T < 1 && w.DP <= 0);
+  const mixed = !cold && tw != null && tw <= 1.5;
+  const k = cold ? 'snow' : mixed ? 'sleet' : 'rain';
+  // intensità: per la neve conta il radar (i pluviometri non riscaldati la misurano poco), per la pioggia la stazione
+  const water = Math.max(rr, mmh || 0);
+  let i = mInt;
+  if (!i){
+    if (k === 'rain') i = water >= 10 ? 'forte' : water >= 2 ? 'moderata' : 'debole';
+    else if (dbz != null) i = dbz >= 30 ? 'forte' : dbz >= 20 ? 'moderata' : 'debole';
+    else i = water >= 3 ? 'forte' : water >= 1 ? 'moderata' : 'debole';
+  }
+  return { k, i, rr: k === 'rain' && rr > 0 ? rr : null };
+}
+const PRECIP_TXT = {
+  rain: p => '🌧 Pioggia ' + p.i + ' in corso' + (p.rr ? ' · ' + p.rr.toFixed(1) + ' mm/h' : ''),
+  sleet: () => '🌨 Nevischio in corso',
+  snow: p => '❄ Neve ' + p.i + ' in corso',
+  hail: () => '🧊 Grandinata in corso (probabile)'
+};
+const precipAmount = p => p.k === 'hail' ? 45 : p.k === 'snow' ? ({ debole: 25, moderata: 45, forte: 75 })[p.i] || 35 : p.k === 'sleet' ? 40 : ({ debole: 25, moderata: 55, forte: 95 })[p.i] || 40;
 // lampi: qualche bagliore breve e tenue ogni pochi secondi (mai più di 2 al secondo)
 function flashFx(host){
   const fl = el('div', { className: 'wxflash', ariaHidden: 'true' }); host.append(fl);
@@ -843,27 +903,38 @@ function flashFx(host){
   };
   setTimeout(strike, 600);
 }
-// opt.raining: pioggia segnalata senza intensità (es. METAR); opt.update: aggiorna il popup dopo l'aggiunta delle scritte
+// opt.metar: messaggio METAR; opt.update: aggiorna il popup dopo l'aggiunta delle scritte
 function wxDecorate(host, st, ll, opt = {}){
-  const rr = num(st.RAINR), raining = rr > 0 || !!opt.raining;
   const upd = opt.update || refreshPopup;
-  const bar = el('div', { className: 'wxbar' });
+  const w = { rr: num(st.RAINR) || 0, T: num(st.T), DP: num(st.DP), UR: num(st.UR), Tw: num(st.WET_BULB), metar: opt.metar || '', metarRain: !!opt.metarRain, dbz: null, mmh: null, storm: false };
+  const bar = el('div', { className: 'wxbar' }), pb = el('div', { className: 'wxb rain' }), sb = el('div', { className: 'wxb storm' });
   host.insertBefore(bar, host.children[1] || null);
-  if (raining){
-    bar.append(el('div', { className: 'wxb rain', textContent: '🌧 Pioggia in corso' + (rr > 0 ? ' · ' + fmt(st.RAINR, 'mm/h') : '') }));
-    if (!reduceMotion) rainFx(host, rr > 0 ? rr : 3);
-  }
+  let fx = null, flashing = false, stormTxt = '';
+  const show = () => {
+    const p = precipKind(w);
+    pb.remove(); sb.remove();
+    if (p){
+      pb.textContent = PRECIP_TXT[p.k](p); pb.className = 'wxb ' + (p.k === 'rain' ? 'rain' : p.k === 'hail' ? 'hail' : 'snow'); bar.append(pb);
+      if (!reduceMotion){ fx = fx || precipFx(host); fx.set(p.k, precipAmount(p)); }
+    } else if (fx) fx.set('rain', 0);
+    if (stormTxt){ sb.textContent = p ? '⚡ Fulmini entro 15 km' + stormTxt.dist : stormTxt.main + stormTxt.dist; bar.append(sb); }
+    upd();
+  };
+  show();
   if (!ll) return;
+  const inItaly = ll.lat > 35.5 && ll.lat < 47.6 && ll.lng > 6 && ll.lng < 19;
+  if (inItaly && proxyBase()) fetchT(proxyBase() + `radpt?lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}`, 15000).then(r => r.json()).then(j => {
+    if (!host.isConnected || j.error) return;
+    w.dbz = j.dbz; w.mmh = j.mmh; show();
+  }).catch(() => {});
   stormNear(ll).then(s => {
     if (!host.isConnected || !s.near) return;
-    const dist = s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '';
-    if (raining) bar.append(el('div', { className: 'wxb storm', textContent: '⚡ Fulmini entro 15 km' + dist }));
-    else bar.append(el('div', { className: 'wxb storm', textContent: (s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione') + dist }));
-    if (!reduceMotion) flashFx(host);
-    upd();
+    w.storm = true;
+    stormTxt = { dist: s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '', main: s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione' };
+    if (!reduceMotion && !flashing){ flashing = true; flashFx(host); }
+    show();
   }).catch(() => {});
 }
-
 /* ===== PIOGGIA DAL 1° GENNAIO E MEDIA 1991-2020 ===== */
 const ytdCache = new Map();
 function ytdBox(st, ll){
@@ -874,7 +945,7 @@ function ytdBox(st, ll){
     box.textContent = '';
     if (!j || j.error){ box.append(el('div', { className: 'src', textContent: 'Pioggia dal 1° gennaio non disponibile' })); return; }
     const todayR = num(st.RAIN) || 0, tot = Math.round((j.rain + todayR) * 10) / 10, n = j.normal;
-    const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' mm' })]);
+    const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm' })]);
     box.append(head);
     if (n && n.toDate > 0){
       const pct = Math.round(tot / n.toDate * 100), diff = Math.round(tot - n.toDate);
@@ -949,7 +1020,7 @@ async function openMeteo(ll){
 }
 function fcTable(j, ll){
   const days = j.days.slice(0, 7);
-  const name = d => { const t = new Date(d + 'T12:00:00'); const today = new Date(); today.setHours(12, 0, 0, 0); const diff = Math.round((t - today) / 864e5); return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : t.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }); };
+  const name = d => { const t = new Date(d + 'T12:00:00'); const today = new Date(); today.setHours(12, 0, 0, 0); const diff = Math.round((t - today) / 864e5); return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : t.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric' }); };
   const v = (x, d = 0) => x == null ? '–' : (+x).toFixed(d);
   const rows = days.map(d => el('tr', {}, [
     el('td', { textContent: name(d.d) }),
@@ -1772,7 +1843,7 @@ function statsChart(points, W = 760, H = 280){
   const step = Math.ceil(n / 16);
   points.forEach((p, i) => { if (i % step === 0) g.fillText(p.k, X(i), T + h + 14); });
   g.textAlign = 'left'; g.font = '11px system-ui, sans-serif';
-  [['T min', '#1e63c6'], ['T media', '#2e7d32'], ['T max', '#d32f2f'], ['Pioggia', 'rgba(30,136,229,.6)']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 90, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(t, L + i * 90 + 16, 16); });
+  [['T min', '#1e63c6'], ['T media', '#2e7d32'], ['T max', '#d32f2f'], ['Pioggia', 'rgba(30,136,229,.6)']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 90, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(window.T(t), L + i * 90 + 16, 16); });
   return c;
 }
 function showStats(){
@@ -1807,6 +1878,11 @@ async function statsPdf(){
     }
     const { x, per, days } = statsRes, sum = statsSummary(days), br = statsBreakdown(per, days);
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    if (LANG === 'en'){                                         // in inglese il PDF passa dal dizionario come la pagina
+      const tx = doc.text.bind(doc), at = doc.autoTable.bind(doc), tc = v => typeof v === 'string' ? T(v) : v;
+      doc.text = (t, ...a) => tx(Array.isArray(t) ? t.map(tc) : tc(t), ...a);
+      doc.autoTable = o => at({ ...o, head: o.head && o.head.map(r => r.map(tc)), body: o.body && o.body.map(r => r.map(tc)) });
+    }
     const PW = doc.internal.pageSize.getWidth();
     // logo dell'associazione
     try {
@@ -1816,7 +1892,7 @@ async function statsPdf(){
     } catch(e){}
     doc.setFontSize(16); doc.setTextColor(11, 93, 99); doc.text('Statistiche – ' + x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : ''), 14, 18, { maxWidth: PW - 52 });
     doc.setFontSize(10.5); doc.setTextColor(60); doc.text(per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : ''), 14, 26);
-    doc.setFontSize(8.5); doc.text('Creato il ' + new Date().toLocaleString('it-IT') + ' con Meteo4 Mappa · Associazione Estremi di Meteo4', 14, 31);
+    doc.setFontSize(8.5); doc.text('Creato il ' + new Date().toLocaleString(LOC) + ' con Meteo4 Mappa · Associazione Estremi di Meteo4', 14, 31);
     const head = { fillColor: [11, 93, 99], textColor: 255, fontStyle: 'bold' };
     let y = 37;
     if (per.kind === 'day'){
@@ -1838,7 +1914,7 @@ async function statsPdf(){
     for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('Dati: archivio della rete Meteo4 (www.meteo4.com)' + (statsRes.bad ? ' · esclusi ' + statsRes.bad + ' valori fuori scala' : '') + ' · pagina ' + i + ' di ' + pages, 14, 290); }
     const safe = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_');
     doc.save(`Statistiche_${safe(x.st._name)}_${safe(per.label)}.pdf`);
-  } catch(e){ alert('Non è stato possibile creare il PDF: controlla la connessione e riprova.'); }
+  } catch(e){ alert(T('Non è stato possibile creare il PDF: controlla la connessione e riprova.')); }
   finally { btn.disabled = false; btn.textContent = '📄 Esporta PDF'; }
 }
 
@@ -1873,7 +1949,7 @@ function netPopup(o, net){
   ]);
   // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
   const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
-  if (Date.now() - o.ts < 3600e3) wxDecorate(root, { RAINR: rate }, L.latLng(o.lat, o.lon), { raining: net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
+  if (Date.now() - o.ts < 3600e3) wxDecorate(root, { RAINR: rate, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
   return root;
 }
 function netRedraw(){
@@ -2705,6 +2781,15 @@ function locate(auto){
 }
 $('locate').addEventListener('click', () => locate(false));
 const dlg = $('dlg');
+// bandiera: passa all'inglese (🇬🇧) o torna all'italiano (🇮🇹); la scelta resta salvata
+(() => {
+  const UK = '<svg viewBox="0 0 60 30" width="22" height="11" aria-hidden="true"><clipPath id="fuk"><path d="M0 0v30h60V0z"/></clipPath><clipPath id="fuk2"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><g clip-path="url(#fuk)"><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30m0-30L0 30" clip-path="url(#fuk2)" stroke="#C8102E" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/></g></svg>';
+  const IT = '<svg viewBox="0 0 3 2" width="18" height="12" aria-hidden="true"><path fill="#009246" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ce2b37" d="M2 0h1v2H2z"/></svg>';
+  const b = $('langBtn');
+  b.innerHTML = LANG === 'en' ? IT : UK;
+  b.title = LANG === 'en' ? 'Italiano' : 'English'; b.setAttribute('aria-label', b.title); b.setAttribute('translate', 'no');
+  b.addEventListener('click', () => { try { localStorage.setItem('lang', LANG === 'en' ? 'it' : 'en'); } catch(e){} location.reload(); });
+})();
 $('settings').addEventListener('click', () => { $('proxy').value = store.get('proxy') || ''; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
 $('cancel').addEventListener('click', () => dlg.close());
 $('save').addEventListener('click', () => { store.set('proxy', $('proxy').value.trim()); dlg.close(); load(); });
