@@ -89,6 +89,11 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
 .histrow[hidden],.stin[hidden]{display:none}
+.netmk{background:none;border:0}
+.netm{transform:translate(-50%,-50%);min-width:22px;height:18px;padding:0 3px;box-sizing:border-box;border:2.5px solid;border-radius:4px;font:700 10.5px/13px system-ui,sans-serif;text-align:center;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer}
+.netm.dot{min-width:12px;height:12px}
+.netsw{display:inline-block;width:10px;height:10px;border:2.5px solid;border-radius:3px;background:#fff;margin:0 4px -2px 0}
+code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word;color:var(--muted)}
 .card{position:relative}
 .wxfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;border-radius:inherit}
 .wxflash{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;border-radius:inherit;background:radial-gradient(ellipse at 50% 0%,rgba(225,235,255,.95),rgba(190,210,255,.35) 55%,rgba(255,255,255,0) 80%)}
@@ -315,6 +320,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
   </button>
+  <button class="sbtn" id="btnNet" type="button" data-fly="flyNet" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><span class="lbl">Altre reti meteo<small id="netLbl">METAR, Svizzera, Austria</small></span>
+  </button>
   <button class="sbtn" id="btnStats" type="button" data-fly="flyStats" aria-expanded="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Statistiche<small>scegli una stazione</small></span>
   </button>
@@ -413,6 +421,16 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="evFiltTxt">Tutti gli eventi, dall'epoca romana a oggi.</p>
 </section>
 
+<section class="fly" id="flyNet" aria-label="Altre reti meteo">
+  <header><h2>Altre reti meteo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <p class="note" style="margin-top:0">Stazioni di reti ufficiali con dati gratuiti in tempo reale, mostrate come quadratini con il bordo del colore della rete. Il valore è quello del parametro scelto in "Stazioni meteo".</p>
+  <label class="opt"><input type="checkbox" class="netchk" value="metar"> <span><i class="netsw" style="border-color:#37474f"></i>Aeroporti (METAR)<small>tutto il mondo, ogni 30-60 minuti</small></span></label>
+  <label class="opt"><input type="checkbox" class="netchk" value="ch"> <span><i class="netsw" style="border-color:#c62828"></i>MeteoSvizzera<small>Svizzera, ~160 stazioni, ogni 10 minuti</small></span></label>
+  <label class="opt"><input type="checkbox" class="netchk" value="at"> <span><i class="netsw" style="border-color:#6a1b9a"></i>GeoSphere Austria<small>Austria, ~280 stazioni, ogni 10 minuti</small></span></label>
+  <p class="note" id="netInfo"></p>
+  <p class="note">Non inserite: Netatmo e Weather Underground (dati non liberi), openSenseMap (sensori amatoriali di qualità molto variabile). Queste stazioni non entrano in isolinee, controllo qualità e statistiche.</p>
+</section>
+
 <section class="fly" id="flyStats" aria-label="Statistiche">
   <header><h2>Statistiche</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <p class="note" style="margin-top:0">Stazione</p>
@@ -484,6 +502,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="bar" id="bar"></div>
     <div class="ticks" id="ticks"></div>
     <div class="wleg" id="legWind" hidden><b>Vento interpolato (km/h)</b><div class="bar" id="windBar"></div><div class="ticks wt" id="windTicks"></div></div>
+    <div class="evleg" id="legNet" hidden><span><i class="netsw" style="border-color:#37474f"></i>METAR <i class="netsw" style="border-color:#c62828"></i>MeteoSvizzera <i class="netsw" style="border-color:#6a1b9a"></i>GeoSphere Austria</span></div>
     <div class="evleg" id="legIso" hidden><span id="isoLegTxt">Isolinee</span></div>
     <div class="wleg" id="legLight" hidden><b>Fulmini (lampi in 5 minuti, satellite MTG; Americhe: GOES)</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
     <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
@@ -715,7 +734,7 @@ function drawStations(ctx, b){
   }
   ctx.setLineDash([]);
 }
-const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn || flowOn) scheduleWind(); if (isoKind) scheduleIso(); };
+const redraw = () => { if (map.hasLayer(stnRenderer)) stnRenderer._update(); if (windOn || flowOn) scheduleWind(); if (isoKind) scheduleIso(); if (netOn && Object.values(netOn).some(Boolean)) netRedraw(); };
 function hit(lp){
   for (let i = drawn.length - 1; i >= 0; i--){ const d = drawn[i]; if (Math.abs(lp.x - d.x) <= d.rw && Math.abs(lp.y - d.y) <= d.rh) return d; }
   return null;
@@ -1817,6 +1836,83 @@ async function statsPdf(){
   } catch(e){ alert('Non è stato possibile creare il PDF: controlla la connessione e riprova.'); }
   finally { btn.disabled = false; btn.textContent = '📄 Esporta PDF'; }
 }
+
+/* ===== ALTRE RETI METEO: METAR (mondo), MeteoSvizzera, GeoSphere Austria ===== */
+const NETS = {
+  metar: { name: 'Aeroporti (METAR)', area: 'tutto il mondo, dati ogni 30-60 minuti', border: '#37474f', link: 'https://aviationweather.gov', credit: 'METAR: NOAA Aviation Weather Center' },
+  ch: { name: 'MeteoSvizzera', area: 'Svizzera, rete SwissMetNet, ogni 10 minuti', border: '#c62828', link: 'https://www.meteoswiss.admin.ch', credit: 'Source: MeteoSwiss' },
+  at: { name: 'GeoSphere Austria', area: 'Austria, rete TAWES, ogni 10 minuti', border: '#6a1b9a', link: 'https://data.hub.geosphere.at', credit: 'GeoSphere Austria, CC BY 4.0' }
+};
+var netOn = {}, netTimer = 0;
+const netLayer = L.layerGroup();
+const netData = { metar: new Map(), ch: null, at: null };
+function netVal(o){
+  switch (param){
+    case 'T': return o.T; case 'DP': return o.DP; case 'UR': return o.UR; case 'WIND': return o.W; case 'RAFF': return o.G; case 'PR': return o.P;
+    case 'RAINR': return o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
+    default: return null;                                    // pioggia del giorno: queste reti non danno il totale giornaliero
+  }
+}
+function netPopup(o, net){
+  const f = (v, u, d = 1) => v == null ? '–' : (+v).toFixed(d) + ' ' + u;
+  const rows = [['Temperatura', f(o.T, '°C')], ['Umidità', f(o.UR, '%', 0)], ['Dew point', f(o.DP, '°C')],
+    ['Vento', o.W == null ? '–' : o.W + ' km/h' + (o.D != null ? ' da ' + Math.round(o.D) + '°' : '')], ['Raffica', f(o.G, 'km/h', 0)],
+    ['Pressione', f(o.P, 'hPa')], ['Pioggia ultimi 10 min', o.R10 == null ? '–' : f(o.R10, 'mm')]].filter(r => r[1] !== '–' || net !== 'metar' || r[0] !== 'Pioggia ultimi 10 min');
+  return el('div', { className: 'card' }, [
+    el('h3', {}, [o.n, el('small', { textContent: [NETS[net].name, o.alt != null ? Math.round(o.alt) + ' m s.l.m.' : '', o.ts ? 'ore ' + hhmm(o.ts) : ''].filter(Boolean).join(' · ') })]),
+    el('table', {}, rows.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))),
+    o.raw ? el('div', { className: 'foot' }, [el('code', { className: 'metar', textContent: o.raw })]) : '',
+    el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
+  ]);
+}
+function netRedraw(){
+  netLayer.clearLayers();
+  if (!Object.values(netOn).some(Boolean)) return;
+  const b = map.getBounds().pad(0.1), p = P(param);
+  const add = (o, net) => {
+    if (!b.contains([o.lat, o.lon])) return;
+    if (Date.now() - o.ts > 3 * 3600e3) return;                // dato vecchio di oltre 3 ore
+    const v = netVal(o), col = v == null ? '#b0bec5' : colorFor(p.scale, v);
+    const txt = v == null ? '' : (+v).toFixed(p.dec);
+    const icon = L.divIcon({ className: 'netmk', html: `<div class="netm${txt ? '' : ' dot'}" style="background:${col};color:${textOn(col)};border-color:${NETS[net].border}">${txt}</div>`, iconSize: null });
+    L.marker([o.lat, o.lon], { icon, pane: 'stations', keyboard: false }).bindPopup(() => netPopup(o, net), { maxWidth: 300 }).addTo(netLayer);
+  };
+  if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => add(o, 'metar'));
+  if (netOn.ch && netData.ch) netData.ch.st.forEach(o => add(o, 'ch'));
+  if (netOn.at && netData.at) netData.at.st.forEach(o => add(o, 'at'));
+  $('netInfo').textContent = netLayer.getLayers().length + ' stazioni di altre reti in vista' + (netOn.metar && map.getZoom() < 4 ? ' · avvicina la mappa per gli aeroporti' : '');
+}
+async function netLoad(){
+  const base = proxyBase(); if (!base) return;
+  const jobs = [];
+  for (const net of ['ch', 'at']) if (netOn[net] && (!netData[net] || Date.now() - netData[net].at > 9 * 60e3))
+    jobs.push(fetchT(base + 'net?src=' + net, 30000).then(r => r.json()).then(j => { if (!j.error) netData[net] = { at: Date.now(), st: j.st }; }).catch(() => {}));
+  if (netOn.metar && map.getZoom() >= 4){
+    const b = map.getBounds(), tiles = [];
+    for (let la = Math.floor(Math.max(-90, b.getSouth()) / 10) * 10; la < Math.min(90, b.getNorth()); la += 10)
+      for (let lo = Math.floor(Math.max(-180, b.getWest()) / 10) * 10; lo < Math.min(180, b.getEast()); lo += 10) tiles.push([la, lo]);
+    for (const [la, lo] of tiles.slice(0, 24)){
+      const k = la + ',' + lo, c = netData.metar.get(k);
+      if (c && Date.now() - c.at < 9 * 60e3) continue;
+      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => { if (!j.error) netData.metar.set(k, { at: Date.now(), st: j.st }); }).catch(() => {}));
+    }
+  }
+  if (jobs.length){ $('netInfo').textContent = 'Caricamento delle altre reti…'; await Promise.all(jobs); }
+  netRedraw();
+}
+function setNet(net, on){
+  netOn[net] = on;
+  const any = Object.values(netOn).some(Boolean);
+  $('btnNet').setAttribute('aria-pressed', String(any));
+  $('netLbl').textContent = any ? Object.keys(netOn).filter(k => netOn[k]).map(k => NETS[k].name).join(', ') : 'METAR, Svizzera, Austria';
+  $('legNet').hidden = !any;
+  if (any){ if (!map.hasLayer(netLayer)) netLayer.addTo(map); if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } netLoad(); }
+  else { map.removeLayer(netLayer); $('netInfo').textContent = ''; }
+  clearInterval(netTimer); if (any) netTimer = setInterval(() => { if (!document.hidden) netLoad(); }, 10 * 60e3);
+}
+document.querySelectorAll('input.netchk').forEach(i => i.addEventListener('change', () => setNet(i.value, i.checked)));
+let netMoveT = 0;
+map.on('moveend', () => { if (!Object.values(netOn).some(Boolean)) return; clearTimeout(netMoveT); netMoveT = setTimeout(netLoad, 400); });
 
 /* ===== BOLLETTINI E ALLERTE ===== */
 let dpc = { features: null, day: '', id: '' };
