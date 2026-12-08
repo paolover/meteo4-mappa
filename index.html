@@ -2140,7 +2140,7 @@ async function runCompare(){
     const ma = cmpMetrics(da), mb = cmpMetrics(db);
     const f = (v, d) => v == null ? '–' : (+v).toFixed(d).replace('.', ',');
     const cell = (m) => { const [, v, u, d] = m; if (v == null) return '–'; if (typeof v === 'object') return f(v.v, d) + ' ' + u + ' (' + fmtD(v.d) + ')'; return f(v, d) + (u ? ' ' + u : ''); };
-    const diff = (x, y) => { const vx = x[1] && typeof x[1] === 'object' ? x[1].v : x[1], vy = y[1] && typeof y[1] === 'object' ? y[1].v : y[1]; if (vx == null || vy == null) return '–'; const dd = vx - vy; return (dd > 0 ? '+' : dd < 0 ? '−' : '') + f(Math.abs(dd), x[3]) + (x[2] ? ' ' + x[2] : ''); };
+    const diff = (x, y) => { const vx = x[1] && typeof x[1] === 'object' ? x[1].v : x[1], vy = y[1] && typeof y[1] === 'object' ? y[1].v : y[1]; if (vx == null || vy == null) return '–'; const dd = +(vx - vy).toFixed(x[3]); return (dd > 0 ? '+' : dd < 0 ? '−' : '') + f(Math.abs(dd), x[3]) + (x[2] ? ' ' + x[2] : ''); };
     const na = stName(a), nb = stName(b);
     const blocks = [{ t: 'table', head: ['Parametro', na, nb, 'Differenza'], rows: ma.map((m, i) => [m[0], cell(m), cell(mb[i]), diff(m, mb[i])]), num: [1, 2, 3] }];
     // andamento per giorno (mese, decade) o per mese/anno
@@ -2178,6 +2178,7 @@ const RK_PAR = {
 };
 // nell'intestazione delle pagine Meteo4 i nomi di regione composti arrivano troncati alla prima parola
 const REG_FULL = { EMILIA: 'EMILIA ROMAGNA', TRENTINO: 'TRENTINO A. A.', FRIULI: 'FRIULI VENEZIA GIULIA', VALLE: "VALLE D'AOSTA" };
+const regName = r => r === 'TRENTINO A. A.' ? 'Trentino Alto Adige' : r === "VALLE D'AOSTA" ? "Valle d'Aosta" : r.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 const stById = () => { const m = new Map(); stations.forEach(x => m.set(String(parseInt(x.st.ID, 10)), x)); return m; };
 const kmDist = (a, b) => a.distanceTo(b) / 1000;
 // vicini di ogni stazione (entro 40 km e 250 m di quota), per il controllo dei valori sospetti
@@ -2278,7 +2279,10 @@ function rkRegions(){
   const sel = $('rkReg'), have = new Set([...sel.options].map(o => o.value));
   const regs = new Set();
   Object.values(RK.y).forEach(Y => Object.values(Y.info).forEach(i => i[2] && regs.add(REG_FULL[i[2]] || i[2])));
-  [...regs].sort().forEach(r => { if (!have.has(r)) sel.append(el('option', { value: r, textContent: r.charAt(0) + r.slice(1).toLowerCase() })); });
+  if ([...regs].every(r => have.has(r))) return;
+  const cur = sel.value; [...have].forEach(r => regs.add(r)); regs.delete('');
+  sel.textContent = ''; sel.append(el('option', { value: '', textContent: 'Tutte le regioni' }));
+  [...regs].sort().forEach(r => sel.append(el('option', { value: r, textContent: regName(r) }))); sel.value = cur;
 }
 async function runRank(){
   const info = $('rkInfo'), par = $('rkPar').value, per = $('rkPer').value, P = RK_PAR[par];
@@ -2357,10 +2361,10 @@ async function runRank(){
     const head = ['Pos.', 'Stazione', 'Regione', P.n.replace(/ più (alta|bassa)$/, '')];
     if (showAt) head.push(per === 'day' ? 'Giorno' : 'Quando'); if (showMiss) head.push('Mesi mancanti');
     let pos = 0, prev = null;
-    const body = rows.map((r, i) => { if (r.v !== prev){ pos = i + 1; prev = r.v; } const o = [String(pos), r.name, r.reg ? r.reg.charAt(0) + r.reg.slice(1).toLowerCase() : '', fv(r.v)]; if (showAt) o.push(r.at || ''); if (showMiss) o.push(r.miss ? String(r.miss) : ''); return o; });
+    const body = rows.map((r, i) => { if (r.v !== prev){ pos = i + 1; prev = r.v; } const o = [String(pos), r.name, r.reg ? regName(r.reg) : '', fv(r.v)]; if (showAt) o.push(r.at || ''); if (showMiss) o.push(r.miss ? String(r.miss) : ''); return o; });
     const w = rows[0], title = P.n + (desc === P.hi ? '' : ' (ordine inverso)');
     const click = rows.map(r => { const x = by.get(String(r.id)); return x ? () => { $('statsBox').hidden = true; map.setView(x.ll, Math.max(map.getZoom(), 11)); map.once('moveend', () => openStation(x)); } : null; });
-    showRep({ title: 'Classifica – ' + title, sub: label + (reg ? ' · ' + reg.charAt(0) + reg.slice(1).toLowerCase() : '') + ' · ' + rows.length + ' stazioni',
+    showRep({ title: 'Classifica – ' + title, sub: label + (reg ? ' · ' + regName(reg) : '') + ' · ' + rows.length + ' stazioni',
       file: `Classifica_${P.n}_${label.replace(/\s*\(.*\)/, '')}`,
       blocks: [{ t: 'p', text: `Prima: ${w.name} con ${fv(w.v)}` + (w.at ? ' (' + w.at + ')' : '') + '.' }, { t: 'table', head, rows: body, win: true, num: [0, 3], click, clickCol: 1 }],
       note: 'Dati: riepiloghi dell\'archivio della rete Meteo4 (meteo4.com).' + (bad ? ` Esclusi ${bad} valori fuori scala o molto diversi dalle stazioni vicine.` : '') + (showMiss ? ' Le stazioni con mesi mancanti hanno un totale incompleto.' : '') });
