@@ -141,6 +141,7 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .anleg b{display:block;margin-bottom:4px;font-size:12px}
 .anleg .bar{height:10px;border-radius:3px;margin:2px 0}
 .anleg .tk{display:flex;justify-content:space-between;color:var(--muted)}
+#stFindRes,#stFindRes2{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
 .stres{display:block;width:100%;text-align:left;border:0;background:var(--soft);border-radius:8px;padding:7px 9px;margin:3px 0;font:inherit;cursor:pointer}
 .windybox header{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px}
 .windybox h2{font-size:15px;margin:0}
@@ -1819,7 +1820,7 @@ function statsPeriodUi(){
   $('stFind').addEventListener('input', () => {
     const s = $('stFind').value.trim().toLowerCase(), box = $('stFindRes'); box.textContent = '';
     if (s.length < 2) return;
-    stations.filter(x => parseInt(x.st.ID, 10) > 0 && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).slice(0, 8)
+    stations.filter(x => parseInt(x.st.ID, 10) > 0 && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).sort((a, b) => stName(a).localeCompare(stName(b))).slice(0, 100)
       .forEach(x => box.append(el('button', { type: 'button', className: 'stres', textContent: x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : ''), onclick: () => { selStation = x; $('stFind').value = ''; box.textContent = ''; statsStationLabel(); } })));
   });
   $('stChange').addEventListener('click', () => { selStation = null; statsStationLabel(); $('stFind').focus(); });
@@ -2457,7 +2458,7 @@ function setStTab(t){
   $('stFind2').addEventListener('input', () => {
     const s = $('stFind2').value.trim().toLowerCase(), box = $('stFindRes2'); box.textContent = '';
     if (s.length < 2) return;
-    stations.filter(x => parseInt(x.st.ID, 10) > 0 && x !== selStation && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).slice(0, 8)
+    stations.filter(x => parseInt(x.st.ID, 10) > 0 && x !== selStation && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).sort((a, b) => stName(a).localeCompare(stName(b))).slice(0, 100)
       .forEach(x => box.append(el('button', { type: 'button', className: 'stres', textContent: stName(x), onclick: () => { selStation2 = x; $('stFind2').value = ''; box.textContent = ''; statsStationLabel2(); } })));
   });
   $('stChange2').addEventListener('click', () => { selStation2 = null; statsStationLabel2(); $('stFind2').focus(); });
