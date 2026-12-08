@@ -16,6 +16,9 @@
 //  GET /net?src=metar&la=&lo=|ch|at   altre reti di stazioni in formato comune (METAR per tessere di 10°, Svizzera, Austria)
 //  GET /radpt?lat=&lon=     radar DPC nel punto: riflettività (dBZ) e intensità di pioggia (mm/h), per neve e grandine
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
+//  GET /anno?id=&y=      riepilogo mensile di un anno della stazione (Anno.php), per le classifiche
+//  GET /stlist?p=N       pagina N dell'elenco di tutte le stazioni Meteo4 (Stazioni.php)
+//  GET /rk?y=  /rkstep?y=   classifica dell'anno in corso salvata in ARCHIVE (rk:ANNO); rkstep la aggiorna 25 stazioni alla volta
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
 //                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
@@ -168,6 +171,72 @@ function monthFull(ctx, id, y, m) {
       return json({ id, y, m, days, years });
     } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
   });
+}
+// ===== CLASSIFICHE: riepilogo annuale di una stazione (pagina Anno.php) =====
+// per mese: [T min più bassa, media delle T min, T min più alta, T media, T max più bassa, media delle T max, T max più alta, pioggia]
+// mesi senza dati = null; years: anni con dati della stazione ("Visualizza Anno")
+function parseAnno(html, id, y) {
+  const m = Array(12).fill(null);
+  for (const c of rowsOf(html)) {
+    if (c.length < 9 || !/^\d{1,2}$/.test(c[0])) continue;
+    const k = +c[0]; if (k < 1 || k > 12) continue;
+    const v = c.slice(1, 9).map(fnum);
+    if (v.every(x => x == null || x === 0)) continue;
+    m[k - 1] = v;
+  }
+  const txt = clean(html);
+  const h = txt.match(/Stazione\s+([A-Z]{2}-\d+)\s+-\s+(.+?)\s+-\s+([A-Z][A-Z' ]+?)(?:\s{1,}|$)/);
+  const ys = (txt.match(/Visualizza Anno\s*:?\s*((?:\d{4}\s*\*?\s*)+)/i) || [, ''])[1].match(/\d{4}/g) || [];
+  return { id, y, code: h ? h[1] : null, name: h ? h[2] : null, reg: h ? h[3].trim() : null, years: ys.map(Number), m };
+}
+function annoRes(ctx, id, y) {
+  const Y = +romeDate().slice(0, 4);
+  return cached(ctx, `anno1:${id}:${y}`, y < Y ? 2592000 : 3 * 3600, async () => {
+    try { return json(parseAnno(await getText(`${BASE}Anno.php?IDStazione=${id}&Anno=${y}`), id, y)); }
+    catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+  });
+}
+// elenco di tutte le stazioni (anche spente) dalla pagina Stazioni.php, 20 per pagina
+function stList(ctx, pg) {
+  return cached(ctx, `stlist1:${pg}`, 7 * 86400, async () => {
+    try {
+      const html = await getText(`${BASE}Stazioni.php?pageNum_recStazioni=${pg}`);
+      const out = [];
+      for (const m of html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/gi)) {
+        const id = (m[1].match(/IDStazione=(\d+)/) || [])[1]; if (!id) continue;
+        const c = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(x => clean(x[1]));
+        out.push([+id, ...c.slice(0, 7)]);
+      }
+      const tot = (html.match(/totalRows_recStazioni=(\d+)/) || [])[1];
+      return json({ pg, tot: tot ? +tot : null, rows: out });
+    } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+  });
+}
+// classifica dell'anno in corso: in ARCHIVE "rk:ANNO" = {st: {id: [aggiornato ms, mesi]}}; ogni chiamata aggiorna fino a 25 stazioni
+async function rkStep(env, ctx, y) {
+  const Y = +romeDate().slice(0, 4), now = Date.now();
+  const raw = await env.ARCHIVE.get('rk:' + y);
+  const B = raw ? JSON.parse(raw) : { y, st: {} };
+  const src = await (await getData(ctx)).clone().json().catch(() => null);
+  if (!src) throw new Error('Meteo4 non raggiungibile');
+  const on = new Set((src.rete || []).map(s => +s.ID).filter(x => x > 0)), off = (src.reteoff || []).map(s => +s.ID).filter(x => x > 0);
+  const ids = [...new Set([...on, ...off])];
+  // anno in corso: stazioni attive ogni 6 ore, spente ogni settimana; anno passato: una volta dopo il 10 gennaio
+  const yEnd = Date.UTC(y + 1, 0, 10);
+  const due = id => { const e = B.st[id]; if (!e) return 0; if (y < Y) return e[0] < yEnd ? e[0] : Infinity; return e[0] + (on.has(id) ? 6 * 3600e3 : 7 * 86400e3) <= now ? e[0] : Infinity; };
+  const todo = ids.map(id => [id, due(id)]).filter(x => x[1] !== Infinity).sort((a, b) => a[1] - b[1]);
+  const batch = todo.slice(0, 25).map(x => x[0]);
+  let fetched = 0;
+  await Promise.all(batch.map(async id => {
+    try {
+      const html = await getText(`${BASE}Anno.php?IDStazione=${id}&Anno=${y}`);
+      const a = parseAnno(html, id, y); fetched++;
+      B.st[id] = [now, a.m.some(Boolean) ? a.m : null];
+    } catch (e) {}
+  }));
+  B.at = now;
+  if (fetched) await env.ARCHIVE.put('rk:' + y, JSON.stringify(B));
+  return { y, left: Math.max(0, todo.length - fetched), done: fetched, total: ids.length };
 }
 // ===== ALTRE RETI: METAR (mondo), SwissMetNet (Svizzera), TAWES (Austria), in un formato comune =====
 // st: { id, n: nome, lat, lon, alt, ts: ms, T, DP, UR, W: vento km/h, G: raffica km/h, D: direzione °, P: pressione al livello del mare hPa, R10: pioggia 10 min mm, raw }
@@ -458,6 +527,35 @@ export default {
       });
       const past = y < Y || (m && (y < Y || m < M));
       return json({ id, y, m: m || null, days, years, missing: parts.filter(x => !x).length }, 200, past ? 86400 : 900);
+    }
+
+    if (p === '/anno') {
+      const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10);
+      if (!(id > 0) || !(y >= 1985 && y <= 2100)) return json({ error: 'parametri non validi' }, 400, 0);
+      return withCors(await annoRes(ctx, id, y));
+    }
+
+    if (p === '/stlist') {
+      const pg = parseInt(url.searchParams.get('p'), 10);
+      if (!(pg >= 0 && pg < 200)) return json({ error: 'parametri non validi' }, 400, 0);
+      return withCors(await stList(ctx, pg));
+    }
+
+    if (p === '/rk') {
+      // classifica annuale (anno in corso o successivi): riepiloghi mensili di tutte le stazioni
+      const y = parseInt(url.searchParams.get('y'), 10);
+      if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
+      if (!(y >= 2026 && y <= 2100)) return json({ error: 'parametri non validi' }, 400, 0);
+      const v = await env.ARCHIVE.get('rk:' + y);
+      return new Response(v || `{"y":${y},"st":{}}`, { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' } });
+    }
+
+    if (p === '/rkstep') {
+      // aggiorna un pezzo della classifica dell'anno (fino a 25 stazioni per chiamata)
+      const y = parseInt(url.searchParams.get('y'), 10), Y = +romeDate().slice(0, 4);
+      if (!env.ARCHIVE) return json({ error: 'archivio non configurato' }, 501, 0);
+      if (!(y >= 2026 && (y === Y || y === Y - 1))) return json({ error: 'anno non aggiornabile' }, 400, 0);
+      try { return json(await rkStep(env, ctx, y), 200, 0); } catch (e) { return json({ error: String(e.message || e) }, 502, 0); }
     }
 
     if (p === '/ytd') {
