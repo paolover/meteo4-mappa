@@ -717,7 +717,7 @@ function ytdBox(st, ll){
         el('b', { textContent: pct + '%' }), ' della media dello stesso periodo (' + n.toDate + ' mm, ' + (diff >= 0 ? '+' : '') + diff + ' mm)', el('br'),
         'Media annua: ' + n.annual + ' mm · finora ' + Math.round(tot / n.annual * 100) + '% dell\'anno'
       ]));
-      box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 stimata da rianalisi ERA5-Land (griglia di circa 10 km), non dalla stazione: in montagna e con i temporali può differire.' }));
+      box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ', non misurata dalla stazione: in montagna e con i temporali può differire.' }));
     } else box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 non disponibile in questo momento' }));
     const miss = j.through - j.days;
     if (miss > 3) box.append(el('div', { className: 'src', textContent: `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.` }));
