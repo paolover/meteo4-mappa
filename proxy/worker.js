@@ -11,7 +11,7 @@
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
-//  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (ERA5-Land)
+//  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (CERRA)
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -146,13 +146,18 @@ function monthRes(ctx, id, y, m) {
   });
 }
 const romeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-// media 1991-2020 della pioggia annua e di quella dal 1° gennaio al giorno prima di oggi, da ERA5-Land (Open-Meteo, griglia ~10 km)
+// media 1991-2020 della pioggia annua e di quella dal 1° gennaio al giorno prima di oggi, dalla rianalisi europea CERRA (Open-Meteo, griglia ~5 km; ERA5 se CERRA non ha dati)
 async function normals(ctx, lat, lon, M, D) {
   const la = lat.toFixed(1), lo = lon.toFixed(1);
-  const r = await cached(ctx, `norm:${la},${lo}`, 30 * 86400, async () => {
-    const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=era5_land&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
-    if (!up.ok) return new Response('errore', { status: 502 });
-    const d = (await up.json()).daily;
+  const r = await cached(ctx, `norm2:${la},${lo}`, 30 * 86400, async () => {
+    let d = null, model = '';
+    for (const m of ['cerra', 'era5']) {
+      const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=${m}&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
+      if (!up.ok) continue;
+      const dd = (await up.json()).daily;
+      if (dd && dd.precipitation_sum && dd.precipitation_sum.some(v => v != null)) { d = dd; model = m; break; }
+    }
+    if (!d) return new Response('errore', { status: 502 });   // non va in cache
     // somma per anno e per giorno dell'anno (mese*100+giorno), così il confronto vale anche negli anni bisestili
     const byMd = {}, years = {};
     d.time.forEach((t, i) => {
@@ -162,13 +167,13 @@ async function normals(ctx, lat, lon, M, D) {
     });
     const n = Object.keys(years).length;
     const md = Object.fromEntries(Object.entries(byMd).map(([k, v]) => [k, Math.round(v / n * 100) / 100]));
-    return json({ annual: Math.round(Object.values(years).reduce((a, b) => a + b, 0) / n), md, n }, 200, 30 * 86400);
+    return json({ annual: Math.round(Object.values(years).reduce((a, b) => a + b, 0) / n), md, n, model }, 200, 30 * 86400);
   });
   if (!r.ok) return null;
   const j = await r.clone().json(), lim = M * 100 + D;
   let toDate = 0;
   for (const [k, v] of Object.entries(j.md)) if (+k < lim) toDate += v;
-  return { annual: j.annual, toDate: Math.round(toDate), years: j.n, src: 'ERA5-Land 1991-2020' };
+  return { annual: j.annual, toDate: Math.round(toDate), years: j.n, src: (j.model === 'cerra' ? 'CERRA' : 'ERA5') + ' 1991-2020' };
 }
 
 const QC_KEY = 'qc:state', H = 3600e3;
@@ -306,11 +311,11 @@ export default {
     }
 
     if (p === '/ytd') {
-      // pioggia dal 1° gennaio (dati giornalieri Meteo4, oggi escluso) e media 1991-2020 dello stesso periodo (ERA5-Land, Open-Meteo)
+      // pioggia dal 1° gennaio (dati giornalieri Meteo4, oggi escluso) e media 1991-2020 dello stesso periodo (rianalisi CERRA, Open-Meteo)
       const id = parseInt(url.searchParams.get('id'), 10), lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
       if (!(id > 0) || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'parametri non validi' }, 400, 0);
       const today = romeDate(), [Y, M, D] = today.split('-').map(Number);
-      const res = await cached(ctx, `ytd:${id}:${today}`, 3 * 3600, async () => {
+      const res = await cached(ctx, `ytd2:${id}:${today}`, 3 * 3600, async () => {
         const months = await Promise.all(Array.from({ length: M }, (_, i) => monthRes(ctx, id, Y, i + 1).then(r => r.ok ? r.json() : null).catch(() => null)));
         let rain = 0, days = 0;
         months.forEach((mo, i) => {
