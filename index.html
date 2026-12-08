@@ -994,9 +994,10 @@ function wxDecorate(host, st, ll, opt = {}){
       if (!reduceMotion){ fx = fx || precipFx(host); fx.set(p.k, precipAmount(p)); }
     } else if (fx) fx.set('rain', 0);
     if (stormTxt){ sb.textContent = p ? '⚡ Fulmini entro 15 km' + stormTxt.dist : stormTxt.main + stormTxt.dist; bar.append(sb); }
-    upd();
+    if (ready) upd();                                // la prima volta la scheda non è ancora nel popup: niente aggiornamento (eviterebbe un ciclo infinito)
   };
-  show();
+  let ready = false;
+  show(); ready = true;
   if (!ll) return;
   const inItaly = ll.lat > 35.5 && ll.lat < 47.6 && ll.lng > 6 && ll.lng < 19;
   if (inItaly && proxyBase()) fetchT(proxyBase() + `radpt?lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}`, 15000).then(r => r.json()).then(j => {
