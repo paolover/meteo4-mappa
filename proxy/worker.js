@@ -226,8 +226,8 @@ const romeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome
 async function normals(ctx, lat, lon, M, D, alt) {
   // coordinate della stazione (non arrotondate al decimo: in montagna 5 km spostano su un crinale) e quota della stazione:
   // con cell_selection=land Open-Meteo sceglie tra le celle vicine quella di quota simile
-  const la = lat.toFixed(2), lo = lon.toFixed(2), el = isFinite(alt) && alt > -50 && alt < 5000 ? Math.round(alt / 25) * 25 : null;
-  const r = await cached(ctx, `norm3:${la},${lo},${el}`, 30 * 86400, async () => {
+  const la = lat.toFixed(3), lo = lon.toFixed(3), el = isFinite(alt) && alt > -50 && alt < 5000 ? Math.round(alt / 25) * 25 : null;
+  const r = await cached(ctx, `norm4:${la},${lo},${el}`, 30 * 86400, async () => {
     let d = null, model = '';
     for (const m of ['cerra', 'era5']) {
       const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}${el != null ? '&elevation=' + el : ''}&cell_selection=land&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=${m}&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
