@@ -1,6 +1,6 @@
 // Service worker: avvio rapido (app servita subito dalla copia salvata, aggiornata in background)
 // e funzionamento anche senza rete.
-const CACHE = 'meteo4-v51';
+const CACHE = 'meteo4-v52';
 const SHELL = [
   './',
   './index.html',

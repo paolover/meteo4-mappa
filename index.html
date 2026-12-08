@@ -2807,6 +2807,7 @@ function locate(auto){
     const ll = L.latLng(p.coords.latitude, p.coords.longitude);
     const inItaly = CONFIG.ITALY.contains(ll);
     if (auto && !inItaly) return;                       // all'apertura si centra solo se sei in Italia
+    if (auto && map.__moved) return;                     // nel frattempo la mappa è stata spostata (radar estero, ricerca, eventi...): non riportarla indietro
     if (me) map.removeLayer(me);
     me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1, pane: 'stations', interactive: false }).addTo(map);
     map.setView(ll, auto ? 10 : Math.max(map.getZoom(), 12), { animate: !auto });
@@ -2822,6 +2823,8 @@ function locate(auto){
     navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
 }
+// qualunque spostamento dopo l'apertura (dito, ricerca, radar estero...) annulla il centraggio automatico sulla posizione
+map.once('movestart zoomstart', () => { map.__moved = true; });
 $('locate').addEventListener('click', () => locate(false));
 const dlg = $('dlg');
 // bandiera: passa all'inglese (🇬🇧) o torna all'italiano (🇮🇹); la scelta resta salvata
