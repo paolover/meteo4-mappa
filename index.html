@@ -88,6 +88,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 /* micro radar */
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
+.histrow[hidden],.stin[hidden]{display:none}
 .statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
 .statsbox header div{display:flex;gap:6px;align-items:center}
 .stsub{margin:0 0 8px;color:var(--muted);font-size:13px}
@@ -1483,6 +1484,15 @@ const ST_COLS = ['T min', 'T med', 'T max', 'UR min', 'UR max', 'PR min', 'PR ma
 const ST_UNIT = ['°C', '°C', '°C', '%', '%', 'hPa', 'hPa', '°C', '°C', 'mm', 'cm'];
 const ST_DEC = [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1];
 const MESI_CAP = MESI_IT.map(m => m[0].toUpperCase() + m.slice(1));
+// valori plausibili per ogni colonna: fuori da qui il dato dell'archivio è un errore (es. zeri, gradi Fahrenheit)
+const ST_RANGE = [[-40, 45], [-35, 42], [-35, 50], [1, 100], [1, 100], [920, 1065], [920, 1065], [-45, 35], [-45, 35], [0, 600], [0, 400]];
+function stClean(v, cnt){
+  const o = v.map((x, i) => x == null || isNaN(x) ? null : (x < ST_RANGE[i][0] || x > ST_RANGE[i][1]) ? (cnt.n++, null) : x);
+  if (o[0] != null && o[2] != null && o[0] > o[2] + 0.1){ cnt.n += 3; o[0] = o[1] = o[2] = null; }
+  if (o[3] != null && o[4] != null && o[3] > o[4]){ cnt.n += 2; o[3] = o[4] = null; }
+  if (o[5] != null && o[6] != null && o[5] > o[6]){ cnt.n += 2; o[5] = o[6] = null; }
+  return o;
+}
 const fmtD = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 const stFmt = (v, i) => v == null || isNaN(v) ? '–' : (+v).toFixed(ST_DEC[i]).replace('.', ',');
 function statsStationLabel(){
@@ -1547,8 +1557,8 @@ async function runStats(){
   if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per leggere l\'archivio'; return; }
   $('stGo').disabled = true; info.textContent = 'Lettura dell\'archivio Meteo4…';
   try {
-    const days = [];
-    const add = j => { for (const [md, v] of Object.entries(j.days || {})) days.push({ d: j.y + '-' + md, v }); };
+    const days = [], cnt = { n: 0 };
+    const add = j => { for (const [md, v] of Object.entries(j.days || {})) days.push({ d: j.y + '-' + md, v: stClean(v, cnt) }); };
     let reqs = per.reqs, years = [];
     if (!reqs){
       const now = new Date(), first = await statsFetch(id, now.getFullYear(), now.getMonth() + 1);
@@ -1563,7 +1573,7 @@ async function runStats(){
     const sel = days.filter(o => o.d >= per.from && o.d <= per.to).sort((a, b) => a.d < b.d ? -1 : 1);
     if (!sel.length){ info.textContent = 'Nessun dato nell\'archivio Meteo4 per questo periodo'; return; }
     if (per.kind === 'all') per.label = `Da sempre (${fmtD(sel[0].d)} – ${fmtD(sel[sel.length - 1].d)})`;
-    statsRes = { x, per, days: sel };
+    statsRes = { x, per, days: sel, bad: cnt.n };
     info.textContent = '';
     showStats();
   } catch(e){ info.textContent = 'Archivio non raggiungibile: riprova tra poco'; }
@@ -1660,7 +1670,7 @@ function showStats(){
     if (br && br.chart.length > 1){ const cv = statsChart(br.chart); cv.className = 'stchart'; box.append(cv); }
     if (br) box.append(el('div', { className: 'stscroll' }, [el('table', { className: 'sttab small' }, [el('tr', {}, br.head.map(t => el('th', { textContent: t }))), ...br.rows.map(r => el('tr', {}, r.map(t => el('td', { textContent: t }))))])]));
   }
-  box.append(el('p', { className: 'src', textContent: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' }));
+  box.append(el('p', { className: 'src', textContent: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' + (statsRes.bad ? ` Esclusi ${statsRes.bad} valori fuori scala (errori di registrazione nell'archivio).` : '') }));
   $('statsBox').hidden = false; openFly(null);
 }
 // PDF con jsPDF (caricato solo quando serve)
@@ -1692,7 +1702,7 @@ async function statsPdf(){
     } else {
       doc.autoTable({ startY: y, head: [['Parametro', 'Media', 'Minimo', 'Massimo']], headStyles: head, styles: { fontSize: 9 },
         body: sum.rows.map(r => [r.n, stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i], stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' +' + (r.min.n - 1) : '') + ')', stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' +' + (r.max.n - 1) : '') + ')']) });
-      doc.autoTable({ startY: doc.lastAutoTable.finalY + 4, body: sum.extra, styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } } });
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 4, body: sum.extra.map(r => r.map(t => t.replace(/≥/g, '>=').replace(/≤/g, '<='))), styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } } });
       y = doc.lastAutoTable.finalY + 5;
       if (br && br.chart.length > 1){
         const cv = statsChart(br.chart, 760, 280), iw = PW - 28, ih = iw * 280 / 760;
@@ -1702,7 +1712,7 @@ async function statsPdf(){
       if (br) doc.autoTable({ startY: y, head: [br.head], body: br.rows, headStyles: { ...head, fontSize: 7 }, styles: { fontSize: 7, cellPadding: 1.2, halign: 'right' }, columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } } });
     }
     const pages = doc.getNumberOfPages();
-    for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('Dati: archivio della rete Meteo4 (www.meteo4.com) · pagina ' + i + ' di ' + pages, 14, 290); }
+    for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('Dati: archivio della rete Meteo4 (www.meteo4.com)' + (statsRes.bad ? ' · esclusi ' + statsRes.bad + ' valori fuori scala' : '') + ' · pagina ' + i + ' di ' + pages, 14, 290); }
     const safe = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_');
     doc.save(`Statistiche_${safe(x.st._name)}_${safe(per.label)}.pdf`);
   } catch(e){ alert('Non è stato possibile creare il PDF: controlla la connessione e riprova.'); }
