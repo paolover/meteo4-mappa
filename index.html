@@ -979,7 +979,7 @@ const precipAmount = p => p.k === 'hail' ? 45 : p.k === 'snow' ? ({ debole: 25, 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 function stormSky(host, before, still){
-  const svg = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'none', class: 'wxsky' + (still ? ' still' : ''), 'aria-hidden': 'true' });
+  const svg = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'xMidYMid slice', class: 'wxsky' + (still ? ' still' : ''), 'aria-hidden': 'true' });
   const defs = svgEl('defs', {}), gr = svgEl('linearGradient', { id: 'skyg', x1: 0, y1: 0, x2: 0, y2: 1 });
   gr.append(svgEl('stop', { offset: '0', 'stop-color': '#1b1f2a' }), svgEl('stop', { offset: '1', 'stop-color': '#3a4152' }));
   const glow = svgEl('filter', { id: 'boltglow', x: '-50%', y: '-50%', width: '200%', height: '200%' });
@@ -987,8 +987,17 @@ function stormSky(host, before, still){
   const mg = svgEl('feMerge', {}); mg.append(svgEl('feMergeNode', { in: 'b' }), svgEl('feMergeNode', { in: 'SourceGraphic' })); glow.append(mg);
   defs.append(gr, glow); svg.append(defs, svgEl('rect', { x: 0, y: 0, width: 300, height: 72, fill: 'url(#skyg)' }));
   // due strati di nuvole (cerchi sovrapposti) che scorrono a velocità diverse
-  const layer = (y, r, col, cls) => { const g = svgEl('g', { class: cls }); for (let x = -40; x < 640; x += r * 1.3) g.append(svgEl('circle', { cx: x, cy: y + Math.sin(x) * 4, r: r * (0.8 + 0.4 * Math.abs(Math.sin(x * 1.7))), fill: col })); return g; };
-  svg.append(layer(18, 22, '#2b3140', 'cl1'), layer(30, 17, '#454d60', 'cl2'));
+  // nuvole a cumulo: cerchi di misure diverse, più chiari in alto e scuri alla base
+  const layer = (y, r, top, base, cls, seed) => {
+    const g = svgEl('g', { class: cls });
+    for (let x = -60, i = 0; x < 660; i++){
+      const k = 0.65 + 0.7 * Math.abs(Math.sin((i + seed) * 2.39)), rr = r * k;
+      g.append(svgEl('circle', { cx: x, cy: y - rr * 0.35, r: rr, fill: top }), svgEl('circle', { cx: x + rr * 0.2, cy: y + rr * 0.25, r: rr * 0.85, fill: base }));
+      x += rr * 1.25;
+    }
+    return g;
+  };
+  svg.append(layer(20, 20, '#4a5266', '#2a2f3c', 'cl1', 1), layer(34, 15, '#5b6378', '#353b4a', 'cl2', 4));
   const bolt = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fff8d6', 'stroke-width': '3', 'stroke-linejoin': 'round', filter: 'url(#boltglow)', points: '' });
   const branch = svgEl('polyline', { class: 'bolt', fill: 'none', stroke: '#fff8d6', 'stroke-width': '1.8', 'stroke-linejoin': 'round', filter: 'url(#boltglow)', points: '' });
   svg.append(bolt, branch);
