@@ -11,6 +11,7 @@
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
+//  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (ERA5-Land)
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -127,6 +128,49 @@ async function archiveYesterday(env) {
 
 /* ===== CONTROLLO QUALITÀ: sensori bloccati ===== */
 // per ogni stazione si ricorda l'ultimo valore e da quando non cambia; uno stato piccolo, una scrittura KV all'ora
+// dati giornalieri di un mese dal database Meteo4 (pagina Month.php), in cache: 30 giorni per i mesi passati, un'ora per il mese in corso
+function monthRes(ctx, id, y, m) {
+  const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
+  return cached(ctx, `month2:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
+    try {
+      const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
+      const days = {};
+      for (const c of rowsOf(html)) {
+        if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
+        const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
+        if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
+        days[+c[0]] = v;
+      }
+      return json({ id, y, m, days });
+    } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+  });
+}
+const romeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+// media 1991-2020 della pioggia annua e di quella dal 1° gennaio al giorno prima di oggi, da ERA5-Land (Open-Meteo, griglia ~10 km)
+async function normals(ctx, lat, lon, M, D) {
+  const la = lat.toFixed(1), lo = lon.toFixed(1);
+  const r = await cached(ctx, `norm:${la},${lo}`, 30 * 86400, async () => {
+    const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=era5_land&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
+    if (!up.ok) return new Response('errore', { status: 502 });
+    const d = (await up.json()).daily;
+    // somma per anno e per giorno dell'anno (mese*100+giorno), così il confronto vale anche negli anni bisestili
+    const byMd = {}, years = {};
+    d.time.forEach((t, i) => {
+      const v = d.precipitation_sum[i]; if (v == null) return;
+      const y = t.slice(0, 4), md = +t.slice(5, 7) * 100 + +t.slice(8, 10);
+      years[y] = (years[y] || 0) + v; byMd[md] = (byMd[md] || 0) + v;
+    });
+    const n = Object.keys(years).length;
+    const md = Object.fromEntries(Object.entries(byMd).map(([k, v]) => [k, Math.round(v / n * 100) / 100]));
+    return json({ annual: Math.round(Object.values(years).reduce((a, b) => a + b, 0) / n), md, n }, 200, 30 * 86400);
+  });
+  if (!r.ok) return null;
+  const j = await r.clone().json(), lim = M * 100 + D;
+  let toDate = 0;
+  for (const [k, v] of Object.entries(j.md)) if (+k < lim) toDate += v;
+  return { annual: j.annual, toDate: Math.round(toDate), years: j.n, src: 'ERA5-Land 1991-2020' };
+}
+
 const QC_KEY = 'qc:state', H = 3600e3;
 const QC_DIRS = new Set(['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW']);
 let qcCheckedAt = 0;
@@ -258,19 +302,28 @@ export default {
     if (p === '/month') {
       const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
       if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
-      const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
-      const res = await cached(ctx, `month2:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
-        try {
-          const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
-          const days = {};
-          for (const c of rowsOf(html)) {
-            if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
-            const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
-            if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
-            days[+c[0]] = v;
+      return withCors(await monthRes(ctx, id, y, m));
+    }
+
+    if (p === '/ytd') {
+      // pioggia dal 1° gennaio (dati giornalieri Meteo4, oggi escluso) e media 1991-2020 dello stesso periodo (ERA5-Land, Open-Meteo)
+      const id = parseInt(url.searchParams.get('id'), 10), lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+      if (!(id > 0) || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'parametri non validi' }, 400, 0);
+      const today = romeDate(), [Y, M, D] = today.split('-').map(Number);
+      const res = await cached(ctx, `ytd:${id}:${today}`, 3 * 3600, async () => {
+        const months = await Promise.all(Array.from({ length: M }, (_, i) => monthRes(ctx, id, Y, i + 1).then(r => r.ok ? r.json() : null).catch(() => null)));
+        let rain = 0, days = 0;
+        months.forEach((mo, i) => {
+          if (!mo || !mo.days) return;
+          for (const [d, v] of Object.entries(mo.days)) {
+            if (i + 1 === M && +d >= D) continue;                 // oggi lo aggiunge l'app con il dato in tempo reale
+            if (v[3] != null) { rain += v[3]; days++; }
           }
-          return json({ id, y, m, days });
-        } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+        });
+        const doy = Math.round((Date.UTC(Y, M - 1, D) - Date.UTC(Y, 0, 1)) / 864e5);   // giorni completi trascorsi
+        let normal = null;
+        try { normal = await normals(ctx, lat, lon, M, D); } catch (e) {}
+        return json({ id, y: Y, through: doy, days, rain: Math.round(rain * 10) / 10, normal });
       });
       return withCors(res);
     }
