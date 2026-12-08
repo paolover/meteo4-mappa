@@ -937,6 +937,31 @@ function wxDecorate(host, st, ll, opt = {}){
 }
 /* ===== PIOGGIA DAL 1° GENNAIO E MEDIA 1991-2020 ===== */
 const ytdCache = new Map();
+// media della pioggia calcolata dall'archivio della stazione stessa: anni completi (almeno 335 giorni con dato, totale tra 300 e 4000 mm),
+// al massimo gli ultimi 20; tenuta 30 giorni sul dispositivo. Serve almeno 3 anni, altrimenti si usa la rianalisi.
+async function stationNormal(id){
+  const k = 'stnorm:' + id;
+  try { const c = JSON.parse(localStorage.getItem(k)); if (c && Date.now() - c.at < 30 * 864e5) return c.ok ? c : null; } catch(e){}
+  const now = new Date(), Y = now.getFullYear();
+  const first = await statsFetch(id, Y, now.getMonth() + 1);
+  const years = (first.years || []).filter(y => y < Y).sort((a, b) => b - a).slice(0, 20);
+  const totals = [], byMd = {};
+  const q = years.slice();
+  const work = async () => { while (q.length){ const y = q.shift(); let j; try { j = await statsFetch(id, y); } catch(e){ continue; }
+    const cnt = { n: 0 }, rain = Object.entries(j.days || {}).map(([md, v]) => [md, stClean(v, cnt)[9]]).filter(x => x[1] != null);
+    const tot = rain.reduce((a, x) => a + x[1], 0);
+    if (rain.length < 335 || tot < 300 || tot > 4000) continue;
+    totals.push({ y, tot }); for (const [md, v] of rain){ const key = md.replace('-', ''); byMd[key] = (byMd[key] || 0) + v; } } };
+  await Promise.all([work(), work(), work()]);
+  const r = { at: Date.now(), ok: totals.length >= 3 };
+  if (r.ok){
+    r.n = totals.length; r.y0 = Math.min(...totals.map(t => t.y)); r.y1 = Math.max(...totals.map(t => t.y));
+    r.annual = Math.round(totals.reduce((a, t) => a + t.tot, 0) / r.n);
+    r.md = Object.fromEntries(Object.entries(byMd).map(([key, v]) => [key, Math.round(v / r.n * 100) / 100]));
+  }
+  try { localStorage.setItem(k, JSON.stringify(r)); } catch(e){}
+  return r.ok ? r : null;
+}
 function ytdBox(st, ll){
   const id = parseInt(st.ID, 10), box = el('div', { className: 'ytd' });
   if (!(id > 0) || !ll || !proxyBase()) return '';
@@ -945,6 +970,7 @@ function ytdBox(st, ll){
     box.textContent = '';
     if (!j || j.error){ box.append(el('div', { className: 'src', textContent: 'Pioggia dal 1° gennaio non disponibile' })); return; }
     const todayR = num(st.RAIN) || 0, tot = Math.round((j.rain + todayR) * 10) / 10, n = j.normal;
+    if (j.pending){ box.append(el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm' })]), el('div', { className: 'src', textContent: 'Calcolo della media della stazione…' })); return; }
     const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm' })]);
     box.append(head);
     if (n && n.toDate > 0){
@@ -959,8 +985,8 @@ function ytdBox(st, ll){
         el('b', { textContent: pct + '%' }), ' della media dello stesso periodo (' + n.toDate + ' mm, ' + (diff >= 0 ? '+' : '') + diff + ' mm)', el('br'),
         'Media annua: ' + n.annual + ' mm · finora ' + Math.round(tot / n.annual * 100) + '% dell\'anno'
       ]));
-      box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ', non misurata dalla stazione: in montagna e con i temporali può differire.' }));
-    } else box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 non disponibile in questo momento' }));
+      box.append(el('div', { className: 'src', textContent: n.station ? `Media della stazione: ${n.n} anni completi tra il ${n.y0} e il ${n.y1}, dall'archivio Meteo4.` : 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ': la stazione non ha almeno 3 anni completi in archivio. Non è misurata dalla stazione: in montagna e con i temporali può differire.' }));
+    } else box.append(el('div', { className: 'src', textContent: 'Media della pioggia non disponibile in questo momento' }));
     const miss = j.through - j.days;
     if (miss > 3) box.append(el('div', { className: 'src', textContent: `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.` }));
   };
@@ -968,7 +994,24 @@ function ytdBox(st, ll){
   if (c) draw(c);
   else {
     box.append(el('div', { className: 'src', textContent: 'Calcolo della pioggia dal 1° gennaio…' }));
-    fetchT(proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}` + (num(st.Altezza) != null ? '&alt=' + num(st.Altezza) : ''), 45000).then(r => r.json()).then(j => { if (!j.error) ytdCache.set(key, j); draw(j); refreshPopup(); }).catch(() => { draw(null); refreshPopup(); });
+    const base = proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}` + (num(st.Altezza) != null ? '&alt=' + num(st.Altezza) : '');
+    (async () => {
+      try {
+        const j = await (await fetchT(base, 45000)).json();
+        if (j.error){ draw(j); refreshPopup(); return; }
+        draw({ ...j, pending: true }); refreshPopup();
+        // prima la media della stazione stessa, poi (se non basta l'archivio) la rianalisi
+        let sn = null; try { sn = await stationNormal(id); } catch(e){}
+        if (sn){
+          const now = new Date(), lim = String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+          let toDate = 0; for (const [k, v] of Object.entries(sn.md)) if (k < lim) toDate += v;
+          j.normal = { annual: sn.annual, toDate: Math.round(toDate), station: true, n: sn.n, y0: sn.y0, y1: sn.y1 };
+        } else {
+          try { const k2 = await (await fetchT(base + '&norm=1', 45000)).json(); j.normal = k2.normal; } catch(e){ j.normal = null; }
+        }
+        ytdCache.set(key, j); draw(j); refreshPopup();
+      } catch(e){ draw(null); refreshPopup(); }
+    })();
   }
   return box;
 }
