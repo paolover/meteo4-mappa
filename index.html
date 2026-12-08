@@ -165,7 +165,17 @@ body.rainon .legend .rb{display:inline}
 .card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card tr.sel td{background:#eef6f6}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
-.card .qcw{margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#fff4e0;color:#7a4b00;font-size:12px}
+.card .ytd{margin:6px 8px 8px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px}
+.ytd .ytdh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ytd .ytdh b{font-size:15px}
+.ytdbar{position:relative;height:10px;margin:7px 0 5px;border-radius:5px;background:transparent;overflow:visible}
+.ytdbar .ann{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#d5dde2}
+.ytdbar .now{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#1e88e5}
+.ytdbar .now.dry{background:#e08a1e}.ytdbar .now.wet{background:#1546a0}
+.ytdbar .mark{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#14161a}
+.ytd .ytdt{line-height:1.4}
+.ytd .src{font-size:11px;color:var(--muted);margin-top:4px}
+.qcw{margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#fff4e0;color:#7a4b00;font-size:12px}
 .card .qcw b{display:block;font-size:12px;margin-bottom:2px}
 .card .qcw ul{margin:0;padding-left:16px}
 .card .rainline{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:6px 8px 2px;padding:6px 8px;border-radius:8px;background:#e3f0fb;color:#0d47a1;font-size:13px}
@@ -677,10 +687,48 @@ function card(st, full, off, q, ll){
     qcOn && st._qc && st._qc.size ? el('div', { className: 'qcw' }, [el('b', { textContent: 'Controllo qualità: dati esclusi' }), el('ul', {}, [...st._qc].map(c => el('li', { textContent: QC_TEXT[c] || c })))]) : '',
     el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
       num(st.RAINR) > 0 ? el('small', { textContent: 'sta piovendo: ' + fmt(st.RAINR, 'mm/h') }) : '']),
+    full && !off ? ytdBox(st, ll) : '',
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
     foot,
     full ? actions(st, ll) : ''
   ]);
+}
+/* ===== PIOGGIA DAL 1° GENNAIO E MEDIA 1991-2020 ===== */
+const ytdCache = new Map();
+function ytdBox(st, ll){
+  const id = parseInt(st.ID, 10), box = el('div', { className: 'ytd' });
+  if (!(id > 0) || !ll || !proxyBase()) return '';
+  const key = id + ':' + new Date().toDateString();
+  const draw = j => {
+    box.textContent = '';
+    if (!j || j.error){ box.append(el('div', { className: 'src', textContent: 'Pioggia dal 1° gennaio non disponibile' })); return; }
+    const todayR = num(st.RAIN) || 0, tot = Math.round((j.rain + todayR) * 10) / 10, n = j.normal;
+    const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' mm' })]);
+    box.append(head);
+    if (n && n.toDate > 0){
+      const pct = Math.round(tot / n.toDate * 100), diff = Math.round(tot - n.toDate);
+      const scale = Math.max(n.annual, tot) * 1.05;
+      const bar = el('div', { className: 'ytdbar', title: 'Barra: pioggia caduta; tacca: media dello stesso periodo; fondo: media annua' }, [
+        el('div', { className: 'ann', style: `width:${n.annual / scale * 100}%` }),
+        el('div', { className: 'now' + (pct < 80 ? ' dry' : pct > 120 ? ' wet' : ''), style: `width:${Math.min(100, tot / scale * 100)}%` }),
+        el('div', { className: 'mark', style: `left:${n.toDate / scale * 100}%` })
+      ]);
+      box.append(bar, el('div', { className: 'ytdt' }, [
+        el('b', { textContent: pct + '%' }), ' della media dello stesso periodo (' + n.toDate + ' mm, ' + (diff >= 0 ? '+' : '') + diff + ' mm)', el('br'),
+        'Media annua: ' + n.annual + ' mm · finora ' + Math.round(tot / n.annual * 100) + '% dell\'anno'
+      ]));
+      box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 stimata da rianalisi ERA5-Land (griglia di circa 10 km), non dalla stazione: in montagna e con i temporali può differire.' }));
+    } else box.append(el('div', { className: 'src', textContent: 'Media 1991-2020 non disponibile in questo momento' }));
+    const miss = j.through - j.days;
+    if (miss > 3) box.append(el('div', { className: 'src', textContent: `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.` }));
+  };
+  const c = ytdCache.get(key);
+  if (c) draw(c);
+  else {
+    box.append(el('div', { className: 'src', textContent: 'Calcolo della pioggia dal 1° gennaio…' }));
+    fetchT(proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}`, 45000).then(r => r.json()).then(j => { if (!j.error) ytdCache.set(key, j); draw(j); refreshPopup(); }).catch(() => { draw(null); refreshPopup(); });
+  }
+  return box;
 }
 /* ===== PREVISIONE 7 GIORNI E STORICO ===== */
 const FC_ICON = { sun: '☀️', fewcl: '🌤️', partly: '⛅', cloud: '☁️', fog: '🌫️', rain: '🌧️', showers: '🌦️', storm: '⛈️', snow: '🌨️', sleet: '🌨️' };
