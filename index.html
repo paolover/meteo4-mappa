@@ -89,6 +89,15 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
 .histrow[hidden],.stin[hidden]{display:none}
+.card{position:relative}
+.wxfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;border-radius:inherit}
+.wxflash{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;border-radius:inherit;background:radial-gradient(ellipse at 50% 0%,rgba(225,235,255,.95),rgba(190,210,255,.35) 55%,rgba(255,255,255,0) 80%)}
+.card.lit{box-shadow:0 0 0 2px rgba(170,190,255,.8),0 0 24px rgba(160,185,255,.75)}
+.wxbar{margin:6px 8px 0;display:flex;flex-direction:column;gap:4px}
+.wxbar:empty{display:none}
+.wxb{padding:6px 10px;border-radius:8px;font-weight:600;font-size:13px}
+.wxb.rain{background:#e3f0fd;color:#0d47a1}
+.wxb.storm{background:#ede7f6;color:#4a148c}
 .statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
 .statsbox header div{display:flex;gap:6px;align-items:center}
 .stsub{margin:0 0 8px;color:var(--muted);font-size:13px}
@@ -729,7 +738,7 @@ function card(st, full, off, q, ll){
     if (st.Strumentazione) foot.append(el('div', { textContent: decode(st.Strumentazione) }));
     const u = safeUrl(st.Web); if (u) foot.append(el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Sito della stazione ›' }));
   }
-  return el('div', { className: 'card' + (off ? ' off' : '') }, [
+  const root = el('div', { className: 'card' + (off ? ' off' : '') }, [
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
     qcOn && st._qc && st._qc.size ? el('div', { className: 'qcw' }, [el('b', { textContent: 'Controllo qualità: dati esclusi' }), el('ul', {}, [...st._qc].map(c => el('li', { textContent: QC_TEXT[c] || c })))]) : '',
@@ -740,7 +749,97 @@ function card(st, full, off, q, ll){
     foot,
     full ? actions(st, ll) : ''
   ]);
+  if (full && !off) wxDecorate(root, st, ll);
+  return root;
 }
+/* ===== PIOGGIA IN CORSO E TEMPORALI VICINI NELLA SCHEDA DELLA STAZIONE ===== */
+// fulmini dal Lightning Imager MTG (EUMETSAT): ritaglio di ~55 km attorno alla stazione per gli ultimi 4 intervalli di 5 minuti
+const stormCache = new Map();
+let liLatest = 0, liLatestAt = 0;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+async function liTime(){
+  if (liLatest && Date.now() - liLatestAt < 240e3) return liLatest;
+  const s = await (await fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 15000)).text();
+  const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
+  if (!m) throw new Error('tempo');
+  liLatest = Date.parse(m[1]); liLatestAt = Date.now(); return liLatest;
+}
+async function liFrame(lat, lon, t){
+  const N = 60, dLa = 0.25, dLo = 0.25 / Math.cos(lat * Math.PI / 180);
+  const u = 'https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=mtg_fd:li_afa&styles=&format=image/png&transparent=true&srs=EPSG:4326'
+    + `&bbox=${(lon - dLo).toFixed(4)},${(lat - dLa).toFixed(4)},${(lon + dLo).toFixed(4)},${(lat + dLa).toFixed(4)}&width=${N}&height=${N}&time=` + new Date(t).toISOString().replace('.000Z', 'Z');
+  const bmp = await createImageBitmap(await (await fetchT(u, 15000)).blob());
+  const c = document.createElement('canvas'); c.width = N; c.height = N;
+  const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+  const d = g.getImageData(0, 0, N, N).data, km = dLa * 2 * 111.2 / N, out = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (d[(y * N + x) * 4 + 3] > 60) out.push(Math.hypot(x - N / 2 + 0.5, y - N / 2 + 0.5) * km);
+  return out;
+}
+async function stormNear(ll){
+  const key = ll.lat.toFixed(2) + ',' + ll.lng.toFixed(2), c = stormCache.get(key);
+  if (c && Date.now() - c.at < 150e3) return c.r;
+  const t = await liTime();
+  const ds = await Promise.all([0, 1, 2, 3].map(i => liFrame(ll.lat, ll.lng, t - i * 3e5).catch(() => [])));
+  const recent = ds[0].concat(ds[1]), old = ds[2].concat(ds[3]);
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const near = recent.some(v => v <= 15);
+  const r = { near, min: recent.length ? Math.min(...recent) : null, approaching: near && mean(old) != null && mean(old) - mean(recent) >= 2, t };
+  stormCache.set(key, { at: Date.now(), r });
+  return r;
+}
+// pioggia che scende sopra la scheda, leggera per non coprire il testo
+function rainFx(host, rr){
+  const cv = el('canvas', { className: 'wxfx', ariaHidden: 'true' }); host.append(cv);
+  const g = cv.getContext('2d'), n = Math.max(18, Math.min(110, Math.round(18 + rr * 5))), drops = [];
+  const fit = () => { const w = host.clientWidth, h = host.clientHeight; if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } return [w, h]; };
+  let [W, H] = fit();
+  for (let i = 0; i < n; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 7 + Math.random() * 9, v: 4 + Math.random() * 4 });
+  const tick = () => {
+    if (!cv.isConnected) return;
+    [W, H] = fit();
+    g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(30,110,200,.26)'; g.lineWidth = 1.2; g.beginPath();
+    for (const p of drops){
+      g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.18, p.y + p.l);
+      p.y += p.v; p.x -= p.v * 0.18;
+      if (p.y > H){ p.y = -p.l; p.x = Math.random() * (W + 20); }
+    }
+    g.stroke();
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+// lampi: qualche bagliore breve e tenue ogni pochi secondi (mai più di 2 al secondo)
+function flashFx(host){
+  const fl = el('div', { className: 'wxflash', ariaHidden: 'true' }); host.append(fl);
+  const seq = [[0.5, 70], [0, 110], [0.3, 60], [0, 0]];
+  const strike = () => {
+    if (!fl.isConnected) return;
+    let i = 0;
+    const step = () => { if (!fl.isConnected) return; const [o, ms] = seq[i++]; fl.style.opacity = o; host.classList.toggle('lit', o > 0); if (i < seq.length) setTimeout(step, ms); };
+    step();
+    setTimeout(strike, 3500 + Math.random() * 5500);
+  };
+  setTimeout(strike, 600);
+}
+function wxDecorate(host, st, ll){
+  const rr = num(st.RAINR), raining = rr > 0;
+  const bar = el('div', { className: 'wxbar' });
+  host.insertBefore(bar, host.children[1] || null);
+  if (raining){
+    bar.append(el('div', { className: 'wxb rain', textContent: '🌧 Pioggia in corso · ' + fmt(st.RAINR, 'mm/h') }));
+    if (!reduceMotion) rainFx(host, rr);
+  }
+  if (!ll) return;
+  stormNear(ll).then(s => {
+    if (!host.isConnected || !s.near) return;
+    const dist = s.min != null ? ` (fulmini a circa ${Math.max(1, Math.round(s.min))} km)` : '';
+    if (raining) bar.append(el('div', { className: 'wxb storm', textContent: '⚡ Fulmini entro 15 km' + dist }));
+    else bar.append(el('div', { className: 'wxb storm', textContent: (s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione') + dist }));
+    if (!reduceMotion) flashFx(host);
+    refreshPopup();
+  }).catch(() => {});
+}
+
 /* ===== PIOGGIA DAL 1° GENNAIO E MEDIA 1991-2020 ===== */
 const ytdCache = new Map();
 function ytdBox(st, ll){
