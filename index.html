@@ -2131,6 +2131,45 @@ const WIND_LUT = (() => {   // un colore per ogni decimo di km/h fino a 100
 })();
 const WIND_R = 60, WIND_MASK = 30;   // km: raggio di influenza e distanza massima dalla stazione più vicina
 var windOn = store.get('windOn') === '1', flowOn = store.get('flowOn') === '1', windRaf = 0;   // var: redraw() può essere chiamata prima di questa riga
+// ===== MODELLO DIGITALE DEL TERRENO (DTM) PER IL VENTO =====
+// quote da "Terrain Tiles" (AWS Open Data, Mapzen/Tilezen, formato terrarium): quota = R*256 + G + B/256 - 32768
+const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const demTiles = new Map();
+const demZoom = () => Math.max(6, Math.min(11, Math.round(map.getZoom()) - 1));
+function demLoad(){
+  if (map.getZoom() < 7) return Promise.resolve(false);
+  const z = demZoom(), b = map.getBounds().pad(0.45), n = 2 ** z;
+  const tx = lon => Math.floor((lon + 180) / 360 * n), ty = lat => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); };
+  const x0 = tx(b.getWest()), x1 = tx(b.getEast()), y0 = ty(b.getNorth()), y1 = ty(b.getSouth());
+  const jobs = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++){
+    const k = `${z}/${((x % n) + n) % n}/${y}`;
+    if (demTiles.has(k) || y < 0 || y >= n) continue;
+    if (jobs.length > 40) break;
+    demTiles.set(k, null);
+    jobs.push(new Promise(ok => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        const d = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(65536);
+        for (let i = 0; i < 65536; i++) e[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+        demTiles.set(k, e); ok(true);
+      };
+      im.onerror = () => { demTiles.delete(k); ok(false); };
+      im.src = DEM_URL.replace('{z}', z).replace('{x}', ((x % n) + n) % n).replace('{y}', y);
+    }));
+  }
+  if (demTiles.size > 400) [...demTiles.keys()].slice(0, demTiles.size - 300).forEach(k => demTiles.delete(k));
+  return jobs.length ? Promise.all(jobs).then(r => r.some(Boolean)) : Promise.resolve(false);
+}
+function demAt(lat, lon, z){
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  const fx = (lon + 180) / 360 * n, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+  const x = Math.floor(fx), y = Math.floor(fy), t = demTiles.get(`${z}/${((x % n) + n) % n}/${y}`);
+  if (!t) return null;
+  const v = t[Math.min(255, Math.floor((fy - y) * 256)) * 256 + Math.min(255, Math.floor((fx - x) * 256))];
+  return v < -500 ? 0 : v;                                   // mare e dati mancanti
+}
 const WindLayer = L.Layer.extend({
   onAdd(m){ this._c = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('wind')); this._fc = L.DomUtil.create('canvas', 'wind-canvas', m.getPane('wind')); this._draw(); },
   onRemove(){ this._stopFlow(); L.DomUtil.remove(this._c); L.DomUtil.remove(this._fc); this._c = this._fc = null; },
@@ -2150,7 +2189,7 @@ const WindLayer = L.Layer.extend({
       else { if (x.off || qcBad(x, QC_WIND)) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
       if (sp == null || isNaN(sp) || !b.contains(x.ll)) continue;
       const deg = dirDeg(dir), rad = deg == null ? 0 : (deg + 180) * Math.PI / 180;
-      pts.push({ lat: x.ll.lat, lon: x.ll.lng, s: sp, u: deg == null ? 0 : Math.sin(rad) * sp, v: deg == null ? 0 : Math.cos(rad) * sp });
+      pts.push({ lat: x.ll.lat, lon: x.ll.lng, s: sp, u: deg == null ? 0 : Math.sin(rad) * sp, v: deg == null ? 0 : Math.cos(rad) * sp, alt: num(x.st.Altezza) });
     }
     if (pts.length < 3) return;
     // celle più grandi sugli schermi grandi: il colore viene comunque sfumato, il tempo di calcolo resta basso
@@ -2162,6 +2201,26 @@ const WindLayer = L.Layer.extend({
     const ox = off.getContext('2d'), img = ox.createImageData(nx, ny), d = img.data;
     const S = new Float32Array(nx * ny), U = new Float32Array(nx * ny), V = new Float32Array(nx * ny), M = new Uint8Array(nx * ny);
     const R2 = WIND_R * WIND_R, MK2 = WIND_MASK * WIND_MASK;
+    // DTM: quota di ogni cella e di ogni stazione (se le tessere del terreno sono già arrivate)
+    const dz = demZoom(); let E = null;
+    if (map.getZoom() >= 7){
+      E = new Float32Array(nx * ny); let miss = 0;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const v = demAt(lats[j], lons[i], dz); if (v == null){ miss++; E[j * nx + i] = NaN; } else E[j * nx + i] = v; }
+      if (miss > nx * ny * 0.3) E = null;
+      else for (const p of pts){ const v = demAt(p.lat, p.lon, dz); p.z = p.alt != null && !isNaN(p.alt) ? p.alt : v; if (p.z == null) p.z = NaN; p.gi = (p.lon - lons[0]) / ((lons[nx - 1] - lons[0]) / (nx - 1)); p.gj = (p.lat - lats[0]) / ((lats[ny - 1] - lats[0]) / (ny - 1)); }
+      if (!E) demLoad().then(ok => { if (ok) scheduleWind(); });
+    }
+    this._dem = !!E;
+    // crinale tra la cella e la stazione: quanto il terreno lungo la linea supera la più alta delle due estremità
+    const ridge = (i, j, p, ez) => {
+      let top = -1e9;
+      for (let s = 1; s <= 6; s++){
+        const f = s / 7, ii = Math.round(i + (p.gi - i) * f), jj = Math.round(j + (p.gj - j) * f);
+        if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+        const v = E[jj * nx + ii]; if (v > top) top = v;
+      }
+      return top - Math.max(ez, p.z);
+    };
     for (let j = 0; j < ny; j++){
       const la = lats[j], kx = 111.32 * Math.cos(la * Math.PI / 180);
       // stazioni nella fascia di latitudine, ordinate per longitudine: per ogni cella si guarda solo una finestra scorrevole
@@ -2175,7 +2234,15 @@ const WindLayer = L.Layer.extend({
           const dx = (p.lon - lo) * kx, dy = (p.lat - la) * 111, d2 = dx * dx + dy * dy;
           if (d2 > R2) continue;
           if (d2 < dmin) dmin = d2;
-          const w = 1 / (d2 + 4);
+          let w = 1 / (d2 + 4);
+          if (E){
+            const ez = E[j * nx + i];
+            if (!isNaN(ez) && !isNaN(p.z)){
+              w *= Math.exp(-Math.abs(ez - p.z) / 300);               // stazioni a quota simile contano di più
+              const rg = ridge(i, j, p, ez);
+              if (rg > 120) w *= Math.exp(-(rg - 120) / 120);           // oltre un crinale la stazione conta poco: valli separate
+            }
+          }
           ws += w; ss += w * p.s; us += w * p.u; vs += w * p.v;
         }
         const k = j * nx + i;
@@ -2185,6 +2252,24 @@ const WindLayer = L.Layer.extend({
         const col = WIND_LUT[Math.min(1000, Math.round(sp * 10))];
         d[k * 4] = col[0]; d[k * 4 + 1] = col[1]; d[k * 4 + 2] = col[2];
         d[k * 4 + 3] = Math.round(215 * Math.min(1, (Math.sqrt(MK2) - Math.sqrt(dmin)) / 8 + 0.15));   // bordo sfumato verso le zone senza stazioni
+      }
+    }
+    // il vento segue le valli: si toglie parte della componente che risale il pendio (gradiente del terreno smussato)
+    if (E){
+      const kmx = (lons[1] - lons[0]) * 111.32 * Math.cos(lats[Math.floor(ny / 2)] * Math.PI / 180), kmy = Math.abs(lats[1] - lats[0]) * 111.2;
+      const sm = Math.max(1, Math.round(1.5 / Math.min(kmx, kmy)));   // smussatura di ~1,5 km
+      const at = (i, j) => { i = Math.max(0, Math.min(nx - 1, i)); j = Math.max(0, Math.min(ny - 1, j)); const v = E[j * nx + i]; return isNaN(v) ? null : v; };
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){
+        const k = j * nx + i; if (!M[k]) continue;
+        const e1 = at(i + sm, j), e0 = at(i - sm, j), n1 = at(i, j - sm), n0 = at(i, j + sm);
+        if (e1 == null || e0 == null || n1 == null || n0 == null) continue;
+        const gx = (e1 - e0) / (2 * sm * kmx), gy = (n1 - n0) / (2 * sm * kmy), g = Math.hypot(gx, gy);   // m per km, verso est e nord
+        if (g < 20) continue;
+        const f = Math.min(0.85, (g - 20) / 200), hx = gx / g, hy = gy / g;
+        const u = U[k], v = V[k], mag = Math.hypot(u, v); if (mag < 0.1) continue;
+        const along = u * hx + v * hy;
+        let nu = u - f * along * hx, nv = v - f * along * hy; const nm = Math.hypot(nu, nv) || 1;
+        U[k] = nu / nm * mag; V[k] = nv / nm * mag;
       }
     }
     this._f = { U, V, S, M, nx, ny, cell, w: size.x, h: size.y };
