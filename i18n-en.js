@@ -152,6 +152,7 @@ const EX = {
 'Fulmini: archivio da giugno 2025': 'Lightning: archive since June 2025', 'Archivio dei fulmini MTG: da fine maggio 2025': 'MTG lightning archive: since late May 2025', 'non in archivio': 'not archived',
 'Webcam nel mondo': 'Webcams worldwide', 'spente': 'off', 'già nella modalità Webcam': 'already in Webcam mode', 'serve la chiave Windy nel proxy': 'the Windy key is needed in the proxy',
 '# webcam caricate': '# webcams loaded', 'caricamento…': 'loading…',
+'Ricerca della località…': 'Searching for the place…', 'Nessuna stazione o località trovata': 'No station or place found', 'Togli il segnaposto': 'Remove the marker',
 // --- impostazioni, posizione, stato ---
 'Indirizzo proxy dati (Cloudflare Worker)': 'Data proxy address (Cloudflare Worker)', 'Lascia vuoto per usare quello predefinito.': 'Leave empty to use the default one.',
 'Caricamento dati…': 'Loading data…', 'caricamento…': 'loading…', 'Caricamento…': 'Loading…', 'Ricerca della tua posizione…': 'Finding your location…', 'Nessuna stazione trovata': 'No station found',

@@ -5,6 +5,9 @@ Web app installabile (PWA) che mostra su una mappa dell'Italia le stazioni della
 ## Apertura
 All'avvio l'app chiede la posizione. Se ti trovi in Italia, la mappa si apre sulla tua zona; altrimenti mostra tutta l'Italia. Il pulsante ◎ in alto ti riporta sulla tua posizione.
 
+## Ricerca
+La casella in alto cerca prima tra le stazioni Meteo4; dopo una breve pausa propone anche le località di tutto il mondo (📍), dal servizio Photon con i dati OpenStreetMap, ordinate dando la precedenza a quelle vicine alla zona inquadrata. Scelta una località, la mappa la mette al centro con uno zoom adatto (città, regione o stato) e la segna con un segnaposto arancione pulsante con il nome, che si toglie con la ✕ o dopo 5 minuti.
+
 ## Logo
 L'icona dell'app e il logo in basso a destra sulla mappa sono quelli dell'Associazione Estremi di Meteo4. Passando sopra al logo col mouse compare il nome, toccandolo si apre il sito Meteo4.
 

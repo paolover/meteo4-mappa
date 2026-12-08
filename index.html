@@ -136,6 +136,12 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .timebar button.on{background:var(--teal);color:#fff}
 .timebar b{min-width:44px;text-align:center;font-size:14px}
 .timebar small{color:var(--muted);line-height:1.35}
+.geopin .dot{position:absolute;left:14px;top:14px;width:16px;height:16px;border-radius:50%;background:#e65100;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.5);box-sizing:border-box}
+.geopin .ring{position:absolute;left:0;top:0;width:44px;height:44px;border-radius:50%;border:3px solid #e65100;box-sizing:border-box;animation:geopulse 1.6s ease-out infinite}
+@keyframes geopulse{0%{transform:scale(.35);opacity:1}100%{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion:reduce){.geopin .ring{animation:none;opacity:.6}}
+.geotip{font-size:13px;padding:3px 6px 3px 8px;border-radius:8px;border:2px solid #e65100}
+.geotip .geox{border:0;background:none;cursor:pointer;font-size:12px;color:#5b6670;padding:0 2px;margin-left:2px}
 .sttabs{display:flex;gap:4px;margin:0 0 10px;background:var(--soft);border-radius:10px;padding:3px}
 .sttabs button{flex:1;border:0;background:none;border-radius:8px;padding:7px 2px;font:600 12.5px system-ui,sans-serif;color:var(--muted);cursor:pointer}
 .sttabs button[aria-selected="true"]{background:var(--card);color:var(--teal);box-shadow:0 1px 3px rgba(0,0,0,.15)}
@@ -3410,9 +3416,55 @@ q.addEventListener('input', () => {
     });
     res.append(b);
   });
-  if (!hits.length) res.append(el('button', { type: 'button', textContent: 'Nessuna stazione trovata', disabled: true }));
   res.style.display = 'block';
+  // poi le località di tutto il mondo (Photon, dati OpenStreetMap), con una breve attesa mentre si scrive
+  clearTimeout(geoTimer);
+  const wait = el('button', { type: 'button', className: 'geo', textContent: s.length < 3 ? (hits.length ? '' : 'Nessuna stazione trovata') : 'Ricerca della località…', disabled: true });
+  if (wait.textContent) res.append(wait);
+  if (s.length < 3) return;
+  const qv = q.value.trim();
+  geoTimer = setTimeout(() => geoSearch(qv, wait, hits.length), 350);
 });
+let geoTimer = 0, geoMark = null, geoSeq = 0;
+// segnaposto arancione pulsante con il nome della località; si toglie con la ✕ o dopo 5 minuti
+function geoHighlight(ll, name){
+  if (geoMark) map.removeLayer(geoMark);
+  geoMark = L.marker(ll, { icon: L.divIcon({ className: 'geopin', html: '<span class="ring"></span><span class="dot"></span>', iconSize: [44, 44], iconAnchor: [22, 22] }), zIndexOffset: 3000, keyboard: false })
+    .bindTooltip(el('span', {}, [el('b', { textContent: name }), ' ', el('button', { type: 'button', className: 'geox', textContent: '✕', title: 'Togli il segnaposto', onclick: () => { if (geoMark){ map.removeLayer(geoMark); geoMark = null; } } })]),
+      { permanent: true, direction: 'top', offset: [0, -16], className: 'geotip', interactive: true })
+    .addTo(map);
+  const m = geoMark; setTimeout(() => { if (geoMark === m){ map.removeLayer(m); geoMark = null; } }, 5 * 60e3);
+}
+async function geoSearch(text, wait, nStations){
+  const seq = ++geoSeq;
+  let feats = [];
+  try {
+    const c = map.getCenter();
+    const j = await (await fetchT(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6&lang=${LANG === 'en' ? 'en' : 'it'}&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&location_bias_scale=0.2`, 10000)).json();
+    feats = (j.features || []).filter(f => f.geometry && f.geometry.coordinates);
+  } catch(e){}
+  if (seq !== geoSeq || q.value.trim() !== text) return;
+  wait.remove();
+  if (!feats.length){ if (!nStations) res.append(el('button', { type: 'button', textContent: 'Nessuna stazione o località trovata', disabled: true })); return; }
+  const seen = new Set();
+  feats.forEach(f => {
+    const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
+    const where = [p.city && p.city !== p.name ? p.city : '', p.county, p.state, p.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(', ');
+    const label = (p.name || p.street || text) + (where ? ' – ' + where : '');
+    if (seen.has(label)) return; seen.add(label);
+    const b = el('button', { type: 'button', className: 'geo', textContent: '📍 ' + label });
+    b.addEventListener('click', () => {
+      // la località va al centro della mappa; lo zoom dipende da quanto è grande (città, regione, stato)
+      const e = p.extent;                                        // [ovest, nord, est, sud]
+      const z = e && e.length === 4 && Math.abs(e[2] - e[0]) > 0.02 ? Math.min(13, map.getBoundsZoom([[e[3], e[0]], [e[1], e[2]]])) : p.type === 'country' ? 5 : p.type === 'state' ? 7 : 13;
+      map.setView([lat, lon], z);
+      geoHighlight([lat, lon], p.name || text);
+      setStatus(label); setTimeout(restoreStatus, 5000);
+      res.style.display = 'none'; q.value = ''; q.blur();
+    });
+    res.append(b);
+  });
+}
 q.addEventListener('keydown', e => { if (e.key === 'Enter'){ const b = res.querySelector('button:not([disabled])'); if (b) b.click(); } if (e.key === 'Escape') res.style.display = 'none'; });
 let me;
 function locate(auto){
