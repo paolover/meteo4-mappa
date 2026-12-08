@@ -13,6 +13,7 @@
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
 //  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (CERRA)
 //  GET /stats?id=&y=[&m=]   valori giornalieri completi di un mese o di un anno, per le statistiche
+//  GET /net?src=metar&la=&lo=|ch|at   altre reti di stazioni in formato comune (METAR per tessere di 10°, Svizzera, Austria)
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -166,6 +167,58 @@ function monthFull(ctx, id, y, m) {
       return json({ id, y, m, days, years });
     } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
   });
+}
+// ===== ALTRE RETI: METAR (mondo), SwissMetNet (Svizzera), TAWES (Austria), in un formato comune =====
+// st: { id, n: nome, lat, lon, alt, ts: ms, T, DP, UR, W: vento km/h, G: raffica km/h, D: direzione °, P: pressione al livello del mare hPa, R10: pioggia 10 min mm, raw }
+const rh = (t, d) => t == null || d == null ? null : Math.round(100 * Math.exp(17.625 * d / (243.04 + d)) / Math.exp(17.625 * t / (243.04 + t)));
+async function netMetar(b) {
+  const r = await fetch(`https://aviationweather.gov/api/data/metar?bbox=${b.join(',')}&format=json`, { headers: UA, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('metar ' + r.status);
+  const a = await r.json(), kt = 1.852;
+  return (Array.isArray(a) ? a : []).filter(m => m.lat != null && m.lon != null).map(m => ({
+    id: m.icaoId, n: (m.name || m.icaoId).replace(/,\s*[A-Z]{2}$/, ''), lat: m.lat, lon: m.lon, alt: m.elev,
+    ts: m.obsTime ? m.obsTime * 1000 : Date.parse(m.reportTime),
+    T: m.temp ?? null, DP: m.dewp ?? null, UR: rh(m.temp, m.dewp),
+    W: typeof m.wspd === 'number' ? Math.round(m.wspd * kt) : null, G: typeof m.wgst === 'number' ? Math.round(m.wgst * kt) : null,
+    D: typeof m.wdir === 'number' ? m.wdir : null, P: m.slp ?? m.altim ?? null, R10: null, raw: m.rawOb
+  }));
+}
+async function netSwiss(ctx) {
+  const metaRes = await cached(ctx, 'net:ch:meta', 86400, async () => new Response(await getText('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+  const meta = {}, ml = (await metaRes.text()).trim().split(/\r?\n/), mh = ml[0].split(';');
+  const ix = k => mh.indexOf(k);
+  for (const line of ml.slice(1)) { const c = line.split(';'); meta[c[ix('station_abbr')]] = { n: c[ix('station_name')], lat: +c[ix('station_coordinates_wgs84_lat')], lon: +c[ix('station_coordinates_wgs84_lon')], alt: +c[ix('station_height_masl')] }; }
+  const dl = (await getText('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv')).trim().split(/\r?\n/), dh = dl[0].split(';');
+  const v = (c, k) => { const i = dh.indexOf(k); return i < 0 ? null : fnum(c[i]); };
+  const out = [];
+  for (const line of dl.slice(1)) {
+    const c = line.split(';'), m = meta[c[0]]; if (!m || !isFinite(m.lat)) continue;
+    const d = c[1]; const ts = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(8, 10), +d.slice(10, 12));
+    out.push({ id: c[0], n: m.n, lat: m.lat, lon: m.lon, alt: m.alt, ts, T: v(c, 'tre200s0'), DP: v(c, 'tde200s0'), UR: v(c, 'ure200s0'), W: v(c, 'fu3010z0'), G: v(c, 'fu3010z1'), D: v(c, 'dkl010z0'), P: v(c, 'pp0qffs0'), R10: v(c, 'rre150z0') });
+  }
+  return out;
+}
+async function netAustria(ctx) {
+  const metaRes = await cached(ctx, 'net:at:meta', 86400, async () => {
+    const r = await fetch('https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min/metadata', { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return new Response('errore', { status: 502 });
+    const j = await r.json();
+    return json(j.stations.filter(x => x.is_active).map(x => ({ id: x.id, n: x.name, lat: x.lat, lon: x.lon, alt: x.altitude })), 200, 86400);
+  });
+  if (!metaRes.ok) throw new Error('meta');
+  const meta = await metaRes.clone().json(), byId = Object.fromEntries(meta.map(x => [String(x.id), x]));
+  const r = await fetch('https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,TP,RF,FF,FFX,DD,PRED,RR&station_ids=' + meta.map(x => x.id).join(','), { signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw new Error('at ' + r.status);
+  const j = await r.json(), tss = (j.timestamps || []).map(t => Date.parse(t));
+  const ms = 3.6;
+  return (j.features || []).map(f => {
+    const P = f.properties.parameters, id = String(f.properties.station), m = byId[id] || {};
+    let k = -1; for (let i = tss.length - 1; i >= 0; i--) if (P.TL && P.TL.data[i] != null) { k = i; break; }
+    if (k < 0) return null;
+    const g = n => P[n] && P[n].data[k] != null ? P[n].data[k] : null;
+    return { id, n: m.n || id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], alt: m.alt, ts: tss[k], T: g('TL'), DP: g('TP'), UR: g('RF'),
+      W: g('FF') != null ? Math.round(g('FF') * ms) : null, G: g('FFX') != null ? Math.round(g('FFX') * ms) : null, D: g('DD'), P: g('PRED'), R10: g('RR') };
+  }).filter(Boolean);
 }
 const romeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 // media 1991-2020 della pioggia annua e di quella dal 1° gennaio al giorno prima di oggi, dalla rianalisi europea CERRA (Open-Meteo, griglia ~5 km; ERA5 se CERRA non ha dati)
@@ -330,6 +383,26 @@ export default {
       const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
       if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
       return withCors(await monthRes(ctx, id, y, m));
+    }
+
+    if (p === '/net') {
+      const src = url.searchParams.get('src');
+      const NET = { metar: 'METAR (NOAA Aviation Weather Center)', ch: 'MeteoSvizzera – SwissMetNet (Source: MeteoSwiss)', at: 'GeoSphere Austria – TAWES (CC BY 4.0)' };
+      if (!NET[src]) return json({ error: 'rete non valida' }, 400, 0);
+      let key = 'net2:' + src, b = null;
+      if (src === 'metar') {
+        // tessere di 10°: i client chiedono le tessere della vista, la cache è condivisa
+        const la = parseInt(url.searchParams.get('la'), 10), lo = parseInt(url.searchParams.get('lo'), 10);
+        if (!(la % 10 === 0 && lo % 10 === 0 && la >= -90 && la < 90 && lo >= -180 && lo < 180)) return json({ error: 'tessera non valida' }, 400, 0);
+        b = [la, lo, la + 10, lo + 10]; key += ':' + la + ',' + lo;
+      }
+      const res = await cached(ctx, key, 600, async () => {
+        try {
+          const st = src === 'metar' ? await netMetar(b) : src === 'ch' ? await netSwiss(ctx) : await netAustria(ctx);
+          return json({ src, name: NET[src], t: Date.now(), st }, 200, 600);
+        } catch (e) { return json({ error: 'rete non raggiungibile' }, 502, 0); }
+      });
+      return withCors(res);
     }
 
     if (p === '/stats') {
