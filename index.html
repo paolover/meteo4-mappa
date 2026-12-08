@@ -2500,7 +2500,7 @@ async function runRank(){
     let pos = 0, prev = null;
     const body = rows.map((r, i) => { if (r.v !== prev){ pos = i + 1; prev = r.v; } const o = [String(pos), r.name, r.reg ? regName(r.reg) : '', fv(r.v)]; if (showAt) o.push(r.at || ''); if (showMiss) o.push(r.miss ? String(r.miss) : ''); return o; });
     const w = rows[0], title = P.n + (desc === P.hi ? '' : ' (ordine inverso)');
-    const click = rows.map(r => { const x = by.get(String(r.id)); return x ? () => { $('statsBox').hidden = true; map.setView(x.ll, Math.max(map.getZoom(), 11)); map.once('moveend', () => openStation(x)); } : null; });
+    const click = rows.map(r => { const x = by.get(String(r.id)); return x ? () => { $('statsBox').hidden = true; map.once('moveend', () => openStation(x)); map.setView(x.ll, Math.max(map.getZoom(), 11)); } : null; });
     showRep({ title: 'Classifica – ' + title, sub: label + (reg ? ' · ' + regName(reg) : '') + ' · ' + rows.length + ' stazioni',
       file: `Classifica_${P.n}_${label.replace(/\s*\(.*\)/, '')}`,
       blocks: [{ t: 'p', text: `Prima: ${w.name} con ${fv(w.v)}` + (w.at ? ' (' + w.at + ')' : '') + '.' }, { t: 'table', head, rows: body, win: true, num: [0, 3], click, clickCol: 1 }],
@@ -3417,7 +3417,7 @@ q.addEventListener('input', () => {
     b.addEventListener('click', () => {
       if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); }
       if (x.off && !showOff){ showOff = true; $('showOff').checked = true; store.set('off', '1'); }
-      map.setView(x.ll, Math.max(map.getZoom(), 11)); map.once('moveend', () => { redraw(); openStation(x); });
+      map.once('moveend', () => { redraw(); openStation(x); }); map.setView(x.ll, Math.max(map.getZoom(), 11));
       res.style.display = 'none'; q.value = ''; q.blur();
     });
     res.append(b);
