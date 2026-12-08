@@ -223,12 +223,14 @@ async function netAustria(ctx) {
 }
 const romeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 // media 1991-2020 della pioggia annua e di quella dal 1° gennaio al giorno prima di oggi, dalla rianalisi europea CERRA (Open-Meteo, griglia ~5 km; ERA5 se CERRA non ha dati)
-async function normals(ctx, lat, lon, M, D) {
-  const la = lat.toFixed(1), lo = lon.toFixed(1);
-  const r = await cached(ctx, `norm2:${la},${lo}`, 30 * 86400, async () => {
+async function normals(ctx, lat, lon, M, D, alt) {
+  // coordinate della stazione (non arrotondate al decimo: in montagna 5 km spostano su un crinale) e quota della stazione:
+  // con cell_selection=land Open-Meteo sceglie tra le celle vicine quella di quota simile
+  const la = lat.toFixed(2), lo = lon.toFixed(2), el = isFinite(alt) && alt > -50 && alt < 5000 ? Math.round(alt / 25) * 25 : null;
+  const r = await cached(ctx, `norm3:${la},${lo},${el}`, 30 * 86400, async () => {
     let d = null, model = '';
     for (const m of ['cerra', 'era5']) {
-      const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=${m}&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
+      const up = await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${la}&longitude=${lo}${el != null ? '&elevation=' + el : ''}&cell_selection=land&start_date=1991-01-01&end_date=2020-12-31&daily=precipitation_sum&models=${m}&timezone=Europe%2FRome`, { signal: AbortSignal.timeout(25000) });
       if (!up.ok) continue;
       const dd = (await up.json()).daily;
       if (dd && dd.precipitation_sum && dd.precipitation_sum.some(v => v != null)) { d = dd; model = m; break; }
@@ -460,10 +462,10 @@ export default {
 
     if (p === '/ytd') {
       // pioggia dal 1° gennaio (dati giornalieri Meteo4, oggi escluso) e media 1991-2020 dello stesso periodo (rianalisi CERRA, Open-Meteo)
-      const id = parseInt(url.searchParams.get('id'), 10), lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+      const id = parseInt(url.searchParams.get('id'), 10), lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon'), alt = parseFloat(url.searchParams.get('alt'));
       if (!(id > 0) || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'parametri non validi' }, 400, 0);
       const today = romeDate(), [Y, M, D] = today.split('-').map(Number);
-      const res = await cached(ctx, `ytd2:${id}:${today}`, 3 * 3600, async () => {
+      const res = await cached(ctx, `ytd3:${id}:${today}:${isFinite(alt) ? Math.round(alt) : ''}`, 3 * 3600, async () => {
         const months = await Promise.all(Array.from({ length: M }, (_, i) => monthRes(ctx, id, Y, i + 1).then(r => r.ok ? r.json() : null).catch(() => null)));
         let rain = 0, days = 0;
         months.forEach((mo, i) => {
@@ -475,7 +477,7 @@ export default {
         });
         const doy = Math.round((Date.UTC(Y, M - 1, D) - Date.UTC(Y, 0, 1)) / 864e5);   // giorni completi trascorsi
         let normal = null;
-        try { normal = await normals(ctx, lat, lon, M, D); } catch (e) {}
+        try { normal = await normals(ctx, lat, lon, M, D, alt); } catch (e) {}
         return json({ id, y: Y, through: doy, days, rain: Math.round(rain * 10) / 10, normal });
       });
       return withCors(res);
