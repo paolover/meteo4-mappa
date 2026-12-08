@@ -12,6 +12,7 @@
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
 //  GET /ytd?id=&lat=&lon=  pioggia dal 1° gennaio della stazione e media 1991-2020 dello stesso periodo (CERRA)
+//  GET /stats?id=&y=[&m=]   valori giornalieri completi di un mese o di un anno, per le statistiche
 //  GET /ptend           pressione di circa 3 ore fa per stazione (storico breve in ARCHIVE), per le isallobare
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -142,6 +143,27 @@ function monthRes(ctx, id, y, m) {
         days[+c[0]] = v;
       }
       return json({ id, y, m, days });
+    } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
+  });
+}
+// tutti i valori giornalieri di un mese (Month.php): T min/med/max, UR min/max, PR min/max, DP min/max, pioggia, neve
+// e gli anni per cui la stazione ha dati (menu "Anno" della pagina)
+function monthFull(ctx, id, y, m) {
+  const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
+  return cached(ctx, `mfull:${id}:${y}:${m}`, past ? 2592000 : 1800, async () => {
+    try {
+      const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
+      const days = {};
+      for (const c of rowsOf(html)) {
+        if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
+        const v = c.slice(1, 12).map(fnum);
+        if (v.every(x => x == null || x === 0)) continue;                       // giorno senza dati
+        if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[9]) continue;
+        days[+c[0]] = v;
+      }
+      const sel = html.match(/<select[^>]*name=["']?Anno[\s\S]*?<\/select>/i);
+      const years = sel ? [...sel[0].matchAll(/value=["']?(\d{4})/g)].map(x => +x[1]) : [];
+      return json({ id, y, m, days, years });
     } catch (e) { return json({ error: 'Meteo4 non raggiungibile' }, 502); }
   });
 }
@@ -308,6 +330,25 @@ export default {
       const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
       if (!(id > 0) || !(y >= 1985 && y <= 2100) || !(m >= 1 && m <= 12)) return json({ error: 'parametri non validi' }, 400, 0);
       return withCors(await monthRes(ctx, id, y, m));
+    }
+
+    if (p === '/stats') {
+      // dati giornalieri completi per le statistiche: un mese (m) o un anno intero (senza m)
+      const id = parseInt(url.searchParams.get('id'), 10), y = parseInt(url.searchParams.get('y'), 10), m = parseInt(url.searchParams.get('m'), 10);
+      if (!(id > 0) || !(y >= 1985 && y <= 2100) || (url.searchParams.has('m') && !(m >= 1 && m <= 12))) return json({ error: 'parametri non validi' }, 400, 0);
+      const [Y, M] = romeDate().split('-').map(Number);
+      if (y > Y || (y === Y && m > M)) return json({ id, y, days: {}, years: [] }, 200, 600);
+      const list = m ? [m] : Array.from({ length: y === Y ? M : 12 }, (_, i) => i + 1);
+      const parts = await Promise.all(list.map(mm => monthFull(ctx, id, y, mm).then(r => r.ok ? r.json() : null).catch(() => null)));
+      if (parts.every(x => !x)) return json({ error: 'Meteo4 non raggiungibile' }, 502, 0);
+      const days = {}; let years = [];
+      parts.forEach((pt, i) => {
+        if (!pt) return;
+        if (pt.years && pt.years.length) years = pt.years;
+        for (const [d, v] of Object.entries(pt.days || {})) days[String(list[i]).padStart(2, '0') + '-' + String(d).padStart(2, '0')] = v;
+      });
+      const past = y < Y || (m && (y < Y || m < M));
+      return json({ id, y, m: m || null, days, years, missing: parts.filter(x => !x).length }, 200, past ? 86400 : 900);
     }
 
     if (p === '/ytd') {
