@@ -3435,30 +3435,35 @@ function geoHighlight(ll, name){
     .addTo(map);
   const m = geoMark; setTimeout(() => { if (geoMark === m){ map.removeLayer(m); geoMark = null; } }, 5 * 60e3);
 }
+// località di tutto il mondo: prima Open-Meteo (città e paesi, GeoNames, veloce), se non trova nulla Photon (OpenStreetMap, anche vie e luoghi)
 async function geoSearch(text, wait, nStations){
-  const seq = ++geoSeq;
-  let feats = [];
+  const seq = ++geoSeq, lang = LANG === 'en' ? 'en' : 'it', out = [];
+  const ZF = { PCLI: 5, PCLD: 5, ADM1: 7, ADM2: 9, PPLC: 11, PPLA: 11, PPLA2: 12, PPL: 13 };
   try {
-    const c = map.getCenter();
-    const j = await (await fetchT(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6&lang=${LANG === 'en' ? 'en' : 'it'}&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&location_bias_scale=0.2`, 10000)).json();
-    feats = (j.features || []).filter(f => f.geometry && f.geometry.coordinates);
+    const j = await (await fetchT(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&count=8&language=${lang}&format=json`, 6000)).json();
+    (j.results || []).forEach(r => out.push({ name: r.name, where: [r.admin2 !== r.name ? r.admin2 : '', r.admin1, r.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(', '),
+      lat: r.latitude, lon: r.longitude, z: ZF[r.feature_code] || (r.population > 500000 ? 11 : 13) }));
+  } catch(e){}
+  if (!out.length) try {
+    const j = await (await fetchT(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6&lang=${lang}`, 6000)).json();
+    (j.features || []).filter(f => f.geometry && f.geometry.coordinates).forEach(f => {
+      const p = f.properties || {}, e = p.extent;
+      out.push({ name: p.name || p.street || text, where: [p.city && p.city !== p.name ? p.city : '', p.state, p.country].filter(Boolean).join(', '),
+        lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+        z: e && e.length === 4 && Math.abs(e[2] - e[0]) > 0.02 ? Math.min(13, map.getBoundsZoom([[e[3], e[0]], [e[1], e[2]]])) : p.type === 'country' ? 5 : p.type === 'state' ? 7 : 14 });
+    });
   } catch(e){}
   if (seq !== geoSeq || q.value.trim() !== text) return;
   wait.remove();
-  if (!feats.length){ if (!nStations) res.append(el('button', { type: 'button', textContent: 'Nessuna stazione o località trovata', disabled: true })); return; }
+  if (!out.length){ if (!nStations) res.append(el('button', { type: 'button', textContent: 'Nessuna stazione o località trovata', disabled: true })); return; }
   const seen = new Set();
-  feats.forEach(f => {
-    const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
-    const where = [p.city && p.city !== p.name ? p.city : '', p.county, p.state, p.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(', ');
-    const label = (p.name || p.street || text) + (where ? ' – ' + where : '');
+  out.forEach(g => {
+    const label = g.name + (g.where ? ' – ' + g.where : '');
     if (seen.has(label)) return; seen.add(label);
     const b = el('button', { type: 'button', className: 'geo', textContent: '📍 ' + label });
     b.addEventListener('click', () => {
-      // la località va al centro della mappa; lo zoom dipende da quanto è grande (città, regione, stato)
-      const e = p.extent;                                        // [ovest, nord, est, sud]
-      const z = e && e.length === 4 && Math.abs(e[2] - e[0]) > 0.02 ? Math.min(13, map.getBoundsZoom([[e[3], e[0]], [e[1], e[2]]])) : p.type === 'country' ? 5 : p.type === 'state' ? 7 : 13;
-      map.setView([lat, lon], z);
-      geoHighlight([lat, lon], p.name || text);
+      map.setView([g.lat, g.lon], g.z);                         // la località al centro, zoom secondo il tipo (stato, regione, città, paese)
+      geoHighlight([g.lat, g.lon], g.name);
       setStatus(label); setTimeout(restoreStatus, 5000);
       res.style.display = 'none'; q.value = ''; q.blur();
     });
