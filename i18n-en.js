@@ -123,7 +123,7 @@ const EX = {
 'Caricamento dati…': 'Loading data…', 'caricamento…': 'loading…', 'Caricamento…': 'Loading…', 'Ricerca della tua posizione…': 'Finding your location…', 'Nessuna stazione trovata': 'No station found',
 'Geolocalizzazione non disponibile su questo dispositivo': 'Geolocation not available on this device', 'Posizione non consentita: abilitala per questo sito nelle impostazioni del browser o del telefono': 'Location not allowed: enable it for this site in the browser or phone settings',
 'Posizione non disponibile, riprova all\'aperto o con il GPS attivo': 'Location not available, try again outdoors or with GPS on', 'Dati non raggiungibili. Controlla il proxy in ⚙': 'Data not reachable. Check the proxy in ⚙',
-'Stradale': 'Road map', 'Satellitare': 'Satellite', 'Topografica': 'Topographic', 'Associazione Estremi di Meteo4': 'Associazione Estremi di Meteo4'
+'Stradale': 'Road map', 'Mappa meteo': 'Weather map', 'Stazioni': 'Stations', 'Satellitare': 'Satellite', 'Topografica': 'Topographic', 'Associazione Estremi di Meteo4': 'Associazione Estremi di Meteo4'
 };
 const PRE = [
   ['Statistiche – ', 'Statistics – '], ['Ultima immagine radar: ore ', 'Latest radar image: '], ['Ultima immagine: ore ', 'Latest image: '], ['Radar ore ', 'Radar '], ['Ultimo aggiornamento: ', 'Last update: '],
@@ -166,7 +166,7 @@ Object.assign(EX, {
   'Mappa © Esri, HERE, Garmin, © OpenStreetMap contributors, Dati stazioni:': 'Map © Esri, HERE, Garmin, © OpenStreetMap contributors, Station data:', ', ogni # minuti.': ', every # minutes.',
   'nessuna allerta nella zona in vista (oggi)': 'no alerts in the area in view (today)', 'nessuna allerta nella zona in vista (domani)': 'no alerts in the area in view (tomorrow)', 'oggi': 'today', 'domani': 'tomorrow'
 });
-const SUF = [[': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
+const SUF = [[': nessuna allerta (oggi)', ': no alerts (today)'], [': nessuna allerta (domani)', ': no alerts (tomorrow)'], [': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
 const num = /-?\d+(?:[.,]\d+)?/g;
 function T(s){
   if (typeof s !== 'string' || !s.trim()) return s;

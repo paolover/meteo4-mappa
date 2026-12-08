@@ -968,7 +968,7 @@ function ytdBox(st, ll){
   if (c) draw(c);
   else {
     box.append(el('div', { className: 'src', textContent: 'Calcolo della pioggia dal 1° gennaio…' }));
-    fetchT(proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}`, 45000).then(r => r.json()).then(j => { if (!j.error) ytdCache.set(key, j); draw(j); refreshPopup(); }).catch(() => { draw(null); refreshPopup(); });
+    fetchT(proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}` + (num(st.Altezza) != null ? '&alt=' + num(st.Altezza) : ''), 45000).then(r => r.json()).then(j => { if (!j.error) ytdCache.set(key, j); draw(j); refreshPopup(); }).catch(() => { draw(null); refreshPopup(); });
   }
   return box;
 }
