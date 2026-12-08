@@ -150,6 +150,8 @@ const EX = {
 'Protezione Civile: l\'archivio copre solo gli ultimi 14 giorni': 'Civil Protection: the archive covers only the last 14 days', 'DWD: l\'archivio copre solo gli ultimi 3-4 giorni': 'DWD: the archive covers only the last 3-4 days',
 'Stati Uniti: archivio dal 2011': 'United States: archive since 2011', 'Satellite: archivio da settembre 2024': 'Satellite: archive since September 2024', 'Archivio Meteosat terza generazione: da settembre 2024': 'Meteosat Third Generation archive: since September 2024',
 'Fulmini: archivio da giugno 2025': 'Lightning: archive since June 2025', 'Archivio dei fulmini MTG: da fine maggio 2025': 'MTG lightning archive: since late May 2025', 'non in archivio': 'not archived',
+'Webcam nel mondo': 'Webcams worldwide', 'spente': 'off', 'già nella modalità Webcam': 'already in Webcam mode', 'serve la chiave Windy nel proxy': 'the Windy key is needed in the proxy',
+'# webcam caricate': '# webcams loaded', 'caricamento…': 'loading…',
 // --- impostazioni, posizione, stato ---
 'Indirizzo proxy dati (Cloudflare Worker)': 'Data proxy address (Cloudflare Worker)', 'Lascia vuoto per usare quello predefinito.': 'Leave empty to use the default one.',
 'Caricamento dati…': 'Loading data…', 'caricamento…': 'loading…', 'Caricamento…': 'Loading…', 'Ricerca della tua posizione…': 'Finding your location…', 'Nessuna stazione trovata': 'No station found',
@@ -207,7 +209,7 @@ Object.assign(EX, {
   'Mappa © Esri, HERE, Garmin, © OpenStreetMap contributors, Dati stazioni:': 'Map © Esri, HERE, Garmin, © OpenStreetMap contributors, Station data:', ', ogni # minuti.': ', every # minutes.',
   'nessuna allerta nella zona in vista (oggi)': 'no alerts in the area in view (today)', 'nessuna allerta nella zona in vista (domani)': 'no alerts in the area in view (tomorrow)', 'oggi': 'today', 'domani': 'tomorrow'
 });
-const SUF = [[': nessun archivio, solo tempo reale', ': no archive, real time only'], [' · non in archivio', ' · not archived'], [': nessuna allerta (oggi)', ': no alerts (today)'], [': nessuna allerta (domani)', ': no alerts (tomorrow)'], [': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
+const SUF = [[' Alto Adige/Dolomiti', ' South Tyrol/Dolomites'], [': nessun archivio, solo tempo reale', ': no archive, real time only'], [' · non in archivio', ' · not archived'], [': nessuna allerta (oggi)', ': no alerts (today)'], [': nessuna allerta (domani)', ': no alerts (tomorrow)'], [': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
 const num = /-?\d+(?:[.,]\d+)?/g;
 function T(s){
   if (typeof s !== 'string' || !s.trim()) return s;

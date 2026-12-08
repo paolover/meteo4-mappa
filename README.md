@@ -43,6 +43,8 @@ Ogni voce ha la sua etichetta e si clicca direttamente. Sul computer ☰ riduce 
   - Sono mostrate solo le webcam che rispondono con una foto senza chiedere credenziali. Su 132 webcam Meteo4, nella prova di dicembre 2026 ne funzionavano 112.
   - Toccando l'icona si apre la foto grande con il nome della località; toccando la foto si apre l'originale.
   - Le icone viola sono webcam Windy. Compaiono solo dopo aver configurato la chiave Windy (vedi sotto).
+  - Le icone arancioni sono le webcam dell'**Open Data Hub** (NOI Techpark, Bolzano): circa 1.500 webcam di Alto Adige, Dolomiti, Cadore e autostrada A22, metadati con licenza CC0. Il proxy ne tiene un elenco compatto (route `/odhcam`, cache 12 ore); le foto vengono caricate direttamente dai siti dei titolari, in https. Compaiono da zoom 7.
+- 🌍 **Webcam nel mondo** (menu a sinistra): accende le webcam Windy di tutto il mondo sopra la mappa normale, senza nascondere le stazioni. L'area visibile viene divisa in riquadri allineati a una griglia (al massimo 8 richieste, dalla zona centrale), così il proxy le riusa dalla cache; ogni 9 minuti le foto si ricaricano perché i link del piano gratuito Windy scadono dopo 10 minuti. Nella modalità Webcam restano visibili come prima.
 - ◎ **Radar**:
   - ARPAV, mosaico del Veneto (radar di Teolo e Concordia Sagittaria, ogni 10 minuti, con animazione);
   - Protezione Civile, riflettività e intensità di pioggia (tutta Italia);
