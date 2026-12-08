@@ -451,6 +451,10 @@ const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 };
+// All'apertura l'app parte sempre dalla mappa delle temperature delle stazioni, con tutte le altre opzioni spente:
+// radar, satellite, fulmini, vento, isolinee, pioggia di oggi, webcam, filtro degli eventi, controllo qualità.
+// Restano ricordate solo le preferenze: mappa di base, menu, confini, dati al passaggio, trasparenze, proxy.
+['param', 'mode', 'rainOn', 'radar', 'sat', 'light', 'windOn', 'flowOn', 'iso', 'evF', 'qcOn'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
 const proxyBase = () => { const p = (store.get('proxy') || CONFIG.PROXY_URL || '').trim(); return p ? p.replace(/\/?$/, '/') : ''; };
 const $ = id => document.getElementById(id);
 const narrow = () => innerWidth <= 700;
