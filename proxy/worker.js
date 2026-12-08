@@ -22,6 +22,7 @@
 //                        rkstep aggiorna l'anno in corso 25 stazioni alla volta, oppure aggiunge le stazioni ids (max 40)
 //  GET /anom?ds=t|p&b=1961|1991&y=&m=   anomalia mensile su griglia 0,5° (NOAA PSL: GHCN-CAMS temperatura, PREC/L pioggia)
 //                        e media trentennale dello stesso mese; &info=1 dà l'ultimo mese disponibile
+//  GET /odhcam           webcam dell'Open Data Hub (Alto Adige, Dolomiti, A22) in forma compatta, cache 12 ore
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
 //                        aggiornato al massimo una volta l'ora (Cron orario o, in mancanza, alla prima richiesta dati utile)
@@ -639,6 +640,25 @@ export default {
         const { nrm } = await nres.json(), { val } = await vres.json();
         return json({ ds, b, y, m, lat: g.lat, lon: g.lon, val, nrm, last: [ly, lm] }, 200, 3600);
       } catch (e) { return json({ error: 'NOAA non raggiungibile: ' + (e.message || e) }, 502, 0); }
+    }
+
+    if (p === '/odhcam') {
+      // webcam dell'Open Data Hub (NOI Techpark, Alto Adige e Dolomiti) in forma compatta: [nome, lat, lon, quota, foto, pagina, titolare]
+      const res = await cached(ctx, 'odhcam1', 12 * 3600, async () => {
+        try {
+          const r = await fetch('https://tourism.api.opendatahub.com/v1/WebcamInfo?pagesize=5000&active=true&removenullvalues=true&fields=Id,Shortname,GpsInfo,ImageGallery,Webcamurl,LicenseInfo', { headers: UA, signal: AbortSignal.timeout(25000) });
+          if (!r.ok) throw new Error('ODH ' + r.status);
+          const j = await r.json(), out = [];
+          for (const w of j.Items || []) {
+            const g = (w.GpsInfo || [])[0], img = ((w.ImageGallery || [])[0] || {}).ImageUrl;
+            if (!g || g.Latitude == null || !img) continue;
+            out.push([w.Shortname || 'Webcam', +g.Latitude.toFixed(5), +g.Longitude.toFixed(5), g.Altitude ?? null, String(img).replace(/^http:/, 'https:'),
+              w.Webcamurl ? String(w.Webcamurl) : null, ((w.LicenseInfo || {}).LicenseHolder || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')]);
+          }
+          return json({ at: Date.now(), cams: out });
+        } catch (e) { return json({ error: 'Open Data Hub non raggiungibile' }, 502); }
+      });
+      return withCors(res);
     }
 
     if (p === '/ytd') {
