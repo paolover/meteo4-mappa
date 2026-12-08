@@ -1145,7 +1145,7 @@ const ARPAV_BOUNDS = (() => { const R = 6378137, ll = (x, y) => [Math.atan(Math.
 const RADAR_NAMES = { '': 'spento', arpav: 'ARPAV Veneto', 'dpc-vmi': 'Protezione Civile – riflettività', 'dpc-sri': 'Protezione Civile – pioggia', rainviewer: 'RainViewer', radarmeteo: 'Radarmeteo', dwd: 'Germania (DWD)', noaa: 'Stati Uniti (NOAA)', eccc: 'Canada (ECCC)' };
 // radar esteri ufficiali e gratuiti, serviti come WMS con la dimensione "time"
 const RADAR_WMS = {
-  dwd:  { url: 'https://maps.dwd.de/geoserver/dwd/wms', layer: 'Niederschlagsradar', bounds: [[46.2, 2.0], [55.8, 16.5]],
+  dwd:  { url: 'https://maps.dwd.de/geoserver/dwd/wms', layer: 'Niederschlagsradar', caps: 'https://maps.dwd.de/geoserver/dwd/Niederschlagsradar/ows', bounds: [[46.2, 2.0], [55.8, 16.5]],
           attr: 'Radar &copy; <a href="https://www.dwd.de" target="_blank" rel="noopener">Deutscher Wetterdienst</a>' },
   noaa: { url: 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows', layer: 'conus_bref_qcd', bounds: [[20, -130], [52, -60]],
           attr: 'Radar <a href="https://www.weather.gov" target="_blank" rel="noopener">NOAA</a> MRMS' },
@@ -1154,7 +1154,7 @@ const RADAR_WMS = {
 };
 // legge dalla GetCapabilities gli istanti disponibili (elenco o intervallo inizio/fine/passo) e tiene quelli dell'ultima ora, al massimo 10
 async function wmsTimes(cfg){
-  const s = await (await fetchT(cfg.url + '?service=WMS&version=1.3.0&request=GetCapabilities' + (cfg.url.includes('geomet') ? '&layer=' + cfg.layer : ''), 25000)).text();
+  const s = await (await fetchT((cfg.caps || cfg.url) + '?service=WMS&version=1.3.0&request=GetCapabilities' + (cfg.url.includes('geomet') ? '&layer=' + cfg.layer : ''), 25000)).text();
   const d = new DOMParser().parseFromString(s, 'text/xml');
   const ly = [...d.getElementsByTagName('Layer')].find(l => { const n = [...l.children].find(c => c.tagName === 'Name'); return n && n.textContent.replace(/^.*:/, '') === cfg.layer; });
   const dim = ly && [...ly.children].find(c => c.tagName === 'Dimension' && c.getAttribute('name') === 'time');
