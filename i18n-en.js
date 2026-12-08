@@ -161,6 +161,12 @@ Object.assign(EX, {
   'Prima decade (#-#)': 'First ten days (#-#)', 'Seconda decade (#-#)': 'Second ten days (#-#)', 'Terza decade (#-fine mese)': 'Third ten days (#-end of month)',
   '#: # eventi': '#: # events', '#: # evento': '#: # event', '#: nessun evento': '#: no events', 'attivo: # eventi in # luoghi': 'on: # events in # places'
 });
+Object.assign(EX, {
+  'della media dello stesso periodo (# mm, # mm)': 'of the average for the same period (# mm, # mm)', '# attive su # stazioni · agg. #:#': '# active out of # stations · upd. #:#',
+  'Mappa © Esri, HERE, Garmin, © OpenStreetMap contributors, Dati stazioni:': 'Map © Esri, HERE, Garmin, © OpenStreetMap contributors, Station data:', ', ogni # minuti.': ', every # minutes.',
+  'nessuna allerta nella zona in vista (oggi)': 'no alerts in the area in view (today)', 'nessuna allerta nella zona in vista (domani)': 'no alerts in the area in view (tomorrow)', 'oggi': 'today', 'domani': 'tomorrow'
+});
+const SUF = [[': nessuna allerta', ': no alerts'], [': allerta gialla', ': yellow alert'], [': allerta arancione', ': orange alert'], [': allerta rossa', ': red alert']];
 const num = /-?\d+(?:[.,]\d+)?/g;
 function T(s){
   if (typeof s !== 'string' || !s.trim()) return s;
@@ -169,6 +175,9 @@ function T(s){
   const nums = t.match(num);
   if (nums){ const k = t.replace(num, '#'); if (EX[k] != null){ let i = 0; return lead + EX[k].replace(/#/g, () => nums[i++] ?? '#') + trail; } }
   for (const [a, b] of PRE) if (t.startsWith(a)) return lead + b + T(t.slice(a.length)) + trail;
+  for (const [a, b] of SUF) if (t.endsWith(a)) return lead + t.slice(0, -a.length) + b + trail;
+  const u = t.match(/^(.+?) \(([^()]*)\)$/);                  // "Nome (unità)", es. "Temperatura (°C)"
+  if (u && EX[u[1]] != null) return lead + EX[u[1]] + ' (' + (EX[u[2]] ?? u[2]) + ')' + trail;
   return s;
 }
 window.T = T;
