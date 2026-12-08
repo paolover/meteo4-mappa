@@ -128,6 +128,19 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .stin{font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;margin:2px 0}
 .stsel{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--soft);border-radius:10px}
 .linkbtn{border:0;background:none;color:var(--teal);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.sttabs{display:flex;gap:4px;margin:0 0 10px;background:var(--soft);border-radius:10px;padding:3px}
+.sttabs button{flex:1;border:0;background:none;border-radius:8px;padding:7px 2px;font:600 12.5px system-ui,sans-serif;color:var(--muted);cursor:pointer}
+.sttabs button[aria-selected="true"]{background:var(--card);color:var(--teal);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.opt.small{font-size:13px;padding:4px 0}
+.opt[hidden],#stCmpRow[hidden],#stPaneSt[hidden],#stPaneRk[hidden],#stPaneAn[hidden]{display:none}
+.play.off{background:#90a4ae}
+.sttab tr.win td{background:#fff6d6;font-weight:600}
+.sttab td.num{text-align:right;white-space:nowrap}
+.rklink{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted}
+.anleg{position:absolute;right:10px;bottom:28px;z-index:800;background:var(--card);border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);padding:6px 8px;font-size:11.5px;max-width:260px}
+.anleg b{display:block;margin-bottom:4px;font-size:12px}
+.anleg .bar{height:10px;border-radius:3px;margin:2px 0}
+.anleg .tk{display:flex;justify-content:space-between;color:var(--muted)}
 .stres{display:block;width:100%;text-align:left;border:0;background:var(--soft);border-radius:8px;padding:7px 9px;margin:3px 0;font:inherit;cursor:pointer}
 .windybox header{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px}
 .windybox h2{font-size:15px;margin:0}
@@ -446,12 +459,27 @@ dialog .pri{background:var(--teal);color:#fff}
 
 <section class="fly" id="flyStats" aria-label="Statistiche">
   <header><h2>Statistiche</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
-  <p class="note" style="margin-top:0">Stazione</p>
+  <div class="sttabs" role="tablist">
+    <button type="button" role="tab" data-t="st" aria-selected="true">Stazione</button>
+    <button type="button" role="tab" data-t="cmp" aria-selected="false">Confronto</button>
+    <button type="button" role="tab" data-t="rk" aria-selected="false">Classifiche</button>
+    <button type="button" role="tab" data-t="an" aria-selected="false">Anomalie</button>
+  </div>
+  <div id="stPaneSt">
+  <p class="note" style="margin-top:0" id="stLbl1">Stazione</p>
   <div class="stsel"><b id="stStation">Nessuna stazione scelta</b> <button type="button" class="linkbtn" id="stChange">cambia</button></div>
   <div id="stPick">
     <p class="note">Tocca un cerchietto sulla mappa oppure cerca la stazione qui:</p>
     <input id="stFind" type="search" class="stin" placeholder="Nome della stazione…" autocomplete="off" aria-label="Cerca la stazione per le statistiche">
     <div id="stFindRes"></div>
+  </div>
+  <div id="stCmpRow" hidden>
+    <p class="note">Seconda stazione</p>
+    <div class="stsel"><b id="stStation2">Nessuna stazione scelta</b> <button type="button" class="linkbtn" id="stChange2">cambia</button></div>
+    <div id="stPick2">
+      <input id="stFind2" type="search" class="stin" placeholder="Nome della seconda stazione…" autocomplete="off" aria-label="Cerca la seconda stazione">
+      <div id="stFindRes2"></div>
+    </div>
   </div>
   <p class="note">Periodo</p>
   <select id="stPeriod" class="stin" aria-label="Periodo">
@@ -466,7 +494,45 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="histrow"><select id="stMonth" class="stin" aria-label="Mese" style="flex:1.4"></select><input type="number" id="stYear" class="stin" min="1985" max="2100" aria-label="Anno"></div>
   <button class="play" id="stGo" type="button" style="width:100%;margin-top:6px">Calcola le statistiche</button>
   <p class="note" id="stInfo"></p>
-  <p class="note">Parametri: temperatura minima, media e massima, umidità, pressione, dew point, pioggia e neve, dall'archivio giornaliero Meteo4. Il risultato si può esportare in PDF.</p>
+  <p class="note" id="stNote">Parametri: temperatura minima, media e massima, umidità, pressione, dew point, pioggia e neve, dall'archivio giornaliero Meteo4. Il risultato si può esportare in PDF o CSV.</p>
+  </div>
+  <div id="stPaneRk" hidden>
+    <p class="note" style="margin-top:0">Classifica di tutte le stazioni Meteo4</p>
+    <select id="rkPar" class="stin" aria-label="Parametro">
+      <option value="rain">Pioggia totale</option>
+      <option value="rainmon">Mese più piovoso</option>
+      <option value="tmax">Temperatura massima più alta</option>
+      <option value="tmaxlo">Temperatura massima più bassa</option>
+      <option value="tmin">Temperatura minima più bassa</option>
+      <option value="tminhi">Temperatura minima più alta</option>
+      <option value="tmed">Temperatura media</option>
+      <option value="gust">Raffica massima (solo giorno)</option>
+    </select>
+    <select id="rkPer" class="stin" aria-label="Periodo della classifica">
+      <option value="cur">Dal 1° gennaio (anno in corso)</option>
+      <option value="year">Anno</option>
+      <option value="month">Mese</option>
+      <option value="all">Da sempre</option>
+      <option value="day">Giorno</option>
+    </select>
+    <div class="histrow" id="rkDayRow"><input type="date" id="rkDay" class="stin" aria-label="Giorno della classifica"></div>
+    <div class="histrow" id="rkYmRow"><select id="rkMonth" class="stin" aria-label="Mese della classifica" style="flex:1.4"></select><input type="number" id="rkYear" class="stin" min="1985" max="2100" aria-label="Anno della classifica"></div>
+    <div class="histrow"><select id="rkReg" class="stin" aria-label="Regione"><option value="">Tutte le regioni</option></select><select id="rkOrd" class="stin" aria-label="Ordine"><option value="d">Dal più alto</option><option value="a">Dal più basso</option></select></div>
+    <label class="opt small"><input type="checkbox" id="rkInc"> <span>Includi le stazioni con mesi mancanti</span></label>
+    <button class="play" id="rkGo" type="button" style="width:100%;margin-top:6px">Calcola la classifica</button>
+    <p class="note" id="rkInfo"></p>
+    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
+  </div>
+  <div id="stPaneAn" hidden>
+    <p class="note" style="margin-top:0">Anomalia rispetto alla media trentennale, sulla mappa</p>
+    <select id="anPar" class="stin" aria-label="Parametro"><option value="p">Precipitazione (% della media)</option><option value="t">Temperatura media (scarto in °C)</option></select>
+    <select id="anPer" class="stin" aria-label="Periodo"><option value="m">Mese</option><option value="y">Anno (o da inizio anno)</option></select>
+    <div class="histrow"><select id="anMonth" class="stin" aria-label="Mese" style="flex:1.4"></select><input type="number" id="anYear" class="stin" min="1948" max="2100" aria-label="Anno"></div>
+    <select id="anBase" class="stin" aria-label="Media di riferimento"><option value="1991">Media 1991-2020 (attuale normale climatologica)</option><option value="1961">Media 1961-1990 (normale storica)</option></select>
+    <div class="histrow"><button class="play" id="anGo" type="button" style="flex:1">Mostra sulla mappa</button><button class="play off" id="anOff" type="button">Togli</button></div>
+    <p class="note" id="anInfo"></p>
+    <p class="note">Griglie mensili di 0,5° (circa 50 km): temperatura GHCN-CAMS e precipitazione PREC/L di NOAA (Physical Sciences Laboratory), con le due medie ufficiali OMM calcolate sugli stessi dati. Si vede il regime della zona (siccità o surplus, mese caldo o freddo), non il dettaglio delle singole valli. I dati escono con circa 1-2 mesi di ritardo.</p>
+  </div>
 </section>
 
 <section class="fly" id="flyIso" aria-label="Isolinee">
@@ -494,7 +560,7 @@ dialog .pri{background:var(--teal);color:#fff}
 </section>
 
 <section class="windybox statsbox" id="statsBox" aria-label="Statistiche della stazione" hidden>
-  <header><h2 id="statsTitle">Statistiche</h2><div><button class="play" id="stPdf" type="button">📄 Esporta PDF</button> <button class="x" type="button" id="statsClose" aria-label="Chiudi">✕</button></div></header>
+  <header><h2 id="statsTitle">Statistiche</h2><div><button class="play" id="stPdf" type="button">📄 PDF</button> <button class="play" id="stCsv" type="button">📊 CSV</button> <button class="x" type="button" id="statsClose" aria-label="Chiudi">✕</button></div></header>
   <div id="statsBody"></div>
 </section>
 
@@ -1735,7 +1801,7 @@ const stFmt = (v, i) => v == null || isNaN(v) ? '–' : (+v).toFixed(ST_DEC[i]).
 function statsStationLabel(){
   const x = selStation;
   $('stStation').textContent = x ? x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : '') : 'Nessuna stazione scelta';
-  $('stPick').hidden = !!x; $('stGo').disabled = !x;
+  $('stPick').hidden = !!x; $('stGo').disabled = !x || (stTab === 'cmp' && !selStation2);
   $('btnStats').querySelector('small').textContent = x ? x.st._name : 'scegli una stazione';
 }
 function statsPeriodUi(){
@@ -1759,7 +1825,7 @@ function statsPeriodUi(){
   $('stChange').addEventListener('click', () => { selStation = null; statsStationLabel(); $('stFind').focus(); });
   $('stGo').addEventListener('click', runStats);
   $('statsClose').addEventListener('click', () => { $('statsBox').hidden = true; });
-  $('stPdf').addEventListener('click', statsPdf);
+  $('stPdf').addEventListener('click', () => repPdf(curRep));
 })();
 // periodo scelto -> {label, months: [[y, m|null]], from, to}
 function statsPeriod(){
@@ -1785,7 +1851,26 @@ async function statsFetch(id, y, m){
   const j = await r.json(); if (j.error) throw new Error(j.error);
   return j;
 }
+// giorni dell'archivio di una stazione per il periodo scelto: {days: [{d, v}], bad}
+async function statsCollect(id, per, prog){
+  const days = [], cnt = { n: 0 };
+  const add = j => { for (const [md, v] of Object.entries(j.days || {})) days.push({ d: j.y + '-' + md, v: stClean(v, cnt) }); };
+  let reqs = per.reqs;
+  if (!reqs){
+    const now = new Date(), first = await statsFetch(id, now.getFullYear(), now.getMonth() + 1);
+    let years = (first.years || []).filter(y => y <= now.getFullYear()).sort((a, b) => a - b);
+    if (!years.length) years = [now.getFullYear()];
+    reqs = years.map(y => [y, null]);
+  }
+  let done = 0;
+  const queue = reqs.slice();
+  const worker = async () => { while (queue.length){ const [y, m] = queue.shift(); add(await statsFetch(id, y, m)); done++; if (reqs.length > 1 && prog) prog(done, reqs.length); } };
+  await Promise.all([worker(), worker(), worker()]);
+  return { days: days.filter(o => o.d >= per.from && o.d <= per.to).sort((a, b) => a.d < b.d ? -1 : 1), bad: cnt.n };
+}
+const stName = x => x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : '');
 async function runStats(){
+  if (stTab === 'cmp') return runCompare();
   const x = selStation; if (!x) return;
   const id = parseInt(x.st.ID, 10);
   const info = $('stInfo');
@@ -1794,23 +1879,10 @@ async function runStats(){
   if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per leggere l\'archivio'; return; }
   $('stGo').disabled = true; info.textContent = 'Lettura dell\'archivio Meteo4…';
   try {
-    const days = [], cnt = { n: 0 };
-    const add = j => { for (const [md, v] of Object.entries(j.days || {})) days.push({ d: j.y + '-' + md, v: stClean(v, cnt) }); };
-    let reqs = per.reqs, years = [];
-    if (!reqs){
-      const now = new Date(), first = await statsFetch(id, now.getFullYear(), now.getMonth() + 1);
-      years = (first.years || []).filter(y => y <= now.getFullYear()).sort((a, b) => a - b);
-      if (!years.length) years = [now.getFullYear()];
-      reqs = years.map(y => [y, null]);
-    }
-    let done = 0;
-    const queue = reqs.slice();
-    const worker = async () => { while (queue.length){ const [y, m] = queue.shift(); add(await statsFetch(id, y, m)); done++; if (reqs.length > 1) info.textContent = `Lettura dell'archivio Meteo4: ${done} di ${reqs.length} ${per.kind === 'all' ? 'anni' : 'parti'}…`; } };
-    await Promise.all([worker(), worker(), worker()]);
-    const sel = days.filter(o => o.d >= per.from && o.d <= per.to).sort((a, b) => a.d < b.d ? -1 : 1);
+    const { days: sel, bad } = await statsCollect(id, per, (d, n) => { info.textContent = `Lettura dell'archivio Meteo4: ${d} di ${n} ${per.kind === 'all' ? 'anni' : 'parti'}…`; });
     if (!sel.length){ info.textContent = 'Nessun dato nell\'archivio Meteo4 per questo periodo'; return; }
     if (per.kind === 'all') per.label = `Da sempre (${fmtD(sel[0].d)} – ${fmtD(sel[sel.length - 1].d)})`;
-    statsRes = { x, per, days: sel, bad: cnt.n };
+    statsRes = { x, per, days: sel, bad };
     info.textContent = '';
     showStats();
   } catch(e){ info.textContent = 'Archivio non raggiungibile: riprova tra poco'; }
@@ -1889,77 +1961,502 @@ function statsChart(points, W = 760, H = 280){
   [['T min', '#1e63c6'], ['T media', '#2e7d32'], ['T max', '#d32f2f'], ['Pioggia', 'rgba(30,136,229,.6)']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 90, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(window.T(t), L + i * 90 + 16, 16); });
   return c;
 }
-function showStats(){
-  const { x, per, days } = statsRes, box = $('statsBody');
-  const sum = statsSummary(days), br = statsBreakdown(per, days);
-  box.textContent = '';
-  $('statsTitle').textContent = 'Statistiche – ' + x.st._name;
-  box.append(el('p', { className: 'stsub', textContent: per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : '') }));
-  if (per.kind === 'day'){
-    const v = days[0].v;
-    box.append(el('table', { className: 'sttab' }, [el('tr', {}, [el('th', { textContent: 'Parametro' }), el('th', { textContent: 'Valore' })]), ...ST_COLS.map((n, i) => el('tr', {}, [el('td', { textContent: n }), el('td', { textContent: stFmt(v[i], i) + (v[i] == null ? '' : ' ' + ST_UNIT[i]) })]))]));
-  } else {
-    box.append(el('table', { className: 'sttab' }, [el('tr', {}, ['Parametro', 'Media', 'Minimo', 'Massimo'].map(t => el('th', { textContent: t }))),
-      ...sum.rows.map(r => el('tr', {}, [el('td', { textContent: r.n }), el('td', { textContent: stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i] }),
-        el('td', { textContent: stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' e altri ' + (r.min.n - 1) : '') + ')' }),
-        el('td', { textContent: stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' e altri ' + (r.max.n - 1) : '') + ')' })]))]));
-    box.append(el('table', { className: 'sttab' }, sum.extra.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))));
-    if (br && br.chart.length > 1){ const cv = statsChart(br.chart); cv.className = 'stchart'; box.append(cv); }
-    if (br) box.append(el('div', { className: 'stscroll' }, [el('table', { className: 'sttab small' }, [el('tr', {}, br.head.map(t => el('th', { textContent: t }))), ...br.rows.map(r => el('tr', {}, r.map(t => el('td', { textContent: t }))))])]));
+/* ===== RAPPORTI: a schermo, in PDF e in CSV (statistiche, confronto, classifiche) ===== */
+// rep = { title, sub, file, blocks: [{t:'table', head, rows, small, win}, {t:'kv', rows}, {t:'chart', draw: (W, H) => canvas}, {t:'p', text}], note }
+let curRep = null;
+function showRep(rep){
+  curRep = rep;
+  const box = $('statsBody'); box.textContent = '';
+  $('statsTitle').textContent = rep.title;
+  if (rep.sub) box.append(el('p', { className: 'stsub', textContent: rep.sub }));
+  for (const b of rep.blocks){
+    if (b.t === 'p') box.append(el('p', { className: 'stsub', textContent: b.text }));
+    else if (b.t === 'chart'){ const cv = b.draw(760, 280); cv.className = 'stchart'; box.append(cv); }
+    else if (b.t === 'kv') box.append(el('table', { className: 'sttab' }, b.rows.map(([a, c]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: c })]))));
+    else {
+      const tab = el('table', { className: 'sttab' + (b.small ? ' small' : '') }, [el('tr', {}, b.head.map(t => el('th', { textContent: t })))]);
+      b.rows.forEach((r, i) => {
+        const tr = el('tr', { className: b.win && i === 0 ? 'win' : '' }, r.map((t, k) => el('td', { className: b.num && b.num.includes(k) ? 'num' : '', textContent: t })));
+        if (b.click && b.click[i]){ const td = tr.children[b.clickCol || 0], f = b.click[i]; td.textContent = ''; td.append(el('button', { type: 'button', className: 'rklink', textContent: r[b.clickCol || 0], onclick: f })); }
+        tab.append(tr);
+      });
+      box.append(b.small ? el('div', { className: 'stscroll' }, [tab]) : tab);
+    }
   }
-  box.append(el('p', { className: 'src', textContent: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' + (statsRes.bad ? ` Esclusi ${statsRes.bad} valori fuori scala (errori di registrazione nell'archivio).` : '') }));
+  if (rep.note) box.append(el('p', { className: 'src', textContent: rep.note }));
   $('statsBox').hidden = false; openFly(null);
 }
-// PDF con jsPDF (caricato solo quando serve)
-async function statsPdf(){
-  if (!statsRes) return;
+const safeName = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_');
+function download(blob, name){ const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+// CSV con il punto e virgola (si apre direttamente in Excel italiano), una sezione per tabella
+function repCsv(rep){
+  if (!rep) return;
+  const tx = v => LANG === 'en' && typeof v === 'string' ? T(v) : v;
+  const q = v => { const t = String(tx(v) ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const lines = [[rep.title], rep.sub ? [rep.sub] : null, []].filter(Boolean).map(r => r.map(q).join(';'));
+  for (const b of rep.blocks){
+    if (b.t === 'table'){ lines.push(b.head.map(q).join(';')); b.rows.forEach(r => lines.push(r.map(q).join(';'))); lines.push(''); }
+    else if (b.t === 'kv'){ b.rows.forEach(r => lines.push(r.map(q).join(';'))); lines.push(''); }
+    else if (b.t === 'p'){ lines.push(q(b.text)); lines.push(''); }
+  }
+  if (rep.note) lines.push(q(rep.note));
+  download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), safeName(rep.file) + '.csv');
+}
+async function repPdf(rep){
+  if (!rep) return;
   const btn = $('stPdf'); btn.disabled = true; btn.textContent = 'Preparazione PDF…';
   try {
     if (!window.jspdf){
       await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
       await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
     }
-    const { x, per, days } = statsRes, sum = statsSummary(days), br = statsBreakdown(per, days);
-    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    if (LANG === 'en'){                                         // in inglese il PDF passa dal dizionario come la pagina
-      const tx = doc.text.bind(doc), at = doc.autoTable.bind(doc), tc = v => typeof v === 'string' ? T(v) : v;
+    const wide = rep.blocks.some(b => b.t === 'table' && b.head.length > 9);
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: wide ? 'landscape' : 'portrait' });
+    const fix = t => typeof t === 'string' ? t.replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/−/g, '-').replace(/–/g, '-') : t;
+    { // in inglese il PDF passa dal dizionario come la pagina; i simboli che jsPDF non ha diventano testo semplice
+      const tx = doc.text.bind(doc), at = doc.autoTable.bind(doc), tc = v => fix(typeof v === 'string' && LANG === 'en' ? T(v) : v);
       doc.text = (t, ...a) => tx(Array.isArray(t) ? t.map(tc) : tc(t), ...a);
       doc.autoTable = o => at({ ...o, head: o.head && o.head.map(r => r.map(tc)), body: o.body && o.body.map(r => r.map(tc)) });
     }
-    const PW = doc.internal.pageSize.getWidth();
-    // logo dell'associazione
+    const PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight();
     try {
       const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = 'icons/logo-associazione.png'; });
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0);
       doc.addImage(c.toDataURL('image/png'), 'PNG', PW - 34, 8, 22, 22);
     } catch(e){}
-    doc.setFontSize(16); doc.setTextColor(11, 93, 99); doc.text('Statistiche – ' + x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : ''), 14, 18, { maxWidth: PW - 52 });
-    doc.setFontSize(10.5); doc.setTextColor(60); doc.text(per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : ''), 14, 26);
-    doc.setFontSize(8.5); doc.text('Creato il ' + new Date().toLocaleString(LOC) + ' con Meteo4 Mappa · Associazione Estremi di Meteo4', 14, 31);
+    doc.setFontSize(16); doc.setTextColor(11, 93, 99); doc.text(rep.title, 14, 18, { maxWidth: PW - 52 });
+    doc.setFontSize(10.5); doc.setTextColor(60); if (rep.sub) doc.text(rep.sub, 14, 26, { maxWidth: PW - 52 });
+    doc.setFontSize(8.5); doc.text('Creato il ' + new Date().toLocaleString(LOC) + ' con Meteo4 Mappa · Associazione Estremi di Meteo4', 14, 32);
     const head = { fillColor: [11, 93, 99], textColor: 255, fontStyle: 'bold' };
     let y = 37;
-    if (per.kind === 'day'){
-      const v = days[0].v;
-      doc.autoTable({ startY: y, head: [['Parametro', 'Valore']], body: ST_COLS.map((n, i) => [n, stFmt(v[i], i) + (v[i] == null ? '' : ' ' + ST_UNIT[i])]), headStyles: head, styles: { fontSize: 10 } });
-    } else {
-      doc.autoTable({ startY: y, head: [['Parametro', 'Media', 'Minimo', 'Massimo']], headStyles: head, styles: { fontSize: 9 },
-        body: sum.rows.map(r => [r.n, stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i], stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' +' + (r.min.n - 1) : '') + ')', stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' +' + (r.max.n - 1) : '') + ')']) });
-      doc.autoTable({ startY: doc.lastAutoTable.finalY + 4, body: sum.extra.map(r => r.map(t => t.replace(/≥/g, '>=').replace(/≤/g, '<='))), styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } } });
-      y = doc.lastAutoTable.finalY + 5;
-      if (br && br.chart.length > 1){
-        const cv = statsChart(br.chart, 760, 280), iw = PW - 28, ih = iw * 280 / 760;
-        if (y + ih > 280){ doc.addPage(); y = 15; }
+    for (const b of rep.blocks){
+      if (b.t === 'p'){ doc.setFontSize(9.5); doc.setTextColor(40); const ls = doc.splitTextToSize(fix(LANG === 'en' ? T(b.text) : b.text), PW - 28); if (y + ls.length * 4.5 > PH - 15){ doc.addPage(); y = 15; } doc.text(ls, 14, y + 3); y += ls.length * 4.5 + 3; }
+      else if (b.t === 'chart'){
+        const cv = b.draw(760, 280), iw = Math.min(PW - 28, 182), ih = iw * 280 / 760;
+        if (y + ih > PH - 15){ doc.addPage(); y = 15; }
         doc.addImage(cv.toDataURL('image/png'), 'PNG', 14, y, iw, ih); y += ih + 5;
       }
-      if (br) doc.autoTable({ startY: y, head: [br.head], body: br.rows, headStyles: { ...head, fontSize: 7 }, styles: { fontSize: 7, cellPadding: 1.2, halign: 'right' }, columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } } });
+      else if (b.t === 'kv'){ doc.autoTable({ startY: y, body: b.rows, styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } } }); y = doc.lastAutoTable.finalY + 4; }
+      else {
+        const small = b.small || b.head.length > 6;
+        doc.autoTable({ startY: y, head: [b.head], body: b.rows, headStyles: { ...head, fontSize: small ? 7 : 9 }, styles: { fontSize: small ? 7 : 9, cellPadding: small ? 1.2 : 1.6 },
+          columnStyles: Object.fromEntries((b.num || []).map(k => [k, { halign: 'right' }])),
+          didParseCell: d => { if (b.win && d.section === 'body' && d.row.index === 0) { d.cell.styles.fillColor = [255, 246, 214]; d.cell.styles.fontStyle = 'bold'; } } });
+        y = doc.lastAutoTable.finalY + 4;
+      }
     }
     const pages = doc.getNumberOfPages();
-    for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('Dati: archivio della rete Meteo4 (www.meteo4.com)' + (statsRes.bad ? ' · esclusi ' + statsRes.bad + ' valori fuori scala' : '') + ' · pagina ' + i + ' di ' + pages, 14, 290); }
-    const safe = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_');
-    doc.save(`Statistiche_${safe(x.st._name)}_${safe(per.label)}.pdf`);
+    for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text((rep.note ? rep.note.slice(0, 230) + ' · ' : '') + 'pagina ' + i + ' di ' + pages, 14, PH - 7, { maxWidth: PW - 28 }); }
+    doc.save(safeName(rep.file) + '.pdf');
   } catch(e){ alert(T('Non è stato possibile creare il PDF: controlla la connessione e riprova.')); }
-  finally { btn.disabled = false; btn.textContent = '📄 Esporta PDF'; }
+  finally { btn.disabled = false; btn.textContent = '📄 PDF'; }
 }
+
+/* statistiche di una stazione come rapporto */
+function showStats(){
+  const { x, per, days } = statsRes;
+  const sum = statsSummary(days), br = statsBreakdown(per, days), blocks = [];
+  if (per.kind === 'day'){
+    const v = days[0].v;
+    blocks.push({ t: 'table', head: ['Parametro', 'Valore'], rows: ST_COLS.map((n, i) => [n, stFmt(v[i], i) + (v[i] == null ? '' : ' ' + ST_UNIT[i])]) });
+  } else {
+    blocks.push({ t: 'table', head: ['Parametro', 'Media', 'Minimo', 'Massimo'], rows: sum.rows.map(r => [r.n, stFmt(r.mean, r.i) + ' ' + ST_UNIT[r.i],
+      stFmt(r.min.v, r.i) + ' (' + fmtD(r.min.d) + (r.min.n > 1 ? ' e altri ' + (r.min.n - 1) : '') + ')',
+      stFmt(r.max.v, r.i) + ' (' + fmtD(r.max.d) + (r.max.n > 1 ? ' e altri ' + (r.max.n - 1) : '') + ')']) });
+    blocks.push({ t: 'kv', rows: sum.extra });
+    if (br && br.chart.length > 1) blocks.push({ t: 'chart', draw: (W, H) => statsChart(br.chart, W, H) });
+    if (br) blocks.push({ t: 'table', small: true, head: br.head, rows: br.rows, num: br.head.map((_, k) => k).slice(1) });
+  }
+  showRep({ title: 'Statistiche – ' + stName(x), sub: per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : ''),
+    file: `Statistiche_${x.st._name}_${per.label}`, blocks,
+    note: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' + (statsRes.bad ? ` Esclusi ${statsRes.bad} valori fuori scala (errori di registrazione nell'archivio).` : '') });
+}
+
+/* ===== CONFRONTO TRA DUE STAZIONI ===== */
+var selStation2 = null;
+function statsStationLabel2(){
+  const x = selStation2;
+  $('stStation2').textContent = x ? stName(x) : 'Nessuna stazione scelta';
+  $('stPick2').hidden = !!x;
+  stGoState();
+}
+function stGoState(){ $('stGo').disabled = !selStation || (stTab === 'cmp' && !selStation2); }
+// valori di confronto calcolati sui giorni con dati in entrambe le stazioni
+function cmpMetrics(days){
+  const col = i => days.map(o => ({ d: o.d, v: o.v[i] })).filter(o => o.v != null);
+  const mean = i => { const c = col(i); return c.length ? c.reduce((a, o) => a + o.v, 0) / c.length : null; };
+  const mean2 = (i, j) => { const a = mean(i), b = mean(j); return a == null || b == null ? null : (a + b) / 2; };
+  const ext = (i, f) => { const c = col(i); if (!c.length) return null; const v = f(...c.map(o => o.v)); return { v, d: c.find(o => o.v === v).d }; };
+  const sum = i => { const c = col(i); return c.length ? c.reduce((a, o) => a + o.v, 0) : null; };
+  const cnt = (i, f) => col(i).filter(o => f(o.v)).length;
+  return [
+    ['Temperatura minima media', mean(0), '°C', 1], ['Temperatura media', mean(1), '°C', 1], ['Temperatura massima media', mean(2), '°C', 1],
+    ['Temperatura minima assoluta', ext(0, Math.min), '°C', 1], ['Temperatura massima assoluta', ext(2, Math.max), '°C', 1],
+    ['Umidità media', mean2(3, 4), '%', 0], ['Pressione media', mean2(5, 6), 'hPa', 1], ['Dew point medio', mean2(7, 8), '°C', 1],
+    ['Pioggia totale', sum(9), 'mm', 1], ['Giorni di pioggia (≥ 1 mm)', cnt(9, v => v >= 1), '', 0], ['Giorno più piovoso', ext(9, Math.max), 'mm', 1],
+    ['Neve totale', sum(10), 'cm', 1], ['Giorni di gelo (T min < 0 °C)', cnt(0, v => v < 0), '', 0], ['Giorni estivi (T max ≥ 25 °C)', cnt(2, v => v >= 25), '', 0],
+    ['Giorni caldi (T max ≥ 30 °C)', cnt(2, v => v >= 30), '', 0], ['Notti tropicali (T min ≥ 20 °C)', cnt(0, v => v >= 20), '', 0]
+  ];
+}
+// grafico del confronto: temperatura media delle due stazioni (linee) e pioggia (barre affiancate)
+function cmpChart(pa, pb, na, nb, W = 760, H = 280){
+  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+  const g = c.getContext('2d'); g.scale(2, 2); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const L = 46, R = 46, T = 26, B = 34, w = W - L - R, h = H - T - B, n = pa.length;
+  const ts = [...pa, ...pb].map(p => p.t).filter(v => v != null);
+  if (!ts.length) return c;
+  let tmin = Math.floor(Math.min(...ts) / 5) * 5, tmax = Math.ceil(Math.max(...ts) / 5) * 5; if (tmax === tmin) tmax += 5;
+  const rmax = Math.max(10, ...[...pa, ...pb].map(p => p.r || 0)) * 1.1;
+  const X = i => L + (i + 0.5) * w / n, Y = v => T + h - (v - tmin) / (tmax - tmin) * h, YR = v => T + h - v / rmax * h;
+  g.font = '10px system-ui, sans-serif'; g.strokeStyle = '#e3e8eb'; g.fillStyle = '#5b6670'; g.lineWidth = 1;
+  for (let v = tmin; v <= tmax; v += 5){ g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + w, Y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(v + '°', L - 5, Y(v) + 3); }
+  g.textAlign = 'left'; for (let k = 0; k <= 4; k++){ const v = rmax / 1.1 * k / 4; g.fillText(Math.round(v) + ' mm', L + w + 5, YR(v) + 3); }
+  const bw = Math.max(1, w / n * 0.36);
+  [[pa, 'rgba(211,47,47,.35)', -1], [pb, 'rgba(30,99,198,.4)', 1]].forEach(([pp, col, s]) => { g.fillStyle = col; pp.forEach((p, i) => { if (p.r > 0) g.fillRect(X(i) + (s < 0 ? -bw : 0), YR(p.r), bw, T + h - YR(p.r)); }); });
+  [[pa, '#d32f2f'], [pb, '#1e63c6']].forEach(([pp, col]) => {
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let on = false;
+    pp.forEach((p, i) => { if (p.t == null){ on = false; return; } on ? g.lineTo(X(i), Y(p.t)) : g.moveTo(X(i), Y(p.t)); on = true; }); g.stroke();
+  });
+  g.fillStyle = '#5b6670'; g.textAlign = 'center';
+  const step = Math.ceil(n / 16);
+  pa.forEach((p, i) => { if (i % step === 0) g.fillText(p.k, X(i), T + h + 14); });
+  g.textAlign = 'left'; g.font = '11px system-ui, sans-serif';
+  [[na, '#d32f2f'], [nb, '#1e63c6']].forEach(([t, col], i) => { g.fillStyle = col; g.fillRect(L + i * 250, 8, 12, 8); g.fillStyle = '#14161a'; g.fillText(t + ' – ' + window.T('T media e pioggia'), L + i * 250 + 16, 16); });
+  return c;
+}
+async function runCompare(){
+  const a = selStation, b = selStation2, info = $('stInfo');
+  if (!a || !b) return;
+  let per;
+  try { per = statsPeriod(); } catch(e){ info.textContent = e.message; return; }
+  if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per leggere l\'archivio'; return; }
+  $('stGo').disabled = true; info.textContent = 'Lettura dell\'archivio Meteo4…';
+  try {
+    const [A, B] = await Promise.all([statsCollect(parseInt(a.st.ID, 10), per), statsCollect(parseInt(b.st.ID, 10), per)]);
+    const inB = new Map(B.days.map(o => [o.d, o])), common = A.days.filter(o => inB.has(o.d));
+    if (!common.length){ info.textContent = 'Le due stazioni non hanno giorni in comune con dati in questo periodo'; return; }
+    const da = common, db = common.map(o => inB.get(o.d));
+    if (per.kind === 'all') per.label = `Da sempre: periodo comune ${fmtD(da[0].d)} – ${fmtD(da[da.length - 1].d)}`;
+    const ma = cmpMetrics(da), mb = cmpMetrics(db);
+    const f = (v, d) => v == null ? '–' : (+v).toFixed(d).replace('.', ',');
+    const cell = (m) => { const [, v, u, d] = m; if (v == null) return '–'; if (typeof v === 'object') return f(v.v, d) + ' ' + u + ' (' + fmtD(v.d) + ')'; return f(v, d) + (u ? ' ' + u : ''); };
+    const diff = (x, y) => { const vx = x[1] && typeof x[1] === 'object' ? x[1].v : x[1], vy = y[1] && typeof y[1] === 'object' ? y[1].v : y[1]; if (vx == null || vy == null) return '–'; const dd = vx - vy; return (dd > 0 ? '+' : dd < 0 ? '−' : '') + f(Math.abs(dd), x[3]) + (x[2] ? ' ' + x[2] : ''); };
+    const na = stName(a), nb = stName(b);
+    const blocks = [{ t: 'table', head: ['Parametro', na, nb, 'Differenza'], rows: ma.map((m, i) => [m[0], cell(m), cell(mb[i]), diff(m, mb[i])]), num: [1, 2, 3] }];
+    // andamento per giorno (mese, decade) o per mese/anno
+    const keyOf = per.kind === 'year' ? o => o.d.slice(5, 7) : per.kind === 'all' ? o => o.d.slice(0, 4) : o => o.d;
+    const grp = ds => { const g = new Map(); ds.forEach(o => { const k = keyOf(o); if (!g.has(k)) g.set(k, []); g.get(k).push(o); }); return g; };
+    const ga = grp(da), gb = grp(db), keys = [...ga.keys()];
+    const avg = (arr, i) => { const c = arr.map(o => o.v[i]).filter(v => v != null); return c.length ? c.reduce((s, v) => s + v, 0) / c.length : null; };
+    const sm = (arr, i) => { const c = arr.map(o => o.v[i]).filter(v => v != null); return c.length ? c.reduce((s, v) => s + v, 0) : null; };
+    const lab = k => per.kind === 'year' ? MESI_CAP[+k - 1] : per.kind === 'all' ? k : fmtD(k);
+    if (keys.length > 1){
+      const pa = keys.map(k => ({ k: per.kind === 'year' ? MESI_CAP[+k - 1].slice(0, 3) : per.kind === 'all' ? k : String(+k.slice(8)), t: avg(ga.get(k), 1), r: sm(ga.get(k), 9) }));
+      const pb = keys.map(k => ({ k, t: avg(gb.get(k), 1), r: sm(gb.get(k), 9) }));
+      blocks.push({ t: 'chart', draw: (W, H) => cmpChart(pa, pb, a.st._name, b.st._name, W, H) });
+      const A1 = a.st._name, B1 = b.st._name;
+      blocks.push({ t: 'table', small: true, num: [1, 2, 3, 4, 5, 6, 7, 8],
+        head: [per.kind === 'year' ? 'Mese' : per.kind === 'all' ? 'Anno' : 'Giorno', 'T min ' + A1, 'T min ' + B1, 'T media ' + A1, 'T media ' + B1, 'T max ' + A1, 'T max ' + B1, 'Pioggia ' + A1, 'Pioggia ' + B1],
+        rows: keys.map(k => { const x = ga.get(k), y = gb.get(k); return [lab(k), stFmt(avg(x, 0), 0), stFmt(avg(y, 0), 0), stFmt(avg(x, 1), 1), stFmt(avg(y, 1), 1), stFmt(avg(x, 2), 2), stFmt(avg(y, 2), 2), stFmt(sm(x, 9), 9), stFmt(sm(y, 9), 9)]; }) });
+    }
+    const alt = x => x.st.Altezza && x.st.Altezza !== '-' ? ' (' + x.st.Altezza + ' m)' : '';
+    showRep({ title: 'Confronto – ' + a.st._name + ' e ' + b.st._name, sub: per.label + ' · ' + na + alt(a) + ' / ' + nb + alt(b), file: `Confronto_${a.st._name}_${b.st._name}_${per.label}`, blocks,
+      note: `Calcolato sui ${common.length} giorni con dati in entrambe le stazioni (archivio giornaliero Meteo4). Differenza = prima stazione meno seconda.` + (A.bad + B.bad ? ` Esclusi ${A.bad + B.bad} valori fuori scala.` : '') });
+    info.textContent = '';
+  } catch(e){ info.textContent = 'Archivio non raggiungibile: riprova tra poco'; }
+  finally { stGoState(); }
+}
+
+/* ===== CLASSIFICHE DI TUTTE LE STAZIONI ===== */
+// dati per anno dal proxy: {id: 12 mesi di [Tmin min, Tmin media, Tmin max, T media, Tmax min, Tmax media, Tmax max, pioggia]}
+const RK = { y: {}, busy: false, nb: null };
+const RK_PAR = {
+  rain: { n: 'Pioggia totale', u: 'mm', d: 1, hi: true }, rainmon: { n: 'Mese più piovoso', u: 'mm', d: 1, hi: true },
+  tmax: { n: 'Temperatura massima più alta', u: '°C', d: 1, hi: true, col: 6, f: 'max' }, tmaxlo: { n: 'Temperatura massima più bassa', u: '°C', d: 1, hi: false, col: 4, f: 'min' },
+  tmin: { n: 'Temperatura minima più bassa', u: '°C', d: 1, hi: false, col: 0, f: 'min' }, tminhi: { n: 'Temperatura minima più alta', u: '°C', d: 1, hi: true, col: 2, f: 'max' },
+  tmed: { n: 'Temperatura media', u: '°C', d: 1, hi: true }, gust: { n: 'Raffica massima', u: 'km/h', d: 0, hi: true }
+};
+const stById = () => { const m = new Map(); stations.forEach(x => m.set(String(parseInt(x.st.ID, 10)), x)); return m; };
+const kmDist = (a, b) => a.distanceTo(b) / 1000;
+// vicini di ogni stazione (entro 40 km e 250 m di quota), per il controllo dei valori sospetti
+function rkNeighbours(ids){
+  const by = stById(), pts = ids.map(id => { const x = by.get(String(id)); return x ? { id: String(id), ll: x.ll, z: num(x.st.Altezza) } : null; }).filter(Boolean);
+  const nb = {};
+  pts.forEach(p => { nb[p.id] = pts.filter(q => q !== p && Math.abs(q.ll.lat - p.ll.lat) < 0.4 && Math.abs(q.ll.lng - p.ll.lng) < 0.55 && kmDist(p.ll, q.ll) <= 40 && (p.z == null || q.z == null || Math.abs(p.z - q.z) <= 250)).map(q => q.id); });
+  return nb;
+}
+// toglie i valori impossibili e quelli molto diversi dalle stazioni vicine nello stesso mese; restituisce quanti
+function rkQc(d){
+  let bad = 0;
+  for (const m of Object.values(d)) m.forEach((v, i) => {
+    if (!v) return;
+    for (let k = 0; k < 7; k++) if (v[k] != null && (v[k] < -45 || v[k] > 48)){ v[k] = null; bad++; }
+    if (v[7] != null && (v[7] < 0 || v[7] > 1500)){ v[7] = null; bad++; }
+    if (v[0] != null && v[6] != null && v[0] > v[6]){ for (let k = 0; k < 7; k++) v[k] = null; bad++; }
+    if (v[3] != null && ((v[0] != null && v[3] < v[0] - 0.5) || (v[6] != null && v[3] > v[6] + 0.5))){ v[3] = null; bad++; }
+  });
+  const nb = rkNeighbours(Object.keys(d)), orig = {};
+  for (const [id, m] of Object.entries(d)) orig[id] = m.map(v => v ? v.slice() : null);
+  const TH = { 0: 6, 2: 5, 3: 3.5, 4: 5, 6: 6 };
+  for (const [id, m] of Object.entries(d)){
+    const ns = (nb[id] || []).filter(n => orig[n]);
+    if (ns.length < 3) continue;
+    m.forEach((v, i) => {
+      if (!v) return;
+      for (const k of [0, 2, 3, 4, 6, 7]){
+        if (v[k] == null) continue;
+        const vals = ns.map(n => orig[n][i] && orig[n][i][k]).filter(x => x != null);
+        if (vals.length < 3) continue;
+        const md = median(vals);
+        if (k === 7 ? (v[k] > 2.5 * md + 60 && v[k] - md > 150) : Math.abs(v[k] - md) > TH[k]){ v[k] = null; bad++; }
+      }
+    });
+  }
+  return bad;
+}
+async function rkLoad(y){
+  if (RK.y[y]) return RK.y[y];
+  const j = await (await fetchT(proxyBase() + 'rk?y=' + y, 40000)).json();
+  if (j.error) throw new Error(j.error);
+  const d = {}, info = {};
+  for (const [id, e] of Object.entries(j.st || {})){ if (!e[1]) continue; d[id] = e[1].map(m => m ? m.slice() : null); info[id] = [e[2], e[3], e[4]]; }
+  const bad = rkQc(d);
+  return RK.y[y] = { d, info, at: j.at || 0, bad };
+}
+// l'anno in corso si aggiorna sul proxy 25 stazioni alla volta (ogni stazione al massimo ogni 6 ore)
+async function rkRefresh(y, onDone){
+  if (RK.busy) return; RK.busy = true;
+  try {
+    for (let g = 0; g < 40; g++){
+      const r = await (await fetchT(proxyBase() + 'rkstep?y=' + y, 40000)).json();
+      if (r.error || !r.left) break;
+      $('rkInfo').textContent = `Aggiornamento dei dati dell'anno in corso: mancano ${r.left} stazioni…`;
+      await new Promise(ok => setTimeout(ok, 1200));
+    }
+    delete RK.y[y]; if (onDone) onDone();
+  } catch(e){} finally { RK.busy = false; }
+}
+const curYM = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1]; };
+// valore di una stazione su un insieme di mesi (indici 0-11): [valore, mese del valore o null, mesi mancanti]
+function rkValue(m, months, par){
+  const P = RK_PAR[par];
+  let miss = 0, val = null, at = null, s = 0, n = 0;
+  for (const i of months){
+    const v = m[i];
+    if (par === 'rain' || par === 'rainmon'){
+      if (!v || v[7] == null){ miss++; continue; }
+      if (par === 'rain') s += v[7], n++;
+      else if (val == null || v[7] > val){ val = v[7]; at = i; }
+    } else if (par === 'tmed'){
+      if (!v || v[3] == null){ miss++; continue; }
+      s += v[3]; n++;
+    } else {
+      if (!v || v[P.col] == null){ miss++; continue; }
+      if (val == null || (P.f === 'max' ? v[P.col] > val : v[P.col] < val)){ val = v[P.col]; at = i; }
+    }
+  }
+  if (par === 'rain') val = n ? s : null;
+  if (par === 'tmed') val = n ? s / n : null;
+  return [val, at, miss];
+}
+function rkPeriodUi(){
+  const p = $('rkPer').value;
+  $('rkDayRow').hidden = p !== 'day';
+  $('rkYmRow').hidden = !['year', 'month'].includes(p);
+  $('rkMonth').hidden = p !== 'month';
+  const par = $('rkPar').value;
+  [...$('rkPar').options].forEach(o => { o.disabled = (o.value === 'gust' && p !== 'day') || (o.value === 'rainmon' && ['day', 'month'].includes(p)); });
+  if ($('rkPar').selectedOptions[0].disabled) $('rkPar').value = 'rain';
+  $('rkInc').parentElement.hidden = p === 'day';
+}
+function rkRegions(){
+  const sel = $('rkReg'), have = new Set([...sel.options].map(o => o.value));
+  const regs = new Set();
+  Object.values(RK.y).forEach(Y => Object.values(Y.info).forEach(i => i[2] && regs.add(i[2])));
+  [...regs].sort().forEach(r => { if (!have.has(r)) sel.append(el('option', { value: r, textContent: r.charAt(0) + r.slice(1).toLowerCase() })); });
+}
+async function runRank(){
+  const info = $('rkInfo'), par = $('rkPar').value, per = $('rkPer').value, P = RK_PAR[par];
+  const desc = $('rkOrd').value === 'd', inc = $('rkInc').checked, reg = $('rkReg').value;
+  if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per le classifiche'; return; }
+  const [CY, CM] = curYM(), by = stById();
+  $('rkGo').disabled = true; info.textContent = 'Lettura dei dati…';
+  try {
+    let rows = [], label = '', when = null, bad = 0, refreshY = null;
+    const nameOf = (id, inf) => { const x = by.get(String(id)); return x ? stName(x) : (inf && inf[1] ? inf[1] + (inf[0] ? ' (' + inf[0].slice(0, 2) + ')' : '') : 'Stazione ' + id); };
+    const regOf = (id, inf) => inf && inf[2] ? inf[2] : '';
+    if (per === 'day'){
+      const d = $('rkDay').value; if (!d) throw new Error('Scegli il giorno');
+      const j = await (await fetchT(proxyBase() + 'day?d=' + d, 25000)).json();
+      if (!j.full) throw new Error('Questo giorno non è nell\'archivio dell\'app (disponibile dal 5 dicembre 2026, dal giorno dopo)');
+      const Y = await rkLoad(CY).catch(() => null); rkRegions();
+      const IDX = { rain: 3, tmax: 2, tmaxlo: 2, tmin: 0, tminhi: 0, tmed: 1, gust: 5 }[par];
+      const RNG = par === 'rain' ? [0, 600] : par === 'gust' ? [0, 250] : [-40, 48];
+      const byK = new Map(stations.map(x => [x.k, x]));
+      const vals = {};
+      for (const [k, r] of Object.entries(j.rows)){ const x = byK.get(k); if (!x || !(parseInt(x.st.ID, 10) > 0)) continue; const v = r[IDX]; if (v == null || v < RNG[0] || v > RNG[1]) { if (v != null) bad++; continue; } vals[String(parseInt(x.st.ID, 10))] = v; }
+      // stesso controllo con le stazioni vicine (temperature)
+      if (par !== 'rain' && par !== 'gust'){
+        const nb = rkNeighbours(Object.keys(vals)), th = par === 'tmed' ? 3.5 : 6;
+        for (const id of Object.keys(vals)){ const ns = (nb[id] || []).map(n => vals[n]).filter(v => v != null); if (ns.length >= 3 && Math.abs(vals[id] - median(ns)) > th){ delete vals[id]; bad++; } }
+      }
+      rows = Object.entries(vals).map(([id, v]) => ({ id, v, at: fmtD(d), miss: 0, name: nameOf(id, Y && Y.info[id]), reg: regOf(id, Y && Y.info[id]) }));
+      label = 'Giorno ' + fmtD(d);
+    } else {
+      const loadY = async y => { const Y = await rkLoad(y); bad += Y.bad; return Y; };
+      if (per === 'all'){
+        const years = []; for (let y = 1985; y <= CY; y++) years.push(y);
+        const all = {}; let done = 0;
+        const q = years.slice();
+        await Promise.all([1, 2, 3, 4].map(async () => { while (q.length){ const y = q.shift(); try { all[y] = await loadY(y); } catch(e){} done++; info.textContent = `Lettura dell'archivio: ${done} di ${years.length} anni…`; } }));
+        rkRegions();
+        const best = {};
+        for (const [y, Y] of Object.entries(all)){
+          const nM = +y === CY ? CM : 12, months = [...Array(nM).keys()];
+          for (const [id, m] of Object.entries(Y.d)){
+            const [v, at, miss] = rkValue(m, months, par);
+            if (v == null) continue;
+            // totali e medie solo su anni interi (l'anno in corso non conta)
+            if ((par === 'rain' || par === 'tmed') && (+y === CY || (miss && !inc))) continue;
+            const b = best[id];
+            if (!b || (desc ? v > b.v : v < b.v)) best[id] = { id, v, at: (at != null ? MESI_CAP[at] + ' ' : '') + y, miss: (par === 'rain' || par === 'tmed') ? miss : 0, inf: Y.info[id] };
+          }
+        }
+        rows = Object.values(best).map(b => ({ ...b, name: nameOf(b.id, b.inf), reg: regOf(b.id, b.inf) }));
+        label = 'Da sempre (dal 1985)' + (par === 'rain' ? ': anno ' + (desc ? 'più piovoso' : 'meno piovoso') : par === 'tmed' ? ': anno ' + (desc ? 'più caldo' : 'più freddo') : '');
+      } else {
+        const y = per === 'cur' ? CY : parseInt($('rkYear').value, 10);
+        if (!(y >= 1985 && y <= CY)) throw new Error('Anno non valido');
+        const m = parseInt($('rkMonth').value, 10);
+        if (per === 'month' && y === CY && m > CM) throw new Error('Mese non ancora iniziato');
+        const Y = await loadY(y); rkRegions();
+        if (y === CY) refreshY = y;
+        const months = per === 'month' ? [m - 1] : [...Array(y === CY ? CM : 12).keys()];
+        for (const [id, mm] of Object.entries(Y.d)){
+          const [v, at, miss] = rkValue(mm, months, par);
+          if (v == null) continue;
+          if (miss && !inc && (par === 'rain' || par === 'tmed')) continue;
+          rows.push({ id, v, at: at != null && per !== 'month' ? MESI_CAP[at] : '', miss, name: nameOf(id, Y.info[id]), reg: regOf(id, Y.info[id]) });
+        }
+        label = per === 'month' ? MESI_CAP[m - 1] + ' ' + y : per === 'cur' ? `Dal 1° gennaio ${y}` + (Y.at ? ` (dati aggiornati alle ${hhmm(Y.at)} del ${new Date(Y.at).toLocaleDateString(LOC)})` : '') : 'Anno ' + y;
+        if (per === 'cur' && Y.at && Date.now() - Y.at > 3 * 3600e3) when = 'stale';
+      }
+    }
+    if (reg) rows = rows.filter(r => r.reg === reg);
+    rows.sort((a, b) => desc ? b.v - a.v : a.v - b.v);
+    if (!rows.length){ info.textContent = 'Nessuna stazione con dati per questa scelta'; return; }
+    const fv = v => (+v).toFixed(P.d).replace('.', ',') + ' ' + P.u;
+    const showAt = rows.some(r => r.at), showMiss = rows.some(r => r.miss);
+    const head = ['Pos.', 'Stazione', 'Regione', P.n.replace(/ più (alta|bassa)$/, '')];
+    if (showAt) head.push(per === 'day' ? 'Giorno' : 'Quando'); if (showMiss) head.push('Mesi mancanti');
+    let pos = 0, prev = null;
+    const body = rows.map((r, i) => { if (r.v !== prev){ pos = i + 1; prev = r.v; } const o = [String(pos), r.name, r.reg ? r.reg.charAt(0) + r.reg.slice(1).toLowerCase() : '', fv(r.v)]; if (showAt) o.push(r.at || ''); if (showMiss) o.push(r.miss ? String(r.miss) : ''); return o; });
+    const w = rows[0], title = P.n + (desc === P.hi ? '' : ' (ordine inverso)');
+    const click = rows.map(r => { const x = by.get(String(r.id)); return x ? () => { $('statsBox').hidden = true; map.setView(x.ll, Math.max(map.getZoom(), 11)); map.once('moveend', () => openStation(x)); } : null; });
+    showRep({ title: 'Classifica – ' + title, sub: label + (reg ? ' · ' + reg.charAt(0) + reg.slice(1).toLowerCase() : '') + ' · ' + rows.length + ' stazioni',
+      file: `Classifica_${P.n}_${label.replace(/\s*\(.*\)/, '')}`,
+      blocks: [{ t: 'p', text: `Prima: ${w.name} con ${fv(w.v)}` + (w.at ? ' (' + w.at + ')' : '') + '.' }, { t: 'table', head, rows: body, win: true, num: [0, 3], click, clickCol: 1 }],
+      note: 'Dati: riepiloghi dell\'archivio della rete Meteo4 (meteo4.com).' + (bad ? ` Esclusi ${bad} valori fuori scala o molto diversi dalle stazioni vicine.` : '') + (showMiss ? ' Le stazioni con mesi mancanti hanno un totale incompleto.' : '') });
+    info.textContent = '';
+    if (refreshY && (when === 'stale' || !RK.y[refreshY].at)) rkRefresh(refreshY, () => { info.textContent = 'Dati dell\'anno in corso aggiornati: ricalcola la classifica per vederli.'; });
+  } catch(e){ info.textContent = e.message && !/fetch|abort/i.test(e.message) ? e.message : 'Dati non raggiungibili: riprova tra poco'; }
+  finally { $('rkGo').disabled = false; }
+}
+
+/* ===== ANOMALIE DI TEMPERATURA E PRECIPITAZIONE SULLA MAPPA ===== */
+let anLayer = null, anLeg = null;
+const AN_T = [[-4, '#2166ac'], [-2.5, '#4393c3'], [-1.5, '#92c5de'], [-0.5, '#e0ecf4'], [0, '#f7f7f7'], [0.5, '#fde0d2'], [1.5, '#f4a582'], [2.5, '#d6604d'], [4, '#b2182b']];
+const AN_P = [[0, '#8c510a'], [25, '#bf812d'], [50, '#dfc27d'], [75, '#f6e8c3'], [100, '#f5f5f5'], [125, '#c7eae5'], [150, '#80cdc1'], [200, '#35978f'], [300, '#01665e']];
+async function anFetch(ds, b, y, m){
+  const j = await (await fetchT(proxyBase() + `anom?ds=${ds}&b=${b}&y=${y}&m=${m}`, 45000)).json();
+  if (j.error) { const e = new Error(j.error); e.last = j.last; throw e; }
+  return j;
+}
+function anClear(){ if (anLayer){ map.removeLayer(anLayer); anLayer = null; } if (anLeg){ anLeg.remove(); anLeg = null; } }
+async function runAnom(){
+  const info = $('anInfo'), ds = $('anPar').value, per = $('anPer').value, b = +$('anBase').value;
+  const y = parseInt($('anYear').value, 10), m = parseInt($('anMonth').value, 10);
+  if (!proxyBase()){ info.textContent = 'Serve il proxy Meteo4 per le anomalie'; return; }
+  if (!(y >= 1948)){ info.textContent = 'Anno non valido'; return; }
+  $('anGo').disabled = true; info.textContent = 'Lettura delle griglie NOAA…';
+  try {
+    let months = per === 'm' ? [m] : [...Array(12).keys()].map(i => i + 1), got = [], last = null;
+    const res = [];
+    for (const mm of months){
+      try { res.push(await anFetch(ds, b, y, mm)); info.textContent = `Lettura delle griglie NOAA: ${res.length} di ${months.length}…`; }
+      catch(e){ if (e.last){ last = e.last; break; } throw e; }
+    }
+    if (!res.length) throw new Error(last ? `Dati non ancora disponibili: l'ultimo mese pubblicato è ${MESI_IT[last[1] - 1]} ${last[0]}` : 'Dati non disponibili');
+    const g = res[0], NI = g.lat.length, NJ = g.lon.length;
+    // anomalia: temperatura = scarto medio (°C), precipitazione = totale del periodo in % della media dello stesso periodo
+    const an = [];
+    for (let i = 0; i < NI; i++){ an[i] = []; for (let j = 0; j < NJ; j++){
+      let sv = 0, sn = 0, k = 0;
+      for (const r of res){ const v = r.val[i] && r.val[i][j], n = r.nrm[i] && r.nrm[i][j]; if (v == null || n == null) { k = -1; break; } sv += v; sn += n; k++; }
+      an[i][j] = k <= 0 ? null : ds === 't' ? (sv - sn) / k : (sn > 0 ? sv / sn * 100 : null);
+    } }
+    const pal = ds === 't' ? AN_T : AN_P;
+    const colOf = v => { for (let k = 1; k < pal.length; k++) if (v <= pal[k][0]){ const [a, ca] = pal[k - 1], [c, cc] = pal[k], t = Math.max(0, (v - a) / (c - a)), A = hex(ca), C = hex(cc); return A.map((x, q) => Math.round(x + (C[q] - x) * t)); } return hex(pal[pal.length - 1][1]); };
+    // tela piccola (una cella per pixel) ingrandita con sfumatura
+    const S = 8, cv = document.createElement('canvas'); cv.width = NJ * S; cv.height = NI * S;
+    const small = document.createElement('canvas'); small.width = NJ; small.height = NI;
+    const sg = small.getContext('2d'), im = sg.createImageData(NJ, NI);
+    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++){ const v = an[i][j], p = (i * NJ + j) * 4; if (v == null) continue; const c = colOf(v); im.data[p] = c[0]; im.data[p + 1] = c[1]; im.data[p + 2] = c[2]; im.data[p + 3] = 200; }
+    sg.putImageData(im, 0, 0);
+    const cg = cv.getContext('2d'); cg.imageSmoothingEnabled = true; cg.imageSmoothingQuality = 'high'; cg.drawImage(small, 0, 0, cv.width, cv.height);
+    const dlat = Math.abs(g.lat[1] - g.lat[0]), dlon = Math.abs(g.lon[1] - g.lon[0]);
+    const la = [Math.min(...g.lat) - dlat / 2, Math.max(...g.lat) + dlat / 2], lo = [Math.min(...g.lon) - dlon / 2, Math.max(...g.lon) + dlon / 2];
+    anClear();
+    anLayer = L.imageOverlay(cv.toDataURL(), [[la[0], lo[0]], [la[1], lo[1]]], { pane: 'iso', opacity: .85, interactive: false, attribution: 'Anomalie: NOAA PSL (GHCN-CAMS, PREC/L)' }).addTo(map);
+    const lastM = res.length, period = per === 'm' ? MESI_CAP[m - 1] + ' ' + y : (lastM < 12 ? `Gennaio-${MESI_IT[lastM - 1]} ${y}` : 'Anno ' + y);
+    const vals = an.flat().filter(v => v != null), mean = vals.reduce((s, v) => s + v, 0) / vals.length;
+    anLeg = el('div', { className: 'anleg' }, [
+      el('b', { textContent: (ds === 't' ? 'Anomalia di temperatura' : 'Precipitazione in % della media') + ' · ' + period }),
+      el('div', { className: 'bar', style: `background:linear-gradient(90deg,${pal.map(p => p[1]).join(',')})` }),
+      el('div', { className: 'tk' }, (ds === 't' ? ['−4 °C', '0', '+4 °C'] : ['0%', '100%', '300%']).map(t => el('span', { textContent: t }))),
+      el('div', { textContent: `Rispetto alla media ${b}-${b + 29}` })
+    ]);
+    $('map').append(anLeg);
+    if (!map.getBounds().intersects(anLayer.getBounds())) map.fitBounds(anLayer.getBounds());
+    info.textContent = `${period}: ` + (ds === 't' ? `scarto medio sull'area ${mean >= 0 ? '+' : '−'}${Math.abs(mean).toFixed(1).replace('.', ',')} °C` : `in media ${Math.round(mean)}% della pioggia normale (${mean < 80 ? 'deficit, tendenza alla siccità' : mean > 120 ? 'surplus' : 'vicino alla norma'})`) + ` rispetto al ${b}-${b + 29}.` + (per === 'y' && lastM < 12 ? ` Ultimo mese disponibile: ${MESI_IT[lastM - 1]}.` : '');
+  } catch(e){ info.textContent = e.message && !/fetch|abort/i.test(e.message) ? e.message : 'Griglie NOAA non raggiungibili: riprova tra poco'; }
+  finally { $('anGo').disabled = false; }
+}
+
+/* ===== SCHEDE DELLA SEZIONE STATISTICHE ===== */
+var stTab = 'st';
+function setStTab(t){
+  stTab = t;
+  document.querySelectorAll('.sttabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
+  $('stPaneSt').hidden = !['st', 'cmp'].includes(t);
+  if (t === 'rk' && proxyBase()) rkLoad(curYM()[0]).then(rkRegions).catch(() => {}); $('stPaneRk').hidden = t !== 'rk'; $('stPaneAn').hidden = t !== 'an';
+  $('stCmpRow').hidden = t !== 'cmp';
+  $('stLbl1').textContent = t === 'cmp' ? 'Prima stazione' : 'Stazione';
+  $('stGo').textContent = t === 'cmp' ? 'Confronta le stazioni' : 'Calcola le statistiche';
+  stGoState();
+}
+(function statsInit2(){
+  const [CY, CM] = curYM();
+  document.querySelectorAll('.sttabs button').forEach(b => b.addEventListener('click', () => setStTab(b.dataset.t)));
+  $('stFind2').addEventListener('input', () => {
+    const s = $('stFind2').value.trim().toLowerCase(), box = $('stFindRes2'); box.textContent = '';
+    if (s.length < 2) return;
+    stations.filter(x => parseInt(x.st.ID, 10) > 0 && x !== selStation && (x.st._name + ' ' + x.st.Provincia).toLowerCase().includes(s)).slice(0, 8)
+      .forEach(x => box.append(el('button', { type: 'button', className: 'stres', textContent: stName(x), onclick: () => { selStation2 = x; $('stFind2').value = ''; box.textContent = ''; statsStationLabel2(); } })));
+  });
+  $('stChange2').addEventListener('click', () => { selStation2 = null; statsStationLabel2(); $('stFind2').focus(); });
+  statsStationLabel2();
+  MESI_CAP.forEach((m, i) => { $('rkMonth').append(el('option', { value: i + 1, textContent: m })); $('anMonth').append(el('option', { value: i + 1, textContent: m })); });
+  $('rkMonth').value = CM; $('rkYear').value = CY; $('rkYear').max = CY;
+  const yd = new Date(Date.now() - 864e5); $('rkDay').value = yd.toISOString().slice(0, 10);
+  // anomalie: di default l'ultimo mese che NOAA ha già pubblicato (di solito due mesi fa)
+  const am = new Date(CY, CM - 3, 1); $('anMonth').value = am.getMonth() + 1; $('anYear').value = am.getFullYear(); $('anYear').max = CY;
+  $('rkPer').addEventListener('change', rkPeriodUi); $('rkPar').addEventListener('change', () => { $('rkOrd').value = RK_PAR[$('rkPar').value].hi ? 'd' : 'a'; rkPeriodUi(); }); rkPeriodUi();
+  $('rkGo').addEventListener('click', runRank);
+  $('anGo').addEventListener('click', runAnom); $('anOff').addEventListener('click', () => { anClear(); $('anInfo').textContent = ''; });
+  $('anPer').addEventListener('change', () => { $('anMonth').hidden = $('anPer').value === 'y'; });
+  $('stCsv').addEventListener('click', () => repCsv(curRep));
+})();
 
 /* ===== ALTRE RETI METEO: METAR (mondo), MeteoSvizzera, GeoSphere Austria ===== */
 const NETS = {
