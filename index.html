@@ -878,13 +878,23 @@ function card(st, full, off, q, ll){
 const stormCache = new Map();
 let liLatest = 0, liLatestAt = 0;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-async function liTime(){
-  if (liLatest && Date.now() - liLatestAt < 240e3) return liLatest;
-  const s = await (await fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 15000)).text();
-  const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
-  if (!m) throw new Error('tempo');
-  liLatest = Date.parse(m[1]); liLatestAt = Date.now(); return liLatest;
+// ora dell'ultima immagine dei fulmini MTG. La GetCapabilities di EUMETSAT è lenta (anche 10 secondi): si legge in anticipo
+// all'avvio e poi in sottofondo, e le schede usano subito il valore già noto se ha meno di 10 minuti
+let liPending = null;
+function liFetchTime(){
+  if (!liPending) liPending = fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 20000).then(r => r.text()).then(s => {
+    const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
+    if (!m) throw new Error('tempo');
+    liLatest = Date.parse(m[1]); liLatestAt = Date.now(); return liLatest;
+  }).finally(() => { liPending = null; });
+  return liPending;
 }
+async function liTime(){
+  const age = Date.now() - liLatestAt;
+  if (liLatest && age < 600e3){ if (age > 240e3) liFetchTime().catch(() => {}); return liLatest; }
+  return liFetchTime();
+}
+idle(() => liFetchTime().catch(() => {}));
 async function liFrame(lat, lon, t){
   const N = 60, dLa = 0.25, dLo = 0.25 / Math.cos(lat * Math.PI / 180);
   const u = 'https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=mtg_fd:li_afa&styles=&format=image/png&transparent=true&srs=EPSG:4326'
