@@ -86,6 +86,12 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .fly input[type=range]{width:100%;accent-color:var(--teal)}
 .play{height:36px;border:0;border-radius:8px;background:var(--teal);color:#fff;padding:0 12px;cursor:pointer}
 /* micro radar */
+.windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
+.windybox[hidden]{display:none}
+.windybox header{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px}
+.windybox h2{font-size:15px;margin:0}
+.windybox iframe{flex:1;width:100%;border:0;border-radius:8px;background:#444}
+@media (max-width:700px){.windybox{left:6px;right:6px;width:auto;top:calc(var(--top) - 4px);height:calc(100vh - var(--top) - 70px)}}
 .viewer{position:fixed;z-index:1002;right:10px;top:var(--top);width:min(440px,calc(100vw - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:10px;display:none}
 .viewer.open{display:block}
 .viewer header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
@@ -318,6 +324,10 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="radarTime">—</p>
   <div id="radarAnim" style="display:none"><button class="play" id="radarPlay" type="button">▶ Animazione</button></div>
   <hr>
+  <h3>Radar Windy</h3>
+  <button class="play" id="btnWindyRadar" type="button" style="width:100%">Apri il radar Windy</button>
+  <p class="note">Si apre in una finestra a parte, con l'animazione delle ultime ore e i fulmini, sulla zona che stai guardando. È il widget ufficiale di windy.com.</p>
+  <hr>
   <h3>Micro radar ARPAV (immagine)</h3>
   <label class="opt"><input type="checkbox" class="micro" value="VALEGGIO"> <span>Valeggio sul Mincio (VR)</span></label>
   <label class="opt"><input type="checkbox" class="micro" value="MONTERITE"> <span>Monte Rite (BL)</span></label>
@@ -380,6 +390,11 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="lightTime">—</p>
   <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, Lightning Imager del satellite Meteosat Terza Generazione: Europa, Africa, Medio Oriente, Atlantico e Sud America orientale, ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.</p>
   <p class="note">Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite <a href="https://www.ssec.wisc.edu/realearth/" target="_blank" rel="noopener">SSEC RealEarth, UW-Madison</a>. Asia e Oceania non sono coperte: per quelle zone non c'è un servizio gratuito.</p>
+</section>
+
+<section class="windybox" id="windyBox" aria-label="Radar Windy" hidden>
+  <header><h2>Radar Windy</h2><button class="x" type="button" id="windyClose" aria-label="Chiudi">✕</button></header>
+  <iframe id="windyFrame" title="Radar Windy" loading="lazy" allow="fullscreen"></iframe>
 </section>
 
 <div class="viewer" id="viewer" aria-live="polite">
@@ -1234,6 +1249,17 @@ async function openMicro(name){
   } catch(e){ $('vInfo').textContent = 'Immagine non disponibile'; }
 }
 const showMicro = () => { if (microFrames[microIdx]) $('vImg').src = microFrames[microIdx]; };
+// Radar Windy: widget ufficiale (embed.windy.com) in una finestra a parte, centrato sulla mappa
+function openWindyRadar(){
+  const c = map.getCenter(), z = Math.max(3, Math.min(11, Math.round(map.getZoom())));
+  $('windyFrame').src = 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km/h'
+    + `&zoom=${z}&overlay=radar&product=radar&level=surface&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`;
+  $('windyBox').hidden = false; openFly(null);
+}
+function closeWindyRadar(){ $('windyBox').hidden = true; $('windyFrame').src = 'about:blank'; }
+$('btnWindyRadar').addEventListener('click', openWindyRadar);
+$('windyClose').addEventListener('click', closeWindyRadar);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('windyBox').hidden) closeWindyRadar(); });
 function closeMicro(){ $('viewer').classList.remove('open'); clearInterval(microTimer); microTimer = null; $('vPlay').textContent = '▶ Animazione'; document.querySelectorAll('.micro').forEach(c => c.checked = false); }
 $('vClose').addEventListener('click', closeMicro);
 $('vPlay').addEventListener('click', () => {
@@ -1939,7 +1965,7 @@ map.on('click', e => {
   if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
-[$('side'), ...document.querySelectorAll('.fly'), $('viewer')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
+[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
 
 PARAMS.forEach(p => {
   const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
