@@ -318,6 +318,10 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="radar" value="dpc-vmi"> <span>Protezione Civile – riflettività<small>VMI, tutta Italia, ogni 5 minuti</small></span></label>
     <label class="opt"><input type="radio" name="radar" value="dpc-sri"> <span>Protezione Civile – intensità pioggia<small>SRI in mm/h, tutta Italia, ogni 5 minuti</small></span></label>
     <label class="opt"><input type="radio" name="radar" value="rainviewer"> <span>RainViewer<small>Europa, ultime 2 ore (dettaglio fino a zoom 7)</small></span></label>
+    <p class="note" style="margin:8px 0 2px"><b>Estero</b> — radar ufficiali, aggiornati ogni 5–10 minuti</p>
+    <label class="opt"><input type="radio" name="radar" value="dwd"> <span>Germania – DWD<small>Deutscher Wetterdienst, ultima ora</small></span></label>
+    <label class="opt"><input type="radio" name="radar" value="noaa"> <span>Stati Uniti – NOAA<small>mosaico MRMS, riflettività, ultima ora</small></span></label>
+    <label class="opt"><input type="radio" name="radar" value="eccc"> <span>Canada – ECCC<small>intensità della pioggia, ultima ora</small></span></label>
   </div>
   <label for="opacity" class="note">Trasparenza</label>
   <input type="range" id="opacity" min="20" max="100" step="5" value="70" aria-label="Opacità del radar">
@@ -1138,7 +1142,37 @@ function comuneAt(ll){
 let radarLayer = null, radarKind = store.get('radar') || '', radarOpacity = (+store.get('radarOp') || 70) / 100;
 let frames = [], animTimer = null, animLayers = [];
 const ARPAV_BOUNDS = (() => { const R = 6378137, ll = (x, y) => [Math.atan(Math.sinh(y / R)) * 180 / Math.PI, x / R * 180 / Math.PI]; return L.latLngBounds(ll(1069124.515, 5464986.767), ll(1669457.005, 5975011.496)); })();
-const RADAR_NAMES = { '': 'spento', arpav: 'ARPAV Veneto', 'dpc-vmi': 'Protezione Civile – riflettività', 'dpc-sri': 'Protezione Civile – pioggia', rainviewer: 'RainViewer', radarmeteo: 'Radarmeteo' };
+const RADAR_NAMES = { '': 'spento', arpav: 'ARPAV Veneto', 'dpc-vmi': 'Protezione Civile – riflettività', 'dpc-sri': 'Protezione Civile – pioggia', rainviewer: 'RainViewer', radarmeteo: 'Radarmeteo', dwd: 'Germania (DWD)', noaa: 'Stati Uniti (NOAA)', eccc: 'Canada (ECCC)' };
+// radar esteri ufficiali e gratuiti, serviti come WMS con la dimensione "time"
+const RADAR_WMS = {
+  dwd:  { url: 'https://maps.dwd.de/geoserver/dwd/wms', layer: 'Niederschlagsradar', bounds: [[46.2, 2.0], [55.8, 16.5]],
+          attr: 'Radar &copy; <a href="https://www.dwd.de" target="_blank" rel="noopener">Deutscher Wetterdienst</a>' },
+  noaa: { url: 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows', layer: 'conus_bref_qcd', bounds: [[20, -130], [52, -60]],
+          attr: 'Radar <a href="https://www.weather.gov" target="_blank" rel="noopener">NOAA</a> MRMS' },
+  eccc: { url: 'https://geo.weather.gc.ca/geomet', layer: 'RADAR_1KM_RRAI', bounds: [[41, -142], [70, -50]],
+          attr: 'Radar &copy; <a href="https://eccc-msc.github.io/open-data/" target="_blank" rel="noopener">Environnement et Changement climatique Canada</a>' }
+};
+// legge dalla GetCapabilities gli istanti disponibili (elenco o intervallo inizio/fine/passo) e tiene quelli dell'ultima ora, al massimo 10
+async function wmsTimes(cfg){
+  const s = await (await fetchT(cfg.url + '?service=WMS&version=1.3.0&request=GetCapabilities' + (cfg.url.includes('geomet') ? '&layer=' + cfg.layer : ''), 25000)).text();
+  const d = new DOMParser().parseFromString(s, 'text/xml');
+  const ly = [...d.getElementsByTagName('Layer')].find(l => { const n = [...l.children].find(c => c.tagName === 'Name'); return n && n.textContent.replace(/^.*:/, '') === cfg.layer; });
+  const dim = ly && [...ly.children].find(c => c.tagName === 'Dimension' && c.getAttribute('name') === 'time');
+  if (!dim) return [];
+  const now = Date.now(); let ts = [];
+  for (const part of dim.textContent.trim().split(',')){
+    const [a, b, per] = part.trim().split('/');
+    if (b && per){
+      const m = per.match(/PT(\d+)M/), step = (m ? +m[1] : 5) * 60e3;
+      const end = Math.min(Date.parse(b), now), start = Math.max(Date.parse(a), end - 3 * 3600e3);
+      for (let t = end - ((end - Date.parse(a)) % step); t >= start; t -= step) ts.push(t);
+    } else if (a) ts.push(Date.parse(a));
+  }
+  ts = [...new Set(ts)].filter(t => t <= now && t > now - 3 * 3600e3).sort((x, y) => x - y);
+  const last = ts[ts.length - 1], hour = ts.filter(t => t >= last - 3600e3);
+  const k = Math.max(1, Math.ceil(hour.length / 10));
+  return hour.filter((t, i) => (hour.length - 1 - i) % k === 0);
+}
 // immagine Radarmeteo di Meteo4: coordinate come sulla mappa Leaflet di Meteo4 (LMap.js)
 const RADARMETEO_BOUNDS = L.latLngBounds([44.90, 10.50], [46.00, 11.60]);
 const dpcLayer = (name, t) => L.tileLayer.wms('https://radar-geowebcache.protezionecivile.it/service/wms', {
@@ -1146,7 +1180,10 @@ const dpcLayer = (name, t) => L.tileLayer.wms('https://radar-geowebcache.protezi
   time: t ? new Date(t).toISOString() : undefined, opacity: radarOpacity, pane: 'radar',
   attribution: 'Radar <a href="https://radar.protezionecivile.it" target="_blank" rel="noopener">DPC</a> CC BY-SA'
 });
-const frameLayer = f => f.kind === 'rv'
+const frameLayer = f => f.kind === 'wms'
+  ? L.tileLayer.wms(f.cfg.url, { layers: f.cfg.layer, format: 'image/png', transparent: true, version: '1.3.0', tileSize: 512, updateWhenIdle: true,
+      time: new Date(f.t).toISOString().replace('.000Z', 'Z'), opacity: radarOpacity, pane: 'radar', bounds: f.cfg.bounds, attribution: f.cfg.attr })
+  : f.kind === 'rv'
   ? L.tileLayer(f.url, { maxNativeZoom: 7, maxZoom: 19, opacity: radarOpacity, pane: 'radar', updateWhenIdle: true, attribution: 'Radar <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a>' })
   : L.imageOverlay(f.url, ARPAV_BOUNDS, { opacity: radarOpacity, pane: 'radar', attribution: 'Radar <a href="https://www.arpa.veneto.it" target="_blank" rel="noopener">ARPAV</a>' });
 // rende trasparenti sfondo nero, confini grigi, loghi e scala: restano solo i colori della pioggia
@@ -1209,6 +1246,12 @@ async function updateRadar(){
       const url = await cleanRadarmeteo(await r.blob());
       layer = L.imageOverlay(url, RADARMETEO_BOUNDS, { opacity: radarOpacity, pane: 'radar', attribution: 'Radar <a href="https://www.radarmeteo.com" target="_blank" rel="noopener">Radarmeteo</a> via Meteo4' });
       if (map.getZoom() < 8 || !map.getBounds().intersects(RADARMETEO_BOUNDS)) map.flyToBounds(RADARMETEO_BOUNDS, { padding: [20, 20] });
+    } else if (RADAR_WMS[radarKind]){
+      const cfg = RADAR_WMS[radarKind], ts = await wmsTimes(cfg);
+      if (!ts.length) throw new Error('nessuna immagine');
+      frames = ts.map(t => ({ kind: 'wms', t, cfg }));
+      layer = frameLayer(frames[frames.length - 1]); t = frames[frames.length - 1].t;
+      if (!map.getBounds().intersects(cfg.bounds)) map.flyToBounds(cfg.bounds, { padding: [10, 10] });
     } else if (radarKind === 'arpav'){
       const j = await (await fetchT('https://api.arpa.veneto.it/REST/v1/radar_imgs_geo', 25000)).json();
       frames = (j.data || []).map(d => ({ kind: 'img', t: Date.parse(d.date + 'Z'), url: 'data:image/png;base64,' + String(d.image).replace(/\s/g, '') })).sort((a, b) => a.t - b.t);
