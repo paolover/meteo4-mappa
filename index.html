@@ -1620,13 +1620,15 @@ async function cleanRadarmeteo(blob){
 }
 let lastRmUrl = null;
 function stopAnim(){ clearInterval(animTimer); animTimer = null; animLayers.forEach(l => map.removeLayer(l)); animLayers = []; $('radarPlay').textContent = '▶ Animazione'; if (radarLayer) radarLayer.setOpacity(radarOpacity); }
+let radarGen = 0; const radarAll = new Set();
 async function updateRadar(){
+  const gen = ++radarGen;
   stopAnim();
   const old = radarLayer; radarLayer = null; frames = [];
   $('btnRadar').setAttribute('aria-pressed', !!radarKind); $('radarLbl').textContent = RADAR_NAMES[radarKind] || 'spento';
   $('radarAnim').style.display = 'none';
   if (radarKind !== 'radarmeteo') $('legRadar').hidden = true;
-  if (!radarKind){ if (old) map.removeLayer(old); $('radarTime').textContent = '—'; tbInfo(); return; }
+  if (!radarKind){ radarAll.forEach(l => map.removeLayer(l)); radarAll.clear(); $('radarTime').textContent = '—'; tbInfo(); return; }
   if (histT){ return radarHist(old); }
   try {
     let layer, t;
@@ -1659,13 +1661,15 @@ async function updateRadar(){
       layer = frameLayer(frames[frames.length - 1]); t = frames[frames.length - 1].t;
       if (map.getZoom() < 7 || !map.getBounds().intersects(ARPAV_BOUNDS)) map.flyToBounds(ARPAV_BOUNDS, { padding: [20, 20] });
     }
-    layer.addTo(map); radarLayer = layer;
+    if (gen !== radarGen) return;                                  // nel frattempo è stato scelto un altro radar o un altro orario
+    layer.addTo(map); radarLayer = layer; radarAll.add(layer);
+    setTimeout(() => radarAll.forEach(l => { if (l !== radarLayer){ map.removeLayer(l); radarAll.delete(l); } }), 1500);
     $('legRadar').hidden = radarKind !== 'radarmeteo' || !$('rmLogo').src;
     if (old) setTimeout(() => map.removeLayer(old), 1500);
     $('radarTime').textContent = radarKind === 'radarmeteo' ? (t ? 'Immagine Radarmeteo cambiata l\'ultima volta alle ' + hhmm(t) + ' (il file non riporta l\'ora)' : 'Ultima immagine disponibile') : t ? 'Ultima immagine radar: ore ' + hhmm(t) : 'Ultima immagine disponibile';
     $('radarLbl').textContent = RADAR_NAMES[radarKind] + (t ? ' · ' + hhmm(t) : '');
     $('radarAnim').style.display = frames.length > 1 ? 'block' : 'none';
-  } catch(e){ if (old) map.removeLayer(old); $('radarTime').textContent = 'Radar non raggiungibile in questo momento'; }
+  } catch(e){ if (gen !== radarGen) return; radarAll.forEach(l => map.removeLayer(l)); radarAll.clear(); $('radarTime').textContent = 'Radar non raggiungibile in questo momento'; }
 }
 // radar d'archivio all'istante della barra dell'orario (Dati per data)
 const IEM_BOUNDS = [[20, -130], [52, -60]];
@@ -1686,8 +1690,8 @@ function radarHist(old){
     else layer = L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-${ymdhm(t)}/{z}/{x}/{y}.png`, { opacity: radarOpacity, pane: 'radar', bounds: IEM_BOUNDS, maxNativeZoom: 10, updateWhenIdle: true,
       attribution: 'Radar USA: NEXRAD, archivio <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>' });
   } else msg = RADAR_NAMES[radarKind] + ': nessun archivio, solo tempo reale';
-  if (layer){ layer.addTo(map); radarLayer = layer; }
-  if (old) setTimeout(() => map.removeLayer(old), 1200);
+  if (layer){ layer.addTo(map); radarLayer = layer; radarAll.add(layer); }
+  setTimeout(() => radarAll.forEach(l => { if (l !== radarLayer){ map.removeLayer(l); radarAll.delete(l); } }), 1200);
   $('radarTime').textContent = layer ? 'Archivio: ' + when : msg;
   $('radarLbl').textContent = RADAR_NAMES[radarKind] + (layer ? ' · ' + hhmm(t) : ' · non in archivio');
   HIST_STATE.radar = layer ? 'Radar ✓' : msg; tbInfo();
@@ -1745,11 +1749,14 @@ document.querySelectorAll('.micro').forEach(c => c.addEventListener('change', ()
 /* ===== SATELLITE ===== */
 let satLayer = null, satKind = store.get('sat') || '', satOpacity = (+store.get('satOp') || 75) / 100;
 const SAT_NAMES = { '': 'spento', 'mtg_fd:rgb_geocolour': 'GeoColour', 'mtg_fd:ir105_hrfi': 'infrarosso', 'mtg_fd:vis06_hrfi': 'visibile' };
+let satGen = 0; const satAll = new Set();
 async function updateSat(){
+  const gen = ++satGen;
   const oldSat = satLayer; satLayer = null;
-  const dropOld = () => { if (oldSat) setTimeout(() => map.removeLayer(oldSat), 1200); };
+  // toglie tutti i livelli precedenti (anche quelli di chiamate rimaste a metà), con un attimo di ritardo per non lasciare vuoti
+  const dropOld = () => { const keep = satLayer; setTimeout(() => satAll.forEach(l => { if (l !== satLayer && l !== keep){ map.removeLayer(l); satAll.delete(l); } }), 1200); };
   $('btnSat').setAttribute('aria-pressed', !!satKind); $('satLbl').textContent = SAT_NAMES[satKind] || 'spento';
-  if (!satKind){ if (oldSat) map.removeLayer(oldSat); $('satTime').textContent = '—'; HIST_STATE.sat = ''; tbInfo(); return; }
+  if (!satKind){ satAll.forEach(l => map.removeLayer(l)); satAll.clear(); $('satTime').textContent = '—'; HIST_STATE.sat = ''; tbInfo(); return; }
   let time;
   if (histT){
     const t = Math.floor(histT / 6e5) * 6e5;
@@ -1760,11 +1767,12 @@ async function updateSat(){
     const s = await (await fetchT(`https://view.eumetsat.int/geoserver/${ws}/${ly}/ows?service=WMS&request=GetCapabilities&version=1.3.0`, 15000)).text();
     const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/); if (m) time = m[1];
   } catch(e){}
+  if (gen !== satGen) return;                                     // nel frattempo è stata chiesta un'altra immagine
   satLayer = L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms', {
     layers: satKind, format: 'image/png', transparent: true, version: '1.1.1', opacity: satOpacity, pane: 'sat', tileSize: 512, updateWhenIdle: true,
     time, attribution: 'Satellite &copy; <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>'
   }).addTo(map);
-  dropOld();
+  satAll.add(satLayer); dropOld();
   HIST_STATE.sat = histT ? 'Satellite ✓' : ''; tbInfo();
   $('satTime').textContent = histT ? 'Archivio: ore ' + hhmm(Date.parse(time)) : time ? 'Ultima immagine: ore ' + hhmm(Date.parse(time)) : 'Ultima immagine disponibile';
   if (time) $('satLbl').textContent = SAT_NAMES[satKind] + ' · ' + hhmm(Date.parse(time));
@@ -1773,7 +1781,9 @@ async function updateSat(){
 /* ===== FULMINI IN TEMPO REALE (EUMETSAT MTG Lightning Imager, tutta Europa) ===== */
 let lightKind = store.get('light') || '', lightLayers = [], lightEnd = null;
 const LIGHT_NAMES = { '': 'spento', '5': 'ultimi 5 minuti', '30': 'ultima mezz\'ora' };
+let lightGen = 0;
 async function updateLight(){
+  const gen = ++lightGen;
   $('btnLight').setAttribute('aria-pressed', String(!!lightKind));
   $('legLight').hidden = !lightKind;
   if (!lightKind){ lightLayers.forEach(l => map.removeLayer(l)); lightLayers = []; $('lightLbl').textContent = 'spento'; $('lightTime').textContent = '—'; HIST_STATE.light = ''; tbInfo(); return; }
@@ -1789,6 +1799,7 @@ async function updateLight(){
     const s = await (await fetchT('https://view.eumetsat.int/geoserver/mtg_fd/li_afa/ows?service=WMS&request=GetCapabilities&version=1.3.0', 15000)).text();
     const m = s.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/); if (m) end = m[1];
   } catch(e){}
+  if (gen !== lightGen) return;
   if (!end) end = new Date(Math.floor((Date.now() - 12 * 60e3) / 3e5) * 3e5).toISOString();
   const n = lightKind === '30' ? 6 : 1, old = lightLayers; lightLayers = []; lightEnd = Date.parse(end);
   for (let i = n - 1; i >= 0; i--){
