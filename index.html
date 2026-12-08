@@ -1003,6 +1003,8 @@ function wxDecorate(host, st, ll, opt = {}){
     if (!host.isConnected || j.error) return;
     w.dbz = j.dbz; w.mmh = j.mmh; show();
   }).catch(() => {});
+  // fulmini MTG: il satellite vede solo Europa, Africa, Atlantico e Sud America orientale
+  if (Math.abs(ll.lng) > 65 || Math.abs(ll.lat) > 72) return;
   stormNear(ll).then(s => {
     if (!host.isConnected || !s.near) return;
     w.storm = true;
@@ -2583,7 +2585,10 @@ function netRedraw(){
     const v = netVal(o), col = v == null ? '#b0bec5' : colorFor(p.scale, v);
     const txt = v == null ? '' : (+v).toFixed(p.dec);
     const icon = L.divIcon({ className: 'netmk', html: `<div class="netm${txt ? '' : ' dot'}" style="background:${col};color:${textOn(col)};border-color:${NETS[net].border}">${txt}</div>`, iconSize: null });
-    L.marker([o.lat, o.lon], { icon, pane: 'stations', keyboard: false }).bindPopup(() => netPopup(o, net), { maxWidth: 300 }).addTo(netLayer);
+    // la scheda si costruisce una volta per apertura: gli aggiornamenti (pioggia, temporale) ridisegnano il popup senza ricrearla
+    let card = null;
+    L.marker([o.lat, o.lon], { icon, pane: 'stations', keyboard: false }).bindPopup(() => card || (card = netPopup(o, net)), { maxWidth: 300 })
+      .on('popupclose', () => { card = null; }).addTo(netLayer);
   };
   if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => add(o, 'metar'));
   if (netOn.ch && netData.ch) netData.ch.st.forEach(o => add(o, 'ch'));
