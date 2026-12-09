@@ -1,6 +1,6 @@
 // Service worker: avvio rapido (app servita subito dalla copia salvata, aggiornata in background)
 // e funzionamento anche senza rete.
-const CACHE = 'meteo4-v86';
+const CACHE = 'meteo4-v87';
 const SHELL = [
   './',
   './index.html',
@@ -30,6 +30,7 @@ self.addEventListener('fetch', e => {
   const own = url.origin === location.origin;
   const stat = STATIC_HOSTS.includes(url.hostname);
   if (!own && !stat) return; // dati meteo, tessere e radar sempre dalla rete
+  if (/\.mp4$/.test(url.pathname) || e.request.headers.has('range')) return;   // video: il browser chiede pezzi (range), li serve la rete
 
   e.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(e.request);

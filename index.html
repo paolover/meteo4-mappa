@@ -110,6 +110,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .card.lit{box-shadow:0 0 0 2px rgba(170,190,255,.8),0 0 24px rgba(160,185,255,.75)}
 .wxsky{display:block;width:calc(100% - 16px);height:84px;margin:6px 8px 0;border-radius:10px;overflow:hidden}
 .wxsky .cl1{animation:cbdrift 18s ease-in-out infinite alternate}
+.wxvid{height:110px;object-fit:cover;object-position:50% 45%;background:#151922}
+.wxvid.night{object-position:50% 30%}
 .wxsky .cl2{animation:skydrift 11s linear infinite}
 .wxsky .shaft{animation:shaft .6s linear infinite}
 .wxsky.still .cl1,.wxsky.still .cl2,.wxsky.still .shaft{animation:none}
@@ -1098,6 +1100,26 @@ function stormSky(host, before, still){
   make();
   return { strike: on => { if (on && !svg.classList.contains('lit')) make(); svg.classList.toggle('lit', !!on); } };
 }
+// altezza del sole in gradi (formule semplificate, precisione di circa mezzo grado): sotto -4° si considera notte
+function sunAlt(lat, lon, d = new Date()){
+  const rad = Math.PI / 180, n = d / 864e5 - 10957.5;
+  const g = (357.528 + 0.9856003 * n) * rad, L = 280.46 + 0.9856474 * n;
+  const lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad, eps = (23.439 - 4e-7 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const H = ((280.46061837 + 360.98564736629 * n + lon) % 360) * rad - ra;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(H)) / rad;
+}
+// temporale nella scheda: video vero, di notte i lampi nel cumulonembo, di giorno il cumulonembo con lo scroscio di pioggia.
+// Senza animazioni (preferenza del sistema) resta l'immagine ferma
+function stormVideo(host, before, night, still){
+  const src = 'img/temporale-' + (night ? 'notte' : 'giorno');
+  const v = el('video', { className: 'wxsky wxvid' + (night ? ' night' : ''), muted: true, loop: true, playsInline: true, autoplay: !still, preload: 'auto', poster: src + '.jpg', disablePictureInPicture: true, ariaHidden: 'true' });
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  if (!still) v.src = src + '.mp4';
+  host.insertBefore(v, before);
+  if (!still) v.play().catch(() => {});
+  return v;
+}
 function flashFx(host, before){
   const fl = el('div', { className: 'wxflash', ariaHidden: 'true' }); host.append(fl);
   const sky = stormSky(host, before, false);
@@ -1143,7 +1165,7 @@ function wxDecorate(host, st, ll, opt = {}){
     if (!host.isConnected || !s.near) return;
     w.storm = true;
     stormTxt = { dist: s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '', main: s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione' };
-    if (!flashing){ flashing = true; if (reduceMotion) stormSky(host, bar, true).strike(true); else flashFx(host, bar); }
+    if (!flashing){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
     show();
   }).catch(() => {});
 }
