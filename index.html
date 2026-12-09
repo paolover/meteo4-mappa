@@ -104,8 +104,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .frimg.zoom img{width:260%;max-width:none;cursor:zoom-out}
 .frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
 .frh{font-size:13px;margin:12px 0 4px;color:var(--teal)}
-#icnLeg[hidden],#icnRainLeg[hidden]{display:none!important}
-#icnRainLeg{display:flex;flex-wrap:wrap;gap:2px 8px}#icnRainLeg span{display:inline-flex;align-items:center;gap:3px}#icnRainLeg i{width:12px;height:10px;border-radius:2px;display:inline-block}
+#icnLeg[hidden]{display:none!important}
 .histrow[hidden],.stin[hidden]{display:none}
 .btn.lang{display:flex;align-items:center;justify-content:center}
 .btn.lang svg{border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
@@ -621,12 +620,11 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="icn" value="T"> <span>Temperatura a 2 m</span></label>
     <label class="opt"><input type="radio" name="icn" value="P1"> <span>Pioggia in 1 ora<small>fino a 3 giorni</small></span></label>
     <label class="opt"><input type="radio" name="icn" value="P3"> <span>Pioggia in 3 ore</span></label>
-    <label class="opt"><input type="radio" name="icn" value="P24"> <span>Pioggia in 24 ore</span></label>
+    <label class="opt"><input type="radio" name="icn" value="P24"> <span>Pioggia in 24 ore<small>totale delle 24 ore che finiscono all'ora scelta, da domani</small></span></label>
     <label class="opt"><input type="radio" name="icn" value="SN"> <span>Neve al suolo</span></label>
   </div>
   <div class="histrow" id="icnRow" hidden><button class="play" type="button" id="icnPrev" aria-label="Ora precedente">◀</button><select id="icnTime" class="stin" aria-label="Ora della previsione ICON-EU" style="flex:1"></select><button class="play" type="button" id="icnNext" aria-label="Ora successiva">▶</button></div>
   <img id="icnLeg" alt="Legenda ICON-EU" hidden style="display:block;max-width:100%;margin:4px 0">
-  <div class="mbleg" id="icnRainLeg" hidden style="margin:6px 0;font-size:11px"></div>
   <p class="note" id="icnInfo">Modello ad area limitata ICON-EU del DWD, circa 6,5 km, fino a 5 giorni, corsa più recente. © Deutscher Wetterdienst.</p>
   <h3 class="frh">Fronti</h3>
   <button class="play" type="button" id="frOpen" style="width:100%;margin-top:4px">🗺 Carta dei fronti (Servizio meteo tedesco)</button>
@@ -3788,41 +3786,50 @@ const ICN = {
   T: { layer: 'Icon-eu_reg00625_fd_gl_T', style: 'icon-eu_reg00625_fd_gl_t_isoarea_isa', step: 3, max: 114, name: 'temperatura a 2 m', extra: { elevation: '2.0' } },
   P1: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC01H', style: 'icon-eu_reg00625_fd_sl_totprec01h_lawa', step: 1, max: 72, name: 'pioggia in 1 ora', rain: true },
   P3: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC03H', style: 'icon-eu_reg00625_fd_sl_totprec03h_lawa', step: 3, max: 114, name: 'pioggia in 3 ore', rain: true },
-  P24: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC24H', style: 'icon-eu_reg00625_fd_sl_totprec24h_lawa', step: 6, max: 114, name: 'pioggia in 24 ore', rain: true },
+  P24: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC24H', style: 'icon-eu_reg00625_fd_sl_totprec24h_lawa', step: 6, max: 114, from: 24, name: 'pioggia in 24 ore', rain: true },
   SN: { layer: 'Icon-eu_reg00625_fd_sl_TOTSNOW', style: 'icon-eu_reg00625_fd_sl_totsnow_lawa', step: 3, max: 114, name: 'neve al suolo' }
 };
 const DWD_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
-// pioggia: scala propria (stile SLD inviato con la richiesta) trasparente sotto 0,1 mm, perché lo stile del DWD colora di grigio anche le zone asciutte
-const ICN_RAIN = [[0.1, null], [1, '#a6d8ff'], [5, '#4fa3f7'], [10, '#1d5fd6'], [20, '#2bb34a'], [40, '#f4d91a'], [60, '#f08a16'], [100, '#d7191c'], [1e4, '#9c27b0']];
-const icnSld = layer => '<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld"><NamedLayer><Name>dwd:' + layer + '</Name><UserStyle><FeatureTypeStyle><Rule><RasterSymbolizer><ColorMap type="intervals">'
-  + ICN_RAIN.map(([q, c]) => `<ColorMapEntry color="${c || '#000000'}" quantity="${q}"${c ? '' : ' opacity="0"'}/>`).join('') + '</ColorMap></RasterSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>';
+// pioggia: lo stile del DWD colora di grigio (192,192,192) anche le zone senza pioggia: quei pixel si rendono trasparenti
+// (il server permette di leggere le immagini da altri siti, quindi si possono ritoccare su un canvas)
+const DwdClear = L.TileLayer.WMS.extend({
+  createTile(coords, done){
+    const sz = this.getTileSize(), c = document.createElement('canvas'); c.width = sz.x; c.height = sz.y;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, sz.x, sz.y);
+      try { const im = g.getImageData(0, 0, sz.x, sz.y), d = im.data; for (let k = 0; k < d.length; k += 4) if (d[k] === 192 && d[k + 1] === 192 && d[k + 2] === 192) d[k + 3] = 0; g.putImageData(im, 0, 0); } catch (e) {}
+      done(null, c);
+    };
+    img.onerror = e => done(e, c);
+    img.src = this.getTileUrl(coords);
+    return c;
+  }
+});
 let icnKind = '', icnLayer = null;
 function icnTimes(){
   const k = ICN[icnKind], sel = $('icnTime'), prev = sel.value; sel.textContent = '';
   const h0 = Math.ceil(Date.now() / (k.step * 3600e3)) * k.step * 3600e3;     // prossima ora valida a passi del livello (UTC)
   const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  for (let h = 0; h <= k.max; h += k.step){ const t = h0 + h * 3600e3; sel.append(el('option', { value: new Date(t).toISOString().replace('.000', ''), textContent: fmt(t) })); }
+  for (let h = k.from || 0; h <= k.max; h += k.step){ const t = h0 + h * 3600e3; sel.append(el('option', { value: new Date(t).toISOString().replace('.000', ''), textContent: fmt(t) })); }
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
 }
 function setIcn(kind){
   icnKind = ICN[kind] ? kind : '';
   document.querySelectorAll('input[name=icn]').forEach(i => i.checked = i.value === icnKind);
-  $('icnRow').hidden = !icnKind; $('icnLeg').hidden = !icnKind; $('icnRainLeg').hidden = true;
+  $('icnRow').hidden = !icnKind; $('icnLeg').hidden = !icnKind;
   if (icnLayer){ map.removeLayer(icnLayer); icnLayer = null; }
   frLbl();
   if (!icnKind) return;
   const k = ICN[icnKind]; icnTimes(); frLbl();
-  icnLayer = L.tileLayer.wms(DWD_WMS, Object.assign({ layers: k.layer, styles: k.rain ? '' : k.style, format: 'image/png', transparent: true, version: '1.3.0',
-    time: $('icnTime').value, tileSize: 512, zoomOffset: -1, opacity: k.rain ? 0.8 : 0.7, pane: 'mb', attribution: 'ICON-EU © Deutscher Wetterdienst' },
-    k.rain ? { sld_body: icnSld(k.layer) } : {}, k.extra || {})).addTo(map);
-  // legenda: per la pioggia la nostra scala, per gli altri quella del DWD
-  $('icnRainLeg').hidden = !k.rain; $('icnLeg').hidden = !!k.rain;
-  if (!k.rain) $('icnLeg').src = `${DWD_WMS}?service=WMS&request=GetLegendGraphic&version=1.3.0&format=image/png&layer=${k.layer}&style=${k.style}`;
+  const Cls = k.rain ? DwdClear : L.TileLayer.WMS;
+  icnLayer = new Cls(DWD_WMS, Object.assign({ layers: k.layer, styles: k.style, format: 'image/png', transparent: true, version: '1.3.0',
+    time: $('icnTime').value, tileSize: 512, zoomOffset: -1, opacity: k.rain ? 0.8 : 0.7, pane: 'mb', attribution: 'ICON-EU © Deutscher Wetterdienst' }, k.extra || {})).addTo(map);
+  $('icnLeg').src = `${DWD_WMS}?service=WMS&request=GetLegendGraphic&version=1.3.0&format=image/png&layer=${k.layer}&style=${k.style}`;
   const z = L.latLngBounds([29.5, -23.5], [70.5, 62.5]); if (!z.intersects(map.getBounds())) map.fitBounds([[35, -10], [60, 30]]);
 }
 const icnApply = () => { if (icnLayer) icnLayer.setParams({ time: $('icnTime').value }); frLbl(); };
 document.querySelectorAll('input[name=icn]').forEach(i => i.addEventListener('change', () => setIcn(i.value)));
-ICN_RAIN.forEach(([q, c], i) => { if (!c) return; const lo = ICN_RAIN[i - 1][0]; $('icnRainLeg').append(el('span', {}, [el('i', { style: 'background:' + c }), q >= 1e4 ? '> ' + lo + ' mm' : String(lo).replace('.', ',') + '–' + q + ' mm'])); });
 $('icnTime').addEventListener('change', icnApply);
 const icnStep = d => { const s = $('icnTime'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d)); icnApply(); };
 $('icnPrev').addEventListener('click', () => icnStep(-1));
