@@ -205,6 +205,10 @@ body.rainon .legend .rb{display:inline}
 .evpop .others{font-size:11px;color:var(--muted)}
 .evpop .cite{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .legend .wleg{margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
+.legend .mbleg{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:11px;max-width:min(330px,70vw)}
+.legend .mbleg span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.legend .mbleg i{display:inline-block;width:12px;height:10px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}
+.mbpop{font-size:13px;line-height:1.35;padding:6px 10px;min-width:150px}.mbpop b{font-size:15px}.mbpop small{display:block;color:#5b6670;font-size:11px}
 .legend .wt{position:relative;height:12px;display:block}
 .legend .wt span{position:absolute;transform:translateX(-50%)}
 .legend .wt span:first-child{transform:none}
@@ -363,6 +367,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
   <button class="sbtn" id="btnIso" type="button" data-fly="flyIso" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 17c4-6 8 2 12-4s4-5 6-5"/><path d="M3 12c3-4 6 1 9-3s5-4 9-3"/><path d="M3 21c4-3 9 1 18-4" stroke-dasharray="3 2"/></svg></span><span class="lbl">Isolinee<small id="isoLbl">isoterme, isoiete, isobare…</small></span>
+  </button>
+  <button class="sbtn" id="btnMb" type="button" data-fly="flyMb" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14c3-3 5-1 8-4s6-2 10 1"/><path d="M7 17h2M12 17h2"/></svg></span><span class="lbl">Mappe Trentino-Alto Adige<small id="mbLbl">temperatura e tipo di precipitazione</small></span>
   </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
@@ -575,6 +582,17 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Calcolate dalle stazioni Meteo4 in vista: dove non ci sono stazioni vicine le linee non vengono tracciate. Con "Controllo qualità" attivo i dati sospetti sono esclusi. Nei "Dati per data" sono disponibili isoterme e isoiete del giorno scelto.</p>
 </section>
 
+<section class="fly" id="flyMb" aria-label="Mappe Trentino-Alto Adige">
+  <header><h2>Mappe Trentino-Alto Adige</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="mb" value=""> <span>Nessuna</span></label>
+    <label class="opt"><input type="radio" name="mb" value="temp"> <span>Temperatura interpolata<small>a passi di 2 °C, griglia di circa 250 m</small></span></label>
+    <label class="opt"><input type="radio" name="mb" value="ptype"> <span>Tipo di precipitazione<small>pioggia, neve umida, neve…</small></span></label>
+  </div>
+  <label class="opt"><span>Trasparenza<small id="mbOpTxt">70%</small></span><input type="range" id="mbOp" min="20" max="100" step="5" value="70" style="width:110px"></label>
+  <p class="note" id="mbInfo">Mappe elaborate da MeteoTrentinoAltoAdige con dati meteoblue, sul Nord Italia. Tocca la mappa in un punto per leggerne il valore.</p>
+</section>
+
 <section class="fly" id="flyLight" aria-label="Fulmini">
   <header><h2>Fulmini in tempo reale</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div role="radiogroup">
@@ -613,6 +631,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="evleg" id="legIso" hidden><span id="isoLegTxt">Isolinee</span></div>
     <div class="wleg" id="legLight" hidden><b>Fulmini (lampi in 5 minuti, satellite MTG; Americhe: GOES)</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
     <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
+    <div class="wleg" id="legMb" hidden><b id="mbLegT">Temperatura interpolata (°C)</b><div class="mbleg" id="mbLegC"></div></div>
     <div class="rmleg" id="legRadar" hidden><img id="rmLogo" alt="Radarmeteo"><img id="rmScale" alt="Scala dei colori Radarmeteo"></div>
     <div class="srow"><span id="status">Caricamento dati…</span><button class="btn" id="install">Installa</button></div>
   </div>
@@ -709,7 +728,7 @@ baseLayers[baseName].addTo(map);
 map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); });
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
-[['sat', 320], ['comuni', 330], ['wind', 340], ['iso', 345], ['radar', 350], ['light', 360], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
+[['sat', 320], ['comuni', 330], ['mb', 337], ['wind', 340], ['iso', 345], ['radar', 350], ['light', 360], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
 map.getPane('stations').style.pointerEvents = 'none';
 const camLayer = L.layerGroup();
 
@@ -1378,7 +1397,7 @@ const QC_TEXT = {
   Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
   Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
-  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
   wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
@@ -1387,7 +1406,7 @@ const QC_TEXT = {
 };
 const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
 const PARAM_QC = {
-  T: QC_T, DP: [...QC_T, ...QC_U, 'DP'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
+  T: QC_T, DP: [...QC_T, ...QC_U, 'DP', 'DPbuddy'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
   T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: [], RAINR: []
 };
 // conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
@@ -1419,7 +1438,7 @@ function computeQc(){
   const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
   for (const x of act){
     const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
-    const U = num(x.st.UR), tExp = [], pN = [], uN = [];
+    const U = num(x.st.UR), Dp = num(x.st.DP), tExp = [], pN = [], uN = [], dN = [];
     for (const y of act){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
@@ -1429,6 +1448,8 @@ function computeQc(){
       if (P != null && Py != null && Py >= 950 && Py <= 1060) pN.push(Py);
       const Uy = num(y.st.UR);
       if (d <= 25 && U != null && Uy != null && Uy >= 1 && Uy <= 100 && dataAgeH(y.st) < 3) uN.push(Uy);
+      const Dy = num(y.st.DP);
+      if (d <= 25 && Dp != null && Dy != null && Dy > -40 && Dy < 35 && dataAgeH(y.st) < 3) dN.push(Dy);
     }
     // esclusa solo se oltre 10 °C fuori dall'intervallo delle vicine; le doline e le conche fredde note non si confrontano
     if (tExp.length >= 3 && !FROST_HOLLOW.test(x.st._name) && (T < Math.min(...tExp) - 10 || T > Math.max(...tExp) + 10)) x.qc.add('Tbuddy');
@@ -1438,6 +1459,12 @@ function computeQc(){
     if (U != null && uN.length >= 4){
       const md = median(uN), lo = Math.min(...uN), hi = Math.max(...uN);
       if ((U < md - 35 && U < lo - 20) || (U > md + 35 && U > hi + 20)) x.qc.add('URbuddy');
+    }
+    // dew point: escluso se oltre 12 °C dalla mediana delle vicine e oltre 8 °C fuori dal loro intervallo (es. -22,5 °C con le vicine attorno a 0)
+    if (Dp != null && (Dp < -40 || Dp > 35)) x.qc.add('DPbuddy');
+    else if (Dp != null && dN.length >= 4){
+      const md = median(dN);
+      if ((Dp < md - 12 && Dp < Math.min(...dN) - 8) || (Dp > md + 12 && Dp > Math.max(...dN) + 8)) x.qc.add('DPbuddy');
     }
   }
 }
@@ -3514,6 +3541,104 @@ function setIso(kind){
 document.querySelectorAll('input[name=iso]').forEach(i => i.addEventListener('change', () => setIso(i.value)));
 setIso(isoKind);
 
+/* ===== MAPPE METEOTRENTINOALTOADIGE (meteoblue) ===== */
+// PNG da sovrapporre (posizione e orario dai metadati) e file "hover" con la griglia dei valori per il tocco.
+// I nomi dei file non cambiano: si controlla updated_at_utc ogni 5 minuti e si riscarica solo quando cambia.
+// Gli hover pesano 8-12 MB: si scaricano in sottofondo dopo l'immagine e solo una volta per aggiornamento.
+const MB = { temp: { f: 'temperature', name: 'Temperatura interpolata' }, ptype: { f: 'precip_type', name: 'Tipo di precipitazione' } };
+var mbKind = store.get('mb') || '', mbLayer = null, mbVer = '', mbHover = null, mbHoverP = null, mbGen = 0, mbTimer = 0, mbOp = +(store.get('mbOp') || 70);
+if (!MB[mbKind]) mbKind = '';
+const mbUrl = (f, v) => proxyBase() + 'mtaa?f=' + f + (v ? '&v=' + encodeURIComponent(v) : '');
+function mbStatus(t){ $('mbInfo').textContent = t; }
+async function mbLoad(){
+  const k = MB[mbKind]; if (!k || !proxyBase()) return;
+  const gen = ++mbGen;
+  try {
+    const meta = await (await fetchT(mbUrl(k.f + '_latest.json'), 20000)).json();
+    if (gen !== mbGen) return;
+    if (meta.error) throw new Error(meta.error);
+    const v = meta.updated_at_utc || meta.generated_at || '';
+    const tl = meta.bounds_wgs84.top_left, br = meta.bounds_wgs84.bottom_right;
+    const when = String(meta.updated_at_local || v).replace(/^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d).*$/, '$2/$1 ore $3');
+    $('mbLbl').textContent = k.name.toLowerCase() + ' · ' + when;
+    if (v === mbVer && mbLayer && mbLayer._map) return;
+    mbVer = v; mbHover = null; mbHoverP = null;
+    const lay = L.imageOverlay(mbUrl(k.f + '_latest.png', v), [[br.lat, tl.lon], [tl.lat, br.lon]], { pane: 'mb', opacity: mbOp / 100, crossOrigin: 'anonymous', interactive: false });
+    lay.once('load', () => { if (gen === mbGen) mbHoverLoad(k, v, gen); });
+    lay.addTo(map);
+    if (mbLayer) map.removeLayer(mbLayer);
+    mbLayer = lay;
+    mbStatus(`Dati delle ${when.replace(/^.* ore /, '')} (${meta.updated_at_local ? 'ora locale' : 'UTC'}). Elaborazione MeteoTrentinoAltoAdige con dati meteoblue. Valori al tocco: scaricamento in corso…`);
+  } catch (e){ if (gen === mbGen) mbStatus('Mappa non disponibile in questo momento.'); }
+}
+function mbHoverLoad(k, v, gen){
+  mbHoverP = fetchT(mbUrl(k.f + '_hover.json', v), 120000).then(r => r.json()).then(h => {
+    if (gen !== mbGen) return;
+    mbHover = h; mbLegend();
+    mbStatus($('mbInfo').textContent.replace(/Valori al tocco: .*$/, 'Tocca la mappa in un punto per leggerne il valore.'));
+  }).catch(() => { if (gen === mbGen) mbStatus($('mbInfo').textContent.replace(/Valori al tocco: .*$/, 'Valori al tocco non disponibili.')); });
+}
+// valore della griglia in un punto: riga 0 = nord
+function mbAt(ll){
+  const h = mbHover; if (!h) return null;
+  const [H, W] = h.shape, [[s0, w0], [n0, e0]] = h.bounds;
+  const r = Math.floor((n0 - ll.lat) / ((n0 - s0) / H)), c = Math.floor((ll.lng - w0) / ((e0 - w0) / W));
+  if (r < 0 || c < 0 || r >= H || c >= W) return null;
+  const i = r * W + c, v = h.classes[i];
+  if (mbKind === 'temp'){ if (v == null || v < 0) return null; const a = h.boundaries[v], b = h.boundaries[v + 1]; return { v, txt: b == null ? 'oltre ' + a + ' °C' : `tra ${a} e ${b} °C` }; }
+  if (h.mask && !h.mask[i]) return null;
+  return { v, txt: (h.labels && h.labels[v]) || '–' };
+}
+// legenda con i colori presi dall'immagine stessa: per ogni classe presente il primo pixel che la contiene
+function mbLegend(){
+  const h = mbHover, img = mbLayer && mbLayer.getElement();
+  $('mbLegT').textContent = mbKind === 'temp' ? 'Temperatura interpolata (°C)' : 'Tipo di precipitazione';
+  const box = $('mbLegC'); box.textContent = '';
+  if (!h || !img || !img.naturalWidth) return;
+  const [H, W] = h.shape, cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); let data = null;
+  try { cx.drawImage(img, 0, 0); data = cx.getImageData(0, 0, cv.width, cv.height).data; } catch (e) {}
+  const seen = new Map(), sx = cv.width / W, sy = cv.height / H;
+  for (let i = 0; i < h.classes.length; i += 7){
+    const v = h.classes[i]; if (v == null || v < 0 || seen.has(v) || (mbKind === 'ptype' && (v === 0 || (h.mask && !h.mask[i])))) continue;
+    let col = '#ccc';
+    if (data){ const r = Math.floor(i / W), c = i % W, p = (Math.floor((r + .5) * sy) * cv.width + Math.floor((c + .5) * sx)) * 4; if (data[p + 3] > 20) col = `rgb(${data[p]},${data[p + 1]},${data[p + 2]})`; else continue; }
+    seen.set(v, col);
+  }
+  [...seen.keys()].sort((a, b) => a - b).forEach(v => {
+    const t = mbKind === 'temp' ? h.boundaries[v] + '/' + h.boundaries[v + 1] : (h.labels && h.labels[v]) || v;
+    box.append(el('span', {}, [el('i', { style: 'background:' + seen.get(v) }), String(t)]));
+  });
+  if (!seen.size) box.append(el('span', { textContent: mbKind === 'ptype' ? 'nessuna precipitazione in corso' : '' }));
+}
+function setMb(kind){
+  mbKind = MB[kind] ? kind : ''; store.set('mb', mbKind); mbGen++;
+  $('btnMb').setAttribute('aria-pressed', String(!!mbKind));
+  document.querySelectorAll('input[name=mb]').forEach(i => i.checked = i.value === mbKind);
+  if (mbLayer){ map.removeLayer(mbLayer); mbLayer = null; } mbVer = ''; mbHover = null;
+  $('legMb').hidden = !mbKind; $('mbLegC').textContent = '';
+  clearInterval(mbTimer);
+  if (mbKind){
+    $('mbLbl').textContent = MB[mbKind].name.toLowerCase() + ' · caricamento…';
+    mbLoad(); mbTimer = setInterval(() => { if (!document.hidden) mbLoad(); }, 5 * 60e3);
+    // la zona coperta è il Nord Italia: se la mappa è altrove ci si sposta
+    const z = L.latLngBounds([43.58, 8.35], [47.24, 13.25]);
+    if (!z.intersects(map.getBounds())) map.fitBounds(z);
+  } else { $('mbLbl').textContent = 'temperatura e tipo di precipitazione'; mbStatus('Mappe elaborate da MeteoTrentinoAltoAdige con dati meteoblue, sul Nord Italia. Tocca la mappa in un punto per leggerne il valore.'); }
+}
+document.querySelectorAll('input[name=mb]').forEach(i => i.addEventListener('change', () => setMb(i.value)));
+$('mbOp').value = mbOp; $('mbOpTxt').textContent = mbOp + '%';
+$('mbOp').addEventListener('input', e => { mbOp = +e.target.value; $('mbOpTxt').textContent = mbOp + '%'; store.set('mbOp', String(mbOp)); if (mbLayer) mbLayer.setOpacity(mbOp / 100); });
+function mbPopup(ll){
+  if (!mbKind || !mbLayer) return false;
+  const z = L.latLngBounds([43.58, 8.35], [47.24, 13.25]); if (!z.contains(ll)) return false;
+  const r = mbAt(ll);
+  const body = !mbHover ? 'valori in caricamento…' : r ? r.txt : 'fuori dall\'area coperta';
+  L.popup({ maxWidth: 240, autoPan: false }).setLatLng(ll).setContent(el('div', { className: 'mbpop' }, [el('small', { textContent: MB[mbKind].name }), el('b', { textContent: body })])).openOn(map);
+  return true;
+}
+setMb(mbKind);
+
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){
   rainOn = on; store.set('rainOn', on ? '1' : '0');
@@ -3545,6 +3670,7 @@ $('btnInfo').addEventListener('click', () => { if (!canHover) return; infoMode =
 setInfoLbl();
 map.on('click', e => {
   if (mode === 'stazioni'){ const h = hit(e.layerPoint); if (h){ openStation(h.s); return; } }
+  if (typeof mbPopup === 'function' && mbPopup(e.latlng)) return;     // mappe Trentino-Alto Adige: valore nel punto toccato
   openFly(null); res.style.display = 'none';
   if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
