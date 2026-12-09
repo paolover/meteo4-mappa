@@ -1378,14 +1378,14 @@ const QC_TEXT = {
   Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
   Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
-  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
   wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
   wdir: 'direzione del vento bloccata da oltre 48 ore',
   PR: 'pressione fuori scala o molto diversa dalle stazioni vicine'
 };
-const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
+const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
   T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: [], RAINR: []
@@ -1419,7 +1419,7 @@ function computeQc(){
   const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
   for (const x of act){
     const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
-    const tExp = [], pN = [];
+    const U = num(x.st.UR), tExp = [], pN = [], uN = [];
     for (const y of act){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
@@ -1427,10 +1427,18 @@ function computeQc(){
       // vicine entro 25 km, senza correzione per la quota: di notte in inverno le inversioni la renderebbero sbagliata
       if (d <= 25 && T != null && Ty != null && !y.qc.has('Trange')) tExp.push(Ty);
       if (P != null && Py != null && Py >= 950 && Py <= 1060) pN.push(Py);
+      const Uy = num(y.st.UR);
+      if (d <= 25 && U != null && Uy != null && Uy >= 1 && Uy <= 100 && dataAgeH(y.st) < 3) uN.push(Uy);
     }
     // esclusa solo se oltre 10 °C fuori dall'intervallo delle vicine; le doline e le conche fredde note non si confrontano
     if (tExp.length >= 3 && !FROST_HOLLOW.test(x.st._name) && (T < Math.min(...tExp) - 10 || T > Math.max(...tExp) + 10)) x.qc.add('Tbuddy');
     if (P != null && P >= 950 && P <= 1060 && pN.length >= 3 && Math.abs(P - median(pN)) > 8) x.qc.add('PR');
+    // umidità: esclusa se lontana oltre 35 punti dalla mediana delle vicine e oltre 20 dalla più vicina come valore
+    // (es. 15% quando attorno sono tutte al 90%); con il föhn le vicine scendono insieme e il dato resta valido
+    if (U != null && uN.length >= 4){
+      const md = median(uN), lo = Math.min(...uN), hi = Math.max(...uN);
+      if ((U < md - 35 && U < lo - 20) || (U > md + 35 && U > hi + 20)) x.qc.add('URbuddy');
+    }
   }
 }
 const qcCount = () => stations.filter(x => !x.off && x.qc && x.qc.size).length;
