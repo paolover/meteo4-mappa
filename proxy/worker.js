@@ -8,6 +8,7 @@
 //  GET /day?d=AAAA-MM-GG riepilogo giornaliero di tutte le stazioni (min/med/max, pioggia, vento, raffica)
 //                        dall'archivio KV (ARCHIVE) oppure, per ieri, dalla pagina "Dati di ieri" di Meteo4
 //  GET /month?id=&y=&m=  dati giornalieri di una stazione dal database Meteo4 (temperatura e pioggia)
+//  GET /mtaa?f=&v=       mappe interpolate MeteoTrentinoAltoAdige (meteoblue): temperatura e tipo di precipitazione
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
 //  Ogni notte (Cron Trigger) salva in ARCHIVE i dati di ieri, così l'archivio con il vento cresce giorno per giorno
@@ -681,6 +682,24 @@ export default {
         if (url.searchParams.get('norm') === '1') try { normal = await normals(ctx, lat, lon, M, D, alt); } catch (e) {}   // la rianalisi solo se chiesta: pesa sui limiti di Open-Meteo
         return json({ id, y: Y, through: doy, days, rain: Math.round(rain * 10) / 10, normal });
       });
+      return withCors(res);
+    }
+
+    // mappe interpolate di MeteoTrentinoAltoAdige (meteoblue): temperatura e tipo di precipitazione, con i file per i valori al tocco.
+    // Il sito non manda le intestazioni CORS: passano da qui. I nomi dei file restano uguali a ogni aggiornamento, quindi
+    // i metadati si tengono 60 s e le immagini e i file "hover" si tengono per versione (v = updated_at_utc dei metadati)
+    if (p === '/mtaa') {
+      const f = url.searchParams.get('f') || '', v = (url.searchParams.get('v') || '').slice(0, 40);
+      const OK = ['temperature_latest.json', 'temperature_latest.png', 'temperature_hover.json', 'precip_type_latest.json', 'precip_type_latest.png', 'precip_type_hover.json'];
+      if (!OK.includes(f)) return json({ error: 'file non previsto' }, 400, 0);
+      const meta = f.endsWith('_latest.json');
+      const key = 'https://cache.meteo4/mtaa/' + f + (meta ? '' : '@' + encodeURIComponent(v));
+      const hit = await caches.default.match(key);
+      if (hit) return withCors(hit);
+      const up = await fetch('https://www.meteotrentinoaltoadige.it/meteoblue/' + f, { headers: UA, signal: AbortSignal.timeout(meta ? 15000 : 60000) });
+      if (!up.ok) return json({ error: 'MeteoTrentinoAltoAdige non raggiungibile' }, 502, 0);
+      const res = new Response(up.body, { headers: { 'Content-Type': f.endsWith('.png') ? 'image/png' : 'application/json', 'Cache-Control': 'public, max-age=' + (meta ? 60 : v ? 86400 : 300) } });
+      ctx.waitUntil(caches.default.put(key, res.clone()));
       return withCors(res);
     }
 
