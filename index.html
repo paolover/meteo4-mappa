@@ -1337,6 +1337,7 @@ function setStations(data){
     const lat = num(st.Lat), lon = num(st.Long);
     if (lat == null || lon == null) return;
     st._name = decode(st.Paese || 'Stazione');
+    { const pr = num(st.PR); if (pr != null && pr < 500) st.PR = 'n.d.'; }   // pressione 0 (o assurda) = stazione senza barometro
     st._k = nkey(st._name + (st.Provincia ? ' (' + st.Provincia + ')' : ''));
     list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st), k: st._k });
   });
