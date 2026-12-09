@@ -1161,7 +1161,8 @@ function wxDecorate(host, st, ll, opt = {}){
   const tsNow = mt.some(t => /^[-+]?TS/.test(t)), tsNear = !tsNow && mt.includes('VCTS');
   if (tsNow || tsNear){
     w.storm = true;
-    stormTxt = { metar: true, main: tsNow ? '⚡ Temporale in corso (METAR)' : '⚡ Temporale nelle vicinanze (METAR)', dist: '' };
+    const at = opt.metarTs ? ' alle ' + hhmm(opt.metarTs) : '';
+    stormTxt = { metar: true, main: (tsNow ? '⚡ Temporale segnalato' : '⚡ Temporale nelle vicinanze segnalato') + at + ' (METAR)', dist: '' };
     if (ll){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
   }
   show(); ready = true;
@@ -1176,7 +1177,6 @@ function wxDecorate(host, st, ll, opt = {}){
   stormNear(ll).then(s => {
     if (!host.isConnected || !s.near) return;
     w.storm = true;
-    if (stormTxt && stormTxt.metar && tsNow){ show(); return; }    // il METAR dice già temporale in corso: resta quella scritta
     stormTxt = { dist: s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '', main: s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione' };
     if (!flashing){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
     show();
@@ -2775,7 +2775,7 @@ function netPopup(o, net){
   // i fulmini si cercano sempre (sono in tempo reale); pioggia e neve dal dato della stazione solo se è recente
   // (i METAR escono ogni ora o mezz'ora, e di notte molti aeroporti piccoli non li emettono)
   const fresh = Date.now() - o.ts < (net === 'metar' ? 90 : 40) * 60e3;
-  wxDecorate(root, { RAINR: fresh ? rate : null, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: fresh && net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: fresh && net === 'metar' && metarRain(o.raw), update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
+  wxDecorate(root, { RAINR: fresh ? rate : null, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: fresh && net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: fresh && net === 'metar' && metarRain(o.raw), metarTs: net === 'metar' ? o.ts : 0, update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
   return root;
 }
 function netRedraw(){
