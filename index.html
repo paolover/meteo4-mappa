@@ -190,8 +190,8 @@ body.rainon .legend .rb{display:inline}
 .legend #legIso:not([hidden]){display:block}
 .legend .evleg{display:flex;align-items:center;gap:6px;margin:4px 0 2px;padding-top:4px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);white-space:normal}
 .legend .evdot{width:10px;height:10px;border-radius:50%;background:#d32f2f;border:1.5px solid #fff;box-shadow:0 0 0 1px #8e1b1b;flex:none}
-.evpop{max-height:min(60vh,520px);overflow:auto;font-size:13px;line-height:1.45;padding-right:4px}
-.evpop h3{margin:0 0 2px;font-size:15px;color:#8e1b1b}
+.evpop{max-height:min(60vh,520px);overflow:auto;font-size:13px;line-height:1.45;padding-right:4px;color:#1d2329;--ink:#1d2329;--muted:#5b6670;--line:#dfe5e8}
+.evpop h3{margin:0 0 2px;font-size:15px;color:#8e1b1b;position:sticky;top:0;z-index:1;background:#fff;padding:2px 0 3px}
 .evpop .n{color:var(--muted);font-size:12px;margin-bottom:6px}
 .evpop details{border-top:1px solid var(--line);padding:5px 0}
 .evpop summary{cursor:pointer;font-weight:600;color:var(--ink);list-style:none}
@@ -277,6 +277,8 @@ body.rainon .legend .rb{display:inline}
 .legend .qs{color:#f5b800;text-shadow:0 0 2px rgba(0,0,0,.35)}
 .legend .qs .lt{text-shadow:none}
 .leaflet-popup-content-wrapper{padding:0;border-radius:10px;overflow:hidden}
+/* le schede sulla mappa hanno sempre il fondo bianco: anche con il tema scuro del telefono i colori del testo restano quelli chiari */
+.leaflet-popup,.leaflet-tooltip.wx{--ink:#14161a;--card:#fff;--muted:#5b6670;--line:#dfe4e8;--soft:#eef3f4;color:#14161a}
 .leaflet-popup-content{margin:0;width:auto!important}
 .arrow{display:inline-block;font-size:15px;line-height:1;color:var(--teal);margin-left:2px}
 dialog{border:0;border-radius:14px;box-shadow:var(--shadow);max-width:min(520px,92vw);padding:18px}
@@ -1489,7 +1491,7 @@ async function loadEvents(){
     const r = Math.min(15, 5 + Math.sqrt(list.length) * 1.4);
     L.circleMarker(ll, { pane: 'events', radius: r, color: '#fff', weight: 1.5, fillColor: '#d32f2f', fillOpacity: .88 })
       .bindTooltip(placeLabel(n) + ' · ' + (list.length === 1 ? '1 evento' : list.length + ' eventi'), { direction: 'top', offset: [0, -r] })
-      .bindPopup(() => evPopup(n, list), { maxWidth: Math.min(420, innerWidth - 40), minWidth: Math.min(280, innerWidth - 60), autoPanPadding: [30, 60] })
+      .bindPopup(() => evPopup(n, list), { maxWidth: Math.min(420, innerWidth - 40), minWidth: Math.min(280, innerWidth - 60), autoPanPaddingTopLeft: [20, narrow() ? 80 : 70], autoPanPaddingBottomRight: [20, 30] })
       .addTo(evLayer);
   });
   const nPl = Object.keys(by).length;
