@@ -137,3 +137,12 @@ Il piano gratuito di Windy ha due limiti: le immagini sono in bassa risoluzione 
 - Storico: database Meteo4 e pagina "Dati di ieri" di Meteo4, archiviata ogni giorno dal proxy.
 
 Prima di diffondere l'app pubblicamente è buona norma chiedere il consenso a Meteo4.
+
+## Aeroporti (METAR) per zona
+Con "Aeroporti (METAR)" attivo compare un menu con la zona: Europa e Mediterraneo, Nord e Centro America, Sud America, Africa, Asia e Medio Oriente, Oceania o tutto il mondo. Si scaricano solo le tessere di 10° della zona scelta, prima quelle vicine al centro della mappa, e ognuna compare appena arriva. La scelta resta salvata sul dispositivo.
+
+## Mappe meteoblue
+Voce di menu "Mappe meteoblue": "Mappe temperatura meteoblue" (classi di 2 °C) o "Tipologia di precipitazione meteoblue", con "meteoblue" che rimanda a meteoblue.com, elaborate da MeteoTrentinoAltoAdige con dati meteoblue sul Nord Italia. Le immagini passano dal proxy (`/mtaa`): i metadati si rileggono ogni 5 minuti e immagine e file "hover" (8-12 MB) si riscaricano solo quando cambia `updated_at_utc`. Toccando la mappa si legge il valore nel punto; la legenda prende i colori dall'immagine. Trasparenza regolabile.
+
+## Controllo qualità
+Oltre ai limiti fissi, umidità e dew point sono confrontati con le stazioni entro 25 km; con il controllo attivo i valori esclusi spariscono dalla mappa e nella scheda compaiono come "escluso (QC)".
