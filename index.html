@@ -103,6 +103,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .frimg img{display:block;width:100%;height:auto;cursor:zoom-in}
 .frimg.zoom img{width:260%;max-width:none;cursor:zoom-out}
 .frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
+.frh{font-size:13px;margin:12px 0 4px;color:var(--teal)}
+#icnLeg[hidden]{display:none!important}
 .histrow[hidden],.stin[hidden]{display:none}
 .btn.lang{display:flex;align-items:center;justify-content:center}
 .btn.lang svg{border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
@@ -383,7 +385,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14c3-3 5-1 8-4s6-2 10 1"/><path d="M7 17h2M12 17h2"/></svg></span><span class="lbl">Mappe meteoblue<small id="mbLbl">temperatura e tipologia di precipitazione</small></span>
   </button>
   <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF e Servizio meteo tedesco</small></span>
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
   </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
@@ -612,6 +614,19 @@ dialog .pri{background:var(--teal);color:#fff}
   <label class="opt"><input type="checkbox" id="frIso"> <span>Isobare ECMWF sulla mappa<small>pressione al livello del mare ogni 5 hPa, con alte e basse pressioni</small></span></label>
   <div class="histrow"><button class="play" type="button" id="frPrev" aria-label="Ora precedente">◀</button><select id="frTime" class="stin" aria-label="Ora della previsione" style="flex:1"></select><button class="play" type="button" id="frNext" aria-label="Ora successiva">▶</button></div>
   <p class="note" id="frInfo">Modello ECMWF, corsa delle ore 00 e 12 UTC, fino a 10 giorni. Le immagini arrivano dal server ECMWF e possono impiegare qualche secondo.</p>
+  <h3 class="frh">Modello ICON-EU (Servizio meteo tedesco)</h3>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="icn" value=""> <span>Nessuna</span></label>
+    <label class="opt"><input type="radio" name="icn" value="T"> <span>Temperatura a 2 m</span></label>
+    <label class="opt"><input type="radio" name="icn" value="P1"> <span>Pioggia in 1 ora<small>fino a 3 giorni</small></span></label>
+    <label class="opt"><input type="radio" name="icn" value="P3"> <span>Pioggia in 3 ore</span></label>
+    <label class="opt"><input type="radio" name="icn" value="P24"> <span>Pioggia in 24 ore</span></label>
+    <label class="opt"><input type="radio" name="icn" value="SN"> <span>Neve al suolo</span></label>
+  </div>
+  <div class="histrow" id="icnRow" hidden><button class="play" type="button" id="icnPrev" aria-label="Ora precedente">◀</button><select id="icnTime" class="stin" aria-label="Ora della previsione ICON-EU" style="flex:1"></select><button class="play" type="button" id="icnNext" aria-label="Ora successiva">▶</button></div>
+  <img id="icnLeg" alt="Legenda ICON-EU" hidden style="display:block;max-width:100%;margin:4px 0">
+  <p class="note" id="icnInfo">Modello ad area limitata ICON-EU del DWD, circa 6,5 km, fino a 5 giorni, corsa più recente. © Deutscher Wetterdienst.</p>
+  <h3 class="frh">Fronti</h3>
   <button class="play" type="button" id="frOpen" style="width:100%;margin-top:4px">🗺 Carta dei fronti (Servizio meteo tedesco)</button>
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
 </section>
@@ -3753,8 +3768,7 @@ function frBuildTimes(){
 const frIso = () => new Date(frBase + (+$('frTime').value) * 3600e3).toISOString().replace('.000', '');
 function frApply(){
   const on = $('frIso').checked;
-  $('btnFr').setAttribute('aria-pressed', String(on));
-  $('frLbl').textContent = on ? 'isobare ' + $('frTime').selectedOptions[0].textContent : 'ECMWF e Servizio meteo tedesco';
+  if (typeof frLbl === 'function') frLbl();
   if (!on){ if (frLayer){ map.removeLayer(frLayer); frLayer = null; } return; }
   if (!frLayer){
     frLayer = L.tileLayer.wms(FR_WMS, { layers: 'msl_public', styles: 'ct_blk_i5_t1_hilo_label', format: 'image/png', transparent: true, version: '1.3.0',
@@ -3767,6 +3781,51 @@ $('frTime').addEventListener('change', frApply);
 const frStep = d => { const s = $('frTime'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d)); frApply(); };
 $('frPrev').addEventListener('click', () => frStep(-1));
 $('frNext').addEventListener('click', () => frStep(1));
+// mappe del modello ICON-EU dal servizio WMS del DWD (maps.dwd.de): senza REFERENCE_TIME si usa la corsa più recente
+const ICN = {
+  T: { layer: 'Icon-eu_reg00625_fd_gl_T', style: 'icon-eu_reg00625_fd_gl_t_isoarea_isa', step: 3, max: 114, name: 'temperatura a 2 m', extra: { elevation: '2.0' } },
+  P1: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC01H', style: 'icon-eu_reg00625_fd_sl_totprec01h_lawa', step: 1, max: 72, name: 'pioggia in 1 ora' },
+  P3: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC03H', style: 'icon-eu_reg00625_fd_sl_totprec03h_lawa', step: 3, max: 114, name: 'pioggia in 3 ore' },
+  P24: { layer: 'Icon-eu_reg00625_fd_sl_TOTPREC24H', style: 'icon-eu_reg00625_fd_sl_totprec24h_lawa', step: 6, max: 114, name: 'pioggia in 24 ore' },
+  SN: { layer: 'Icon-eu_reg00625_fd_sl_TOTSNOW', style: 'icon-eu_reg00625_fd_sl_totsnow_lawa', step: 3, max: 114, name: 'neve al suolo' }
+};
+const DWD_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
+let icnKind = '', icnLayer = null;
+function icnTimes(){
+  const k = ICN[icnKind], sel = $('icnTime'), prev = sel.value; sel.textContent = '';
+  const h0 = Math.ceil(Date.now() / (k.step * 3600e3)) * k.step * 3600e3;     // prossima ora valida a passi del livello (UTC)
+  const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  for (let h = 0; h <= k.max; h += k.step){ const t = h0 + h * 3600e3; sel.append(el('option', { value: new Date(t).toISOString().replace('.000', ''), textContent: fmt(t) })); }
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+function setIcn(kind){
+  icnKind = ICN[kind] ? kind : '';
+  document.querySelectorAll('input[name=icn]').forEach(i => i.checked = i.value === icnKind);
+  $('icnRow').hidden = !icnKind; $('icnLeg').hidden = !icnKind;
+  if (icnLayer){ map.removeLayer(icnLayer); icnLayer = null; }
+  frLbl();
+  if (!icnKind) return;
+  const k = ICN[icnKind]; icnTimes();
+  icnLayer = L.tileLayer.wms(DWD_WMS, Object.assign({ layers: k.layer, styles: k.style, format: 'image/png', transparent: true, version: '1.3.0',
+    time: $('icnTime').value, tileSize: 512, zoomOffset: -1, opacity: 0.7, pane: 'mb', attribution: 'ICON-EU © Deutscher Wetterdienst' }, k.extra || {})).addTo(map);
+  $('icnLeg').src = `${DWD_WMS}?service=WMS&request=GetLegendGraphic&version=1.3.0&format=image/png&layer=${k.layer}&style=${k.style}`;
+  const z = L.latLngBounds([29.5, -23.5], [70.5, 62.5]); if (!z.intersects(map.getBounds())) map.fitBounds([[35, -10], [60, 30]]);
+}
+const icnApply = () => { if (icnLayer) icnLayer.setParams({ time: $('icnTime').value }); frLbl(); };
+document.querySelectorAll('input[name=icn]').forEach(i => i.addEventListener('change', () => setIcn(i.value)));
+$('icnTime').addEventListener('change', icnApply);
+const icnStep = d => { const s = $('icnTime'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d)); icnApply(); };
+$('icnPrev').addEventListener('click', () => icnStep(-1));
+$('icnNext').addEventListener('click', () => icnStep(1));
+$('icnLeg').addEventListener('error', () => { $('icnLeg').hidden = true; });
+// etichetta della voce di menu con quello che è acceso
+function frLbl(){
+  const on = [];
+  if ($('frIso').checked) on.push('isobare ' + $('frTime').selectedOptions[0].textContent.replace(/ \(\+\d+h\)$/, ''));
+  if (icnKind) on.push('ICON-EU ' + ICN[icnKind].name + ' ' + ($('icnTime').selectedOptions[0] || {}).textContent);
+  $('btnFr').setAttribute('aria-pressed', String(on.length > 0));
+  $('frLbl').textContent = on.length ? on.join(' · ') : 'ECMWF, ICON-EU e Servizio meteo tedesco';
+}
 // carta dei fronti del Deutscher Wetterdienst: analisi al suolo (ogni 6 ore) e previsioni "TKB" della corsa delle 00 UTC
 const FR_DWD = 'https://www.dwd.de/DWD/wetter/wv_spez/hobbymet/wetterkarten/';
 function frOpenBox(){

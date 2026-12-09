@@ -149,3 +149,12 @@ Oltre ai limiti fissi, umidità e dew point sono confrontati con le stazioni ent
 
 ## Temporale nella scheda (video)
 Quando ci sono fulmini vicini alla stazione, in cima alla scheda parte un video in loop: di notte (sole sotto -4°, calcolato per la posizione della stazione) `img/temporale-notte.mp4` con i lampi nel cumulonembo, di giorno `img/temporale-giorno.mp4` con il cumulonembo e lo scroscio. Video senza audio, 640 px, H.264 (150 KB e 12 KB). Con "riduci animazioni" del sistema resta l'immagine ferma. Il service worker non mette in cache i video (il browser li chiede a pezzi).
+
+## Temporale e precipitazione dal METAR
+Nelle schede degli aeroporti il METAR (se di meno di 90 minuti) comanda: TS, TSRA, +TSRA… danno "⚡ Temporale segnalato alle hh:mm (METAR)", VCTS "⚡ Temporale nelle vicinanze segnalato alle hh:mm (METAR)", con il video del temporale, anche se radar e fulmini non vedono nulla; se poi i fulmini MTG lo confermano compare la scritta dei fulmini con la distanza. Anche il tipo di precipitazione è quello del METAR (RA/DZ pioggia, FZRA/FZDZ pioggia che gela, SN neve, RASN/PL nevischio, GR/GS grandine), senza ricalcolarlo da temperatura e radar.
+
+## Fronti e isobare
+Voce di menu "Fronti e isobare":
+- Isobare ECMWF sulla mappa: livello `msl_public` del servizio WMS pubblico ecCharts (token `public`, CC BY 4.0), stile con alte e basse pressioni, ogni 6 ore fino a +144 h e ogni 12 ore fino a +240 h della corsa delle 00/12 UTC (si considera disponibile 8 ore dopo).
+- Carta dei fronti del Deutscher Wetterdienst in una finestra a parte: analisi al suolo più recente (`bwk_bodendruck_na_ana.png`, circa 4,7 MB) e previsioni TKB a +36/+60/+84/+108 h della corsa delle 00 UTC (`ico_tkboden_na_0xx.png`). Toccando la carta si ingrandisce nel punto toccato.
+- Modello ICON-EU del DWD (WMS maps.dwd.de, corsa più recente): temperatura a 2 m, pioggia in 1 ora (fino a +72 h), in 3 ore, in 24 ore e neve al suolo, con scelta dell'ora e legenda del DWD.
