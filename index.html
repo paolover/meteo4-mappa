@@ -96,6 +96,13 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 /* micro radar */
 .windybox{position:fixed;z-index:1003;right:10px;top:var(--top);width:min(900px,calc(100vw - 20px));height:min(640px,calc(100vh - var(--top) - 20px));background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column}
 .windybox[hidden]{display:none}
+.frtabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 2px 6px}
+.frtabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;cursor:pointer}
+.frtabs button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.frimg{flex:1;overflow:auto;border-radius:8px;background:#f4f6f7;-webkit-overflow-scrolling:touch}
+.frimg img{display:block;width:100%;height:auto;cursor:zoom-in}
+.frimg.zoom img{width:260%;max-width:none;cursor:zoom-out}
+.frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
 .histrow[hidden],.stin[hidden]{display:none}
 .btn.lang{display:flex;align-items:center;justify-content:center}
 .btn.lang svg{border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
@@ -375,6 +382,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnMb" type="button" data-fly="flyMb" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14c3-3 5-1 8-4s6-2 10 1"/><path d="M7 17h2M12 17h2"/></svg></span><span class="lbl">Mappe meteoblue<small id="mbLbl">temperatura e tipologia di precipitazione</small></span>
   </button>
+  <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF e Servizio meteo tedesco</small></span>
+  </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
   </button>
@@ -597,6 +607,15 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="mbInfo">Mappe <a href="https://www.meteoblue.com" target="_blank" rel="noopener" class="mblink">meteoblue</a> sul Nord Italia. Tocca la mappa in un punto per leggerne il valore.</p>
 </section>
 
+<section class="fly" id="flyFr" aria-label="Fronti e isobare">
+  <header><h2>Fronti e isobare</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <label class="opt"><input type="checkbox" id="frIso"> <span>Isobare ECMWF sulla mappa<small>pressione al livello del mare ogni 5 hPa, con alte e basse pressioni</small></span></label>
+  <div class="histrow"><button class="play" type="button" id="frPrev" aria-label="Ora precedente">◀</button><select id="frTime" class="stin" aria-label="Ora della previsione" style="flex:1"></select><button class="play" type="button" id="frNext" aria-label="Ora successiva">▶</button></div>
+  <p class="note" id="frInfo">Modello ECMWF, corsa delle ore 00 e 12 UTC, fino a 10 giorni. Le immagini arrivano dal server ECMWF e possono impiegare qualche secondo.</p>
+  <button class="play" type="button" id="frOpen" style="width:100%;margin-top:4px">🗺 Carta dei fronti (Servizio meteo tedesco)</button>
+  <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
+</section>
+
 <section class="fly" id="flyLight" aria-label="Fulmini">
   <header><h2>Fulmini in tempo reale</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div role="radiogroup">
@@ -612,6 +631,13 @@ dialog .pri{background:var(--teal);color:#fff}
 <section class="windybox statsbox" id="statsBox" aria-label="Statistiche della stazione" hidden>
   <header><h2 id="statsTitle">Statistiche</h2><div><button class="play" id="stPdf" type="button">📄 PDF</button> <button class="play" id="stCsv" type="button">📊 CSV</button> <button class="x" type="button" id="statsClose" aria-label="Chiudi">✕</button></div></header>
   <div id="statsBody"></div>
+</section>
+
+<section class="windybox" id="frBox" aria-label="Carta dei fronti" hidden>
+  <header><h2 id="frBoxT">Carta dei fronti</h2><button class="x" type="button" id="frClose" aria-label="Chiudi">✕</button></header>
+  <div class="frtabs" id="frTabs"></div>
+  <div class="frimg" id="frWrap"><img id="frImg" alt="Carta dei fronti del Deutscher Wetterdienst"></div>
+  <p class="frcap" id="frCap">Tocca la carta per ingrandirla. © Deutscher Wetterdienst</p>
 </section>
 
 <section class="windybox" id="windyBox" aria-label="Radar Windy" hidden>
@@ -3707,6 +3733,66 @@ function mbPopup(ll){
 }
 setMb(mbKind);
 
+/* ===== FRONTI E ISOBARE ===== */
+// isobare dal servizio di mappe pubblico dell'ECMWF (ecCharts WMS, token "public", CC BY 4.0): livello msl_public
+// con la dimensione "time" = ora di validità. La corsa disponibile è quella delle 00 o 12 UTC di almeno 8 ore prima
+const FR_WMS = 'https://eccharts.ecmwf.int/wms/';
+let frLayer = null, frTimes = [], frBase = 0;
+function frBuildTimes(){
+  frBase = Math.floor((Date.now() - 8 * 3600e3) / (12 * 3600e3)) * 12 * 3600e3;
+  frTimes = [];
+  for (let h = 0; h <= 240; h += h < 144 ? 6 : 12) frTimes.push(h);
+  const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const now = Date.now(), sel = $('frTime'); sel.textContent = '';
+  let best = 0;
+  frTimes.forEach((h, i) => { const t = frBase + h * 3600e3; if (t <= now + 3 * 3600e3) best = i; sel.append(el('option', { value: String(h), textContent: fmt(t) + ' (+' + h + 'h)' })); });
+  sel.value = String(frTimes[best]);
+  const run = new Date(frBase);
+  $('frInfo').textContent = `Modello ECMWF, corsa del ${String(run.getUTCDate()).padStart(2, '0')}/${String(run.getUTCMonth() + 1).padStart(2, '0')} ore ${String(run.getUTCHours()).padStart(2, '0')} UTC, fino a 10 giorni. Le immagini arrivano dal server ECMWF e possono impiegare qualche secondo.`;
+}
+const frIso = () => new Date(frBase + (+$('frTime').value) * 3600e3).toISOString().replace('.000', '');
+function frApply(){
+  const on = $('frIso').checked;
+  $('btnFr').setAttribute('aria-pressed', String(on));
+  $('frLbl').textContent = on ? 'isobare ' + $('frTime').selectedOptions[0].textContent : 'ECMWF e Servizio meteo tedesco';
+  if (!on){ if (frLayer){ map.removeLayer(frLayer); frLayer = null; } return; }
+  if (!frLayer){
+    frLayer = L.tileLayer.wms(FR_WMS, { layers: 'msl_public', styles: 'ct_blk_i5_t1_hilo_label', format: 'image/png', transparent: true, version: '1.3.0',
+      token: 'public', time: frIso(), tileSize: 512, zoomOffset: -1, maxZoom: 12, pane: 'iso', attribution: 'Isobare © ECMWF (CC BY 4.0)' }).addTo(map);
+  } else frLayer.setParams({ time: frIso() });
+}
+frBuildTimes();
+$('frIso').addEventListener('change', () => { if ($('frIso').checked) frBuildTimes(); frApply(); });
+$('frTime').addEventListener('change', frApply);
+const frStep = d => { const s = $('frTime'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d)); frApply(); };
+$('frPrev').addEventListener('click', () => frStep(-1));
+$('frNext').addEventListener('click', () => frStep(1));
+// carta dei fronti del Deutscher Wetterdienst: analisi al suolo (ogni 6 ore) e previsioni "TKB" della corsa delle 00 UTC
+const FR_DWD = 'https://www.dwd.de/DWD/wetter/wv_spez/hobbymet/wetterkarten/';
+function frOpenBox(){
+  const tabs = $('frTabs'); tabs.textContent = '';
+  const b0 = Math.floor((Date.now() - 6 * 3600e3) / 864e5) * 864e5;      // corsa delle 00 UTC (pubblicata verso le 6)
+  const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const list = [['Analisi', 'bwk_bodendruck_na_ana.png', 'Analisi al suolo più recente'], ...[36, 60, 84, 108].map(h => [fmt(b0 + h * 3600e3), `ico_tkboden_na_${String(h).padStart(3, '0')}.png`, 'Previsione per ' + fmt(b0 + h * 3600e3)])];
+  const show = (i) => {
+    [...tabs.children].forEach((b, k) => b.classList.toggle('on', k === i));
+    $('frImg').src = FR_DWD + list[i][1] + '?t=' + Math.floor(Date.now() / 6e5);
+    $('frBoxT').textContent = 'Carta dei fronti – ' + list[i][2];
+  };
+  list.forEach((x, i) => { const b = el('button', { type: 'button', textContent: x[0] }); b.addEventListener('click', () => show(i)); tabs.append(b); });
+  $('frWrap').classList.remove('zoom');
+  show(0);
+  $('frBox').hidden = false; openFly(null);
+}
+$('frOpen').addEventListener('click', frOpenBox);
+$('frClose').addEventListener('click', () => { $('frBox').hidden = true; });
+$('frImg').addEventListener('click', e => { const w = $('frWrap'), z = !w.classList.contains('zoom'); w.classList.toggle('zoom', z);
+  if (z){ const r = e.target.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    requestAnimationFrame(() => { w.scrollLeft = fx * w.scrollWidth - w.clientWidth / 2; w.scrollTop = fy * w.scrollHeight - w.clientHeight / 2; }); } });
+$('frImg').addEventListener('error', () => { $('frCap').textContent = 'Carta non disponibile in questo momento. © Deutscher Wetterdienst'; });
+$('frImg').addEventListener('load', () => { $('frCap').textContent = 'Tocca la carta per ingrandirla. © Deutscher Wetterdienst'; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('frBox').hidden) $('frBox').hidden = true; });
+
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){
   rainOn = on; store.set('rainOn', on ? '1' : '0');
@@ -3743,7 +3829,7 @@ map.on('click', e => {
   if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
-[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox'), $('statsBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
+[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox'), $('statsBox'), $('frBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
 
 PARAMS.forEach(p => {
   const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
