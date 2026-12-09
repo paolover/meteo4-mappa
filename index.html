@@ -1161,8 +1161,10 @@ function wxDecorate(host, st, ll, opt = {}){
   const tsNow = mt.some(t => /^[-+]?TS/.test(t)), tsNear = !tsNow && mt.includes('VCTS');
   if (tsNow || tsNear){
     w.storm = true;
-    const at = opt.metarTs ? ' alle ' + hhmm(opt.metarTs) : '';
-    stormTxt = { metar: true, main: (tsNow ? '⚡ Temporale segnalato' : '⚡ Temporale nelle vicinanze segnalato') + at + ' (METAR)', dist: '' };
+    const head = tsNow ? '⚡ Temporale segnalato' : '⚡ Temporale nelle vicinanze segnalato';
+    stormTxt = { metar: true, main: head + (opt.metarTs ? ' alle ' + hhmm(opt.metarTs) : '') + ' (METAR)', dist: '' };
+    // ora del posto quando si conosce il fuso
+    if (opt.metarTs && opt.tz) opt.tz.then(tz => { if (tz && stormTxt && stormTxt.metar && host.isConnected){ stormTxt.main = head + ' alle ' + placeTime(opt.metarTs, tz) + ' (METAR)'; show(); } });
     if (ll){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
   }
   show(); ready = true;
@@ -2759,13 +2761,34 @@ function netVal(o){
 }
 // pioggia nei METAR: codici RA (pioggia), DZ (pioviggine), SHRA, TSRA, anche con FZ; esclusi i fenomeni "nelle vicinanze" (VC) e quelli recenti (RE)
 const metarRain = raw => { if (!raw) return false; const body = raw.split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0]; return body.split(/\s+/).some(t => /^[-+]?(?:SH|TS|FZ)?(?:RA|DZ)/.test(t)); };
+// fuso orario del posto (Open-Meteo, timezone=auto), salvato per celle di mezzo grado: serve per scrivere l'ora locale
+// delle stazioni lontane. Finché non arriva si scrive l'ora italiana
+const tzCache = new Map();
+function placeTz(lat, lon){
+  const k = (Math.round(lat * 2) / 2) + ',' + (Math.round(lon * 2) / 2);
+  if (!tzCache.has(k)) tzCache.set(k, fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&timezone=auto&forecast_days=1&daily=weather_code`, 10000)
+    .then(r => r.json()).then(j => j.timezone || null).catch(() => { tzCache.delete(k); return null; }));
+  return tzCache.get(k);
+}
+const DEV_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+const tzHm = (ts, tz) => new Date(ts).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit', timeZone: tz });
+// "19:00 locali (22:00 UTC)" se il posto ha un'ora diversa da quella del telefono, altrimenti solo "19:00"
+function placeTime(ts, tz){
+  if (!tz) return hhmm(ts);
+  const loc = tzHm(ts, tz);
+  return loc === hhmm(ts) ? loc : loc + ' locali (' + tzHm(ts, 'UTC') + ' UTC)';
+}
 function netPopup(o, net){
   const f = (v, u, d = 1) => v == null ? '–' : (+v).toFixed(d) + ' ' + u;
   const rows = [['Temperatura', f(o.T, '°C')], ['Umidità', f(o.UR, '%', 0)], ['Dew point', f(o.DP, '°C')],
     ['Vento', o.W == null ? '–' : o.W + ' km/h' + (o.D != null ? ' da ' + Math.round(o.D) + '°' : '')], ['Raffica', f(o.G, 'km/h', 0)],
     ['Pressione', f(o.P, 'hPa')], ['Pioggia ultimi 10 min', o.R10 == null ? '–' : f(o.R10, 'mm')]].filter(r => r[1] !== '–');   // dato non fornito dalla stazione: riga tolta
+  const subTxt = tz => [NETS[net].name, o.alt != null ? Math.round(o.alt) + ' m s.l.m.' : '', o.ts ? 'ore ' + placeTime(o.ts, tz) : ''].filter(Boolean).join(' · ');
+  const sub = el('small', { textContent: subTxt(null) });
+  const tzP = o.ts ? placeTz(o.lat, o.lon) : Promise.resolve(null);
+  tzP.then(tz => { if (tz && tz !== DEV_TZ){ sub.textContent = subTxt(tz); if (map._popup && map._popup.isOpen()) map._popup.update(); } });
   const root = el('div', { className: 'card' }, [
-    el('h3', {}, [o.n, el('small', { textContent: [NETS[net].name, o.alt != null ? Math.round(o.alt) + ' m s.l.m.' : '', o.ts ? 'ore ' + hhmm(o.ts) : ''].filter(Boolean).join(' · ') })]),
+    el('h3', {}, [o.n, sub]),
     el('table', {}, rows.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))),
     o.raw ? el('div', { className: 'foot' }, [el('code', { className: 'metar', textContent: o.raw })]) : '',
     el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
@@ -2775,7 +2798,7 @@ function netPopup(o, net){
   // i fulmini si cercano sempre (sono in tempo reale); pioggia e neve dal dato della stazione solo se è recente
   // (i METAR escono ogni ora o mezz'ora, e di notte molti aeroporti piccoli non li emettono)
   const fresh = Date.now() - o.ts < (net === 'metar' ? 90 : 40) * 60e3;
-  wxDecorate(root, { RAINR: fresh ? rate : null, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: fresh && net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: fresh && net === 'metar' && metarRain(o.raw), metarTs: net === 'metar' ? o.ts : 0, update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
+  wxDecorate(root, { RAINR: fresh ? rate : null, T: o.T, DP: o.DP, UR: o.UR }, L.latLng(o.lat, o.lon), { metar: fresh && net === 'metar' ? (o.raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ') : '', metarRain: fresh && net === 'metar' && metarRain(o.raw), metarTs: net === 'metar' ? o.ts : 0, tz: tzP, update: () => { if (map._popup && map._popup.isOpen()) map._popup.update(); } });
   return root;
 }
 function netRedraw(){
