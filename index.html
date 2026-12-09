@@ -247,6 +247,7 @@ body.rainon .legend .rb{display:inline}
 .card td{padding:3px 10px;border-bottom:1px solid var(--line)}
 .card td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card tr.sel td{background:#eef6f6}
+.card .qcx{color:#9a6a00;font-weight:500;font-style:italic}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
 .card .ytd{margin:6px 8px 8px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px}
 .ytd .ytdh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -895,6 +896,8 @@ function card(st, full, off, q, ll){
   if (full) rows.push(['PR', 'Pressione', fmt(st.PR, 'hPa')], ['T_MIN', 'Minima oggi', fmt(st.T_MIN, '°C')], ['T_MAX', 'Massima oggi', fmt(st.T_MAX, '°C')], ['WET_BULB', 'Bulbo umido', fmt(st.WET_BULB, '°C')], ['RAIN_IERI', 'Pioggia ieri', fmt(st.RAIN_IERI, 'mm')]);
   // righe senza dato (n.d.) tolte: la stazione non ha quel sensore
   for (let i = rows.length - 1; i >= 0; i--) if (num(st[rows[i][0]]) == null) rows.splice(i, 1);
+  // controllo qualità attivo: il valore scartato non si mostra nemmeno nella scheda
+  if (qcOn && st._qc && st._qc.size) for (const r of rows) if ((PARAM_QC[r[0]] || []).some(c => c !== 'stale' && st._qc.has(c))) r[2] = el('span', { className: 'qcx', textContent: 'escluso (QC)', title: 'Valore escluso dal controllo qualità' });
   const prov = st.Provincia ? ' (' + st.Provincia + ')' : '';
   const sub = [st.Altezza && st.Altezza !== '-' ? st.Altezza + ' m s.l.m.' : '', st.Giorno ? st.Giorno + ' ore ' + String(st.Ora || '').replace('.', ':') : ''].filter(Boolean).join(' · ');
   const foot = el('div', { className: 'foot' });
