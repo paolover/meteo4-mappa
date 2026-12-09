@@ -712,7 +712,7 @@ const camLayer = L.layerGroup();
 /* ===== PARAMETRI E COLORI ===== */
 const SCALES = {
   temp: { unit: '°C',   stops: [[-15,'#6a1b9a'],[-5,'#283593'],[0,'#1e88e5'],[8,'#26c6da'],[15,'#66bb6a'],[22,'#fdd835'],[28,'#fb8c00'],[35,'#e53935'],[42,'#880e4f']] },
-  wind: { unit: 'km/h', stops: [[0,'#b2ebf2'],[10,'#80cbc4'],[25,'#26a69a'],[40,'#fdd835'],[60,'#fb8c00'],[80,'#e53935'],[110,'#6a1b9a']] },
+  wind: { unit: 'km/h', stops: [[0,'#1f2d5c'],[10,'#1f4e9c'],[20,'#2e7d32'],[30,'#7cb342'],[45,'#f9a825'],[60,'#ef6c00'],[80,'#d32f2f'],[110,'#6a1b9a']] },   // scuri anche col vento debole: le frecce si vedono sulla mappa chiara
   rain: { unit: 'mm',   stops: [[0,'#e1f5fe'],[1,'#b3e5fc'],[5,'#4fc3f7'],[15,'#1e88e5'],[30,'#3949ab'],[60,'#8e24aa'],[100,'#d81b60']] },
   rate: { unit: 'mm/h', stops: [[0,'#e1f5fe'],[0.5,'#b3e5fc'],[2,'#4fc3f7'],[6,'#1e88e5'],[15,'#3949ab'],[30,'#8e24aa'],[60,'#d81b60']] },
   hum:  { unit: '%',    stops: [[20,'#ffcc80'],[40,'#fff59d'],[60,'#a5d6a7'],[80,'#4fc3f7'],[100,'#1565c0']] },
@@ -817,7 +817,7 @@ function drawStations(ctx, b){
     const deg = windy && v ? dirDeg(hist ? (hist.vals.get(x.k) || [])[6] : x.st.WIND_DIR) : null;
     // vento e raffica: solo la freccia piena colorata per l'intensità, con il valore in un'etichetta bianca sotto
     if (windy){
-      if (deg != null) dart(ctx, pt.x, pt.y, deg, compact ? 9 : 11, c, off);
+      if (deg != null) dart(ctx, pt.x, pt.y, deg, compact ? 10 : 13, c, off);
       else { ctx.beginPath(); ctx.arc(pt.x, pt.y, compact ? 3.5 : 4.5, 0, 6.2832); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash(off ? [2, 2] : []); ctx.stroke(); ctx.setLineDash([]); }
       if (x.q) star(ctx, pt.x + 9, pt.y - 9, compact ? 4 : 5);
       let rh = 11, ly = pt.y + 19;
