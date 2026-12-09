@@ -592,7 +592,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="mb" value="ptype"> <span>Tipologia di precipitazione <a href="https://www.meteoblue.com" target="_blank" rel="noopener" class="mblink">meteoblue</a><small>pioggia, neve umida, neve…</small></span></label>
   </div>
   <label class="opt"><span>Trasparenza<small id="mbOpTxt">70%</small></span><input type="range" id="mbOp" min="20" max="100" step="5" value="70" style="width:110px"></label>
-  <p class="note" id="mbInfo">Mappe <a href="https://www.meteoblue.com" target="_blank" rel="noopener" class="mblink">meteoblue</a> sul Nord Italia (elaborazione MeteoTrentinoAltoAdige). Tocca la mappa in un punto per leggerne il valore.</p>
+  <p class="note" id="mbInfo">Mappe <a href="https://www.meteoblue.com" target="_blank" rel="noopener" class="mblink">meteoblue</a> sul Nord Italia. Tocca la mappa in un punto per leggerne il valore.</p>
 </section>
 
 <section class="fly" id="flyLight" aria-label="Fulmini">
@@ -3577,7 +3577,7 @@ async function mbLoad(){
     lay.addTo(map);
     if (mbLayer) map.removeLayer(mbLayer);
     mbLayer = lay;
-    mbStatus(`Dati delle ${when.replace(/^.* ore /, '')} (${meta.updated_at_local ? 'ora locale' : 'UTC'}). Elaborazione MeteoTrentinoAltoAdige con dati `, true, '. Valori al tocco: scaricamento in corso…');
+    mbStatus(`Dati delle ${when.replace(/^.* ore /, '')} (${meta.updated_at_local ? 'ora locale' : 'UTC'}). Dati `, true, '. Valori al tocco: scaricamento in corso…');
   } catch (e){ if (gen === mbGen) mbStatus('Mappa non disponibile in questo momento.'); }
 }
 function mbHoverLoad(k, v, gen){
@@ -3634,7 +3634,7 @@ function setMb(kind){
     // la zona coperta è il Nord Italia: se la mappa è altrove ci si sposta
     const z = L.latLngBounds([43.58, 8.35], [47.24, 13.25]);
     if (!z.intersects(map.getBounds())) map.fitBounds(z);
-  } else { $('mbLbl').textContent = 'temperatura e tipologia di precipitazione'; mbStatus('Mappe ', true, ' sul Nord Italia (elaborazione MeteoTrentinoAltoAdige). Tocca la mappa in un punto per leggerne il valore.'); }
+  } else { $('mbLbl').textContent = 'temperatura e tipologia di precipitazione'; mbStatus('Mappe ', true, ' sul Nord Italia. Tocca la mappa in un punto per leggerne il valore.'); }
 }
 document.querySelectorAll('input[name=mb]').forEach(i => i.addEventListener('change', () => setMb(i.value)));
 $('mbOp').value = mbOp; $('mbOpTxt').textContent = mbOp + '%';
