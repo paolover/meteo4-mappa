@@ -2741,7 +2741,7 @@ async function netLoad(){
     const c0 = map.getCenter();
     tiles.sort((a, b2) => Math.hypot(a[0] + 5 - c0.lat, a[1] + 5 - c0.lng) - Math.hypot(b2[0] + 5 - c0.lat, b2[1] + 5 - c0.lng));
     let redrawT = 0;
-    for (const [la, lo] of tiles.slice(0, 24)){
+    for (const [la, lo] of tiles.slice(0, metarZone === 'all' ? 24 : 48)){
       const k = la + ',' + lo, c = netData.metar.get(k);
       if (c && Date.now() - c.at < 9 * 60e3) continue;
       jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => {
