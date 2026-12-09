@@ -1012,7 +1012,10 @@ function precipKind(w){
   const mInt = m ? (has(/^\+/) ? 'forte' : has(/^-/) ? 'debole' : 'moderata') : null;
   if (has(/^[-+]?(?:TS|SH)?(?:GR|GS)/)) return { k: 'hail' };
   if (has(/^[-+]?(?:SH|FZ|BL)?(?:RA)?SN|^[-+]?SG|^[-+]?PL/)) return { k: has(/RASN|SNRA|PL/) ? 'sleet' : 'snow', i: mInt };
-  const rr = w.rr || 0, dbz = w.dbz, mmh = w.mmh;
+  // il METAR dice pioggia o pioviggine: vale il METAR, anche se radar e temperatura farebbero pensare ad altro
+  if (has(/^[-+]?FZ(?:RA|DZ)/)) return { k: 'fzra', i: mInt };
+  if (has(/^[-+]?(?:SH|TS)?(?:RA|DZ)/)) return { k: 'rain', i: mInt, rr: (w.rr || 0) > 0 ? w.rr : null };
+  if (has(/^[-+]?UP$/)) return { k: 'rain', i: mInt };  const rr = w.rr || 0, dbz = w.dbz, mmh = w.mmh;
   const wet = rr > 0 || w.metarRain || (dbz != null && dbz >= 15) || (mmh != null && mmh >= 0.2);
   if (!wet) return null;
   if (dbz != null && dbz >= 55 && w.T != null && w.T >= 4 && (dbz >= 60 || w.storm || rr >= 30)) return { k: 'hail' };
@@ -1033,6 +1036,7 @@ function precipKind(w){
 const PRECIP_TXT = {
   rain: p => '🌧 Pioggia ' + p.i + ' in corso' + (p.rr ? ' · ' + p.rr.toFixed(1) + ' mm/h' : ''),
   sleet: () => '🌨 Nevischio in corso',
+  fzra: () => '🧊 Pioggia che gela in corso',
   snow: p => '❄ Neve ' + p.i + ' in corso',
   hail: () => '🧊 Grandinata in corso (probabile)'
 };
@@ -1145,13 +1149,21 @@ function wxDecorate(host, st, ll, opt = {}){
     const p = precipKind(w);
     pb.remove(); sb.remove();
     if (p){
-      pb.textContent = PRECIP_TXT[p.k](p); pb.className = 'wxb ' + (p.k === 'rain' ? 'rain' : p.k === 'hail' ? 'hail' : 'snow'); bar.append(pb);
-      if (!reduceMotion){ fx = fx || precipFx(host); fx.set(p.k, precipAmount(p)); }
+      pb.textContent = PRECIP_TXT[p.k](p); pb.className = 'wxb ' + (p.k === 'rain' || p.k === 'fzra' ? 'rain' : p.k === 'hail' ? 'hail' : 'snow'); bar.append(pb);
+      if (!reduceMotion){ fx = fx || precipFx(host); fx.set(p.k === 'fzra' ? 'rain' : p.k, precipAmount(p)); }
     } else if (fx) fx.set('rain', 0);
-    if (stormTxt){ sb.textContent = p ? '⚡ Fulmini entro 15 km' + stormTxt.dist : stormTxt.main + stormTxt.dist; bar.append(sb); }
+    if (stormTxt){ sb.textContent = p && !stormTxt.metar ? '⚡ Fulmini entro 15 km' + stormTxt.dist : stormTxt.main + stormTxt.dist; bar.append(sb); }
     if (ready) upd();                                // la prima volta la scheda non è ancora nel popup: niente aggiornamento (eviterebbe un ciclo infinito)
   };
   let ready = false;
+  // temporale annunciato dal METAR (TS, TSRA, +TSRA… in corso; VCTS nelle vicinanze): si segnala anche se radar e fulmini non lo vedono
+  const mt = (w.metar || '').split(/\s+/);
+  const tsNow = mt.some(t => /^[-+]?TS/.test(t)), tsNear = !tsNow && mt.includes('VCTS');
+  if (tsNow || tsNear){
+    w.storm = true;
+    stormTxt = { metar: true, main: tsNow ? '⚡ Temporale in corso (METAR)' : '⚡ Temporale nelle vicinanze (METAR)', dist: '' };
+    if (ll){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
+  }
   show(); ready = true;
   if (!ll) return;
   const inItaly = ll.lat > 35.5 && ll.lat < 47.6 && ll.lng > 6 && ll.lng < 19;
@@ -1164,6 +1176,7 @@ function wxDecorate(host, st, ll, opt = {}){
   stormNear(ll).then(s => {
     if (!host.isConnected || !s.near) return;
     w.storm = true;
+    if (stormTxt && stormTxt.metar && tsNow){ show(); return; }    // il METAR dice già temporale in corso: resta quella scritta
     stormTxt = { dist: s.min != null ? ` · il più vicino a circa ${Math.max(1, Math.round(s.min))} km` : '', main: s.approaching ? '⚡ Temporale in avvicinamento' : '⚡ Temporale nei pressi della stazione' };
     if (!flashing){ flashing = true; stormVideo(host, bar, sunAlt(ll.lat, ll.lng) < -4, reduceMotion); }
     show();

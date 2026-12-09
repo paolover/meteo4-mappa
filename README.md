@@ -146,3 +146,6 @@ Voce di menu "Mappe meteoblue": "Mappe temperatura meteoblue" (classi di 2 °C) 
 
 ## Controllo qualità
 Oltre ai limiti fissi, umidità e dew point sono confrontati con le stazioni entro 25 km; con il controllo attivo i valori esclusi spariscono dalla mappa e nella scheda compaiono come "escluso (QC)".
+
+## Temporale nella scheda (video)
+Quando ci sono fulmini vicini alla stazione, in cima alla scheda parte un video in loop: di notte (sole sotto -4°, calcolato per la posizione della stazione) `img/temporale-notte.mp4` con i lampi nel cumulonembo, di giorno `img/temporale-giorno.mp4` con il cumulonembo e lo scroscio. Video senza audio, 640 px, H.264 (150 KB e 12 KB). Con "riduci animazioni" del sistema resta l'immagine ferma. Il service worker non mette in cache i video (il browser li chiede a pezzi).
