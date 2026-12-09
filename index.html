@@ -814,7 +814,7 @@ function drawStations(ctx, b){
     if (pt.x < b.min.x - 30 || pt.y < b.min.y - 30 || pt.x > b.max.x + 30 || pt.y > b.max.y + 30) continue;
     if (!hist && qcBad(x, PARAM_QC[param])) continue;     // controllo qualità: dato escluso
     const v = hist ? histVal(x) : num(x.st[param]);
-    if (hist && v == null) continue;
+    if (v == null) continue;                                // n.d.: la stazione non misura questo parametro, niente cerchietto
     const off = x.off && !hist;
     const c = off ? '#7d8388' : colorFor(p.scale, v);
     // direzione del vento: freccia che parte dal lato di provenienza e punta dove soffia (come nella scheda)
@@ -874,6 +874,8 @@ function card(st, full, off, q, ll){
     ['RAINR', 'Intensità pioggia', fmt(st.RAINR, 'mm/h')], ['DP', 'Dew point', fmt(st.DP, '°C')]
   ];
   if (full) rows.push(['PR', 'Pressione', fmt(st.PR, 'hPa')], ['T_MIN', 'Minima oggi', fmt(st.T_MIN, '°C')], ['T_MAX', 'Massima oggi', fmt(st.T_MAX, '°C')], ['WET_BULB', 'Bulbo umido', fmt(st.WET_BULB, '°C')], ['RAIN_IERI', 'Pioggia ieri', fmt(st.RAIN_IERI, 'mm')]);
+  // righe senza dato (n.d.) tolte: la stazione non ha quel sensore
+  for (let i = rows.length - 1; i >= 0; i--) if (num(st[rows[i][0]]) == null) rows.splice(i, 1);
   const prov = st.Provincia ? ' (' + st.Provincia + ')' : '';
   const sub = [st.Altezza && st.Altezza !== '-' ? st.Altezza + ' m s.l.m.' : '', st.Giorno ? st.Giorno + ' ore ' + String(st.Ora || '').replace('.', ':') : ''].filter(Boolean).join(' · ');
   const foot = el('div', { className: 'foot' });
@@ -885,7 +887,7 @@ function card(st, full, off, q, ll){
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
     qcOn && st._qc && st._qc.size ? el('div', { className: 'qcw' }, [el('b', { textContent: 'Controllo qualità: dati esclusi' }), el('ul', {}, [...st._qc].map(c => el('li', { textContent: QC_TEXT[c] || c })))]) : '',
-    el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
+    num(st.RAIN) == null ? '' : el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
       num(st.RAINR) > 0 ? el('small', { textContent: 'sta piovendo: ' + fmt(st.RAINR, 'mm/h') }) : '']),
     full && !off ? ytdBox(st, ll) : '',
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
@@ -2686,7 +2688,7 @@ function netPopup(o, net){
   const f = (v, u, d = 1) => v == null ? '–' : (+v).toFixed(d) + ' ' + u;
   const rows = [['Temperatura', f(o.T, '°C')], ['Umidità', f(o.UR, '%', 0)], ['Dew point', f(o.DP, '°C')],
     ['Vento', o.W == null ? '–' : o.W + ' km/h' + (o.D != null ? ' da ' + Math.round(o.D) + '°' : '')], ['Raffica', f(o.G, 'km/h', 0)],
-    ['Pressione', f(o.P, 'hPa')], ['Pioggia ultimi 10 min', o.R10 == null ? '–' : f(o.R10, 'mm')]].filter(r => r[1] !== '–' || net !== 'metar' || r[0] !== 'Pioggia ultimi 10 min');
+    ['Pressione', f(o.P, 'hPa')], ['Pioggia ultimi 10 min', o.R10 == null ? '–' : f(o.R10, 'mm')]].filter(r => r[1] !== '–');   // dato non fornito dalla stazione: riga tolta
   const root = el('div', { className: 'card' }, [
     el('h3', {}, [o.n, el('small', { textContent: [NETS[net].name, o.alt != null ? Math.round(o.alt) + ' m s.l.m.' : '', o.ts ? 'ore ' + hhmm(o.ts) : ''].filter(Boolean).join(' · ') })]),
     el('table', {}, rows.map(([a, b]) => el('tr', {}, [el('td', { textContent: a }), el('td', { textContent: b })]))),
@@ -2713,7 +2715,9 @@ function netRedraw(){
     if (keep && keep._o && keep._o.lat === o.lat && keep._o.lon === o.lon && keep._net === net) return;
     if (!b.contains([o.lat, o.lon])) return;
     if (Date.now() - o.ts > 3 * 3600e3) return;                // dato vecchio di oltre 3 ore
-    const v = netVal(o), col = v == null ? '#b0bec5' : colorFor(p.scale, v);
+    const v = netVal(o);
+    if (v == null) return;                                     // la stazione non dà questo parametro: non si mostra
+    const col = colorFor(p.scale, v);
     const txt = v == null ? '' : (+v).toFixed(p.dec);
     const icon = L.divIcon({ className: 'netmk', html: `<div class="netm${txt ? '' : ' dot'}" style="background:${col};color:${textOn(col)};border-color:${NETS[net].border}">${txt}</div>`, iconSize: null });
     // la scheda si costruisce una volta per apertura: gli aggiornamenti (pioggia, temporale) ridisegnano il popup senza ricrearla
@@ -2906,6 +2910,7 @@ function histCard(st, q){
   const rows = [['tmin', 'Minima', f(a[0], '°C')], ['tmed', 'Media', f(a[1], '°C')], ['tmax', 'Massima', f(a[2], '°C')], ['rain', 'Pioggia', f(a[3], 'mm')],
     ['urmin', 'Umidità minima', f(a[7], '%', 0)], ['urmax', 'Umidità massima', f(a[8], '%', 0)],
     ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : '')], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i][2] === 'n.d.') rows.splice(i, 1);   // senza dato: riga tolta
   const [y, m] = hist.d.split('-').map(Number), id = parseInt(st.ID, 10);
   const foot = el('div', { className: 'foot' });
   if (id > 0) foot.append(el('a', { href: `https://www.meteo4.com/stazioni/rete/Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`, target: '_blank', rel: 'noopener', textContent: 'Tutto il mese nel database Meteo4 ›' }));
