@@ -486,6 +486,10 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2>Altre reti meteo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <p class="note" style="margin-top:0">Stazioni di reti ufficiali con dati gratuiti in tempo reale, mostrate come quadratini con il bordo del colore della rete. Il valore è quello del parametro scelto in "Stazioni meteo".</p>
   <label class="opt"><input type="checkbox" class="netchk" value="metar"> <span><i class="netsw" style="border-color:#37474f"></i>Aeroporti (METAR)<small>tutto il mondo, ogni 30-60 minuti</small></span></label>
+  <div class="histrow" id="metarZoneRow" hidden><select id="metarZone" class="stin" aria-label="Zona degli aeroporti">
+    <option value="eu">Europa e Mediterraneo</option><option value="nam">Nord e Centro America</option><option value="sam">Sud America</option>
+    <option value="af">Africa</option><option value="as">Asia e Medio Oriente</option><option value="oc">Oceania</option><option value="all">Tutto il mondo (più lento)</option>
+  </select></div>
   <label class="opt"><input type="checkbox" class="netchk" value="ch"> <span><i class="netsw" style="border-color:#c62828"></i>MeteoSvizzera<small>Svizzera, ~160 stazioni, ogni 10 minuti</small></span></label>
   <label class="opt"><input type="checkbox" class="netchk" value="at"> <span><i class="netsw" style="border-color:#6a1b9a"></i>GeoSphere Austria<small>Austria, ~280 stazioni, ogni 10 minuti</small></span></label>
   <p class="note" id="netInfo"></p>
@@ -2664,6 +2668,11 @@ const NETS = {
 var netOn = {}, netTimer = 0;
 const netLayer = L.layerGroup();
 const netData = { metar: new Map(), ch: null, at: null };
+// aeroporti per continente: si scaricano solo le tessere della zona scelta (con tutto il mondo la mappa diventava lentissima)
+const METAR_ZONES = { eu: [34, -25, 72, 45], nam: [7, -170, 72, -50], sam: [-56, -92, 13, -30], af: [-36, -20, 38, 55], as: [-12, 45, 78, 180], oc: [-48, 110, 0, 180], all: null };
+let metarZone = 'eu';
+try { const z = localStorage.getItem('m4MetarZone'); if (z && z in METAR_ZONES) metarZone = z; } catch (e) {}
+const inZone = (la, lo) => { const z = METAR_ZONES[metarZone]; return !z || (la >= z[0] && la <= z[2] && lo >= z[1] && lo <= z[3]); };
 function netVal(o){
   switch (param){
     case 'T': return o.T; case 'DP': return o.DP; case 'UR': return o.UR; case 'WIND': return o.W; case 'RAFF': return o.G; case 'PR': return o.P;
@@ -2713,10 +2722,10 @@ function netRedraw(){
       .on('popupclose', () => { card = null; });
     mk._o = o; mk._net = net; mk.addTo(netLayer);
   };
-  if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => add(o, 'metar'));
+  if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => { if (inZone(o.lat, o.lon)) add(o, 'metar'); });
   if (netOn.ch && netData.ch) netData.ch.st.forEach(o => add(o, 'ch'));
   if (netOn.at && netData.at) netData.at.st.forEach(o => add(o, 'at'));
-  $('netInfo').textContent = netLayer.getLayers().length + ' stazioni di altre reti in vista' + (netOn.metar && map.getZoom() < 4 ? ' · avvicina la mappa per gli aeroporti' : '');
+  $('netInfo').textContent = netLayer.getLayers().length + ' stazioni di altre reti in vista' + (netOn.metar && map.getZoom() < 4 ? ' · avvicina la mappa per gli aeroporti' : netOn.metar && metarZone !== 'all' && !inZone(map.getCenter().lat, map.getCenter().lng) ? ' · aeroporti solo nella zona scelta' : '');
 }
 async function netLoad(){
   const base = proxyBase(); if (!base) return;
@@ -2724,13 +2733,20 @@ async function netLoad(){
   for (const net of ['ch', 'at']) if (netOn[net] && (!netData[net] || Date.now() - netData[net].at > 9 * 60e3))
     jobs.push(fetchT(base + 'net?src=' + net, 30000).then(r => r.json()).then(j => { if (!j.error) netData[net] = { at: Date.now(), st: j.st }; }).catch(() => {}));
   if (netOn.metar && map.getZoom() >= 4){
-    const b = map.getBounds(), tiles = [];
-    for (let la = Math.floor(Math.max(-90, b.getSouth()) / 10) * 10; la < Math.min(90, b.getNorth()); la += 10)
-      for (let lo = Math.floor(Math.max(-180, b.getWest()) / 10) * 10; lo < Math.min(180, b.getEast()); lo += 10) tiles.push([la, lo]);
+    const b = map.getBounds(), z = METAR_ZONES[metarZone] || [-90, -180, 90, 180], tiles = [];
+    const S = Math.max(-90, b.getSouth(), z[0]), N = Math.min(90, b.getNorth(), z[2]), W = Math.max(-180, b.getWest(), z[1]), E = Math.min(180, b.getEast(), z[3]);
+    for (let la = Math.floor(S / 10) * 10; la < N; la += 10)
+      for (let lo = Math.floor(W / 10) * 10; lo < E; lo += 10) tiles.push([la, lo]);
+    // prima le tessere vicine al centro; ogni tessera compare appena arriva, senza aspettare le altre
+    const c0 = map.getCenter();
+    tiles.sort((a, b2) => Math.hypot(a[0] + 5 - c0.lat, a[1] + 5 - c0.lng) - Math.hypot(b2[0] + 5 - c0.lat, b2[1] + 5 - c0.lng));
+    let redrawT = 0;
     for (const [la, lo] of tiles.slice(0, 24)){
       const k = la + ',' + lo, c = netData.metar.get(k);
       if (c && Date.now() - c.at < 9 * 60e3) continue;
-      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => { if (!j.error) netData.metar.set(k, { at: Date.now(), st: j.st }); }).catch(() => {}));
+      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => {
+        if (!j.error){ netData.metar.set(k, { at: Date.now(), st: j.st }); clearTimeout(redrawT); redrawT = setTimeout(netRedraw, 150); }
+      }).catch(() => {}));
     }
   }
   if (jobs.length){ $('netInfo').textContent = 'Caricamento delle altre reti…'; await Promise.all(jobs); }
@@ -2738,6 +2754,7 @@ async function netLoad(){
 }
 function setNet(net, on){
   netOn[net] = on;
+  if (net === 'metar') $('metarZoneRow').hidden = !on;
   const any = Object.values(netOn).some(Boolean);
   $('btnNet').setAttribute('aria-pressed', String(any));
   $('netLbl').textContent = any ? Object.keys(netOn).filter(k => netOn[k]).map(k => NETS[k].name).join(', ') : 'METAR, Svizzera, Austria';
@@ -2747,6 +2764,13 @@ function setNet(net, on){
   clearInterval(netTimer); if (any) netTimer = setInterval(() => { if (!document.hidden) netLoad(); }, 10 * 60e3);
 }
 document.querySelectorAll('input.netchk').forEach(i => i.addEventListener('change', () => setNet(i.value, i.checked)));
+$('metarZone').value = metarZone;
+$('metarZone').addEventListener('change', e => {
+  metarZone = e.target.value; try { localStorage.setItem('m4MetarZone', metarZone); } catch (er) {}
+  const z = METAR_ZONES[metarZone];
+  if (z && !L.latLngBounds([z[0], z[1]], [z[2], z[3]]).contains(map.getCenter())) map.fitBounds([[z[0], z[1]], [z[2], z[3]]]);   // la mappa va sulla zona scelta
+  else netLoad();
+});
 let netMoveT = 0;
 map.on('moveend', () => { if (!Object.values(netOn).some(Boolean)) return; clearTimeout(netMoveT); netMoveT = setTimeout(netLoad, 400); });
 
