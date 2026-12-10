@@ -168,3 +168,4 @@ Voce di menu "Fronti e isobare":
 
 ## ERA5 in "Dati per data"
 Con una data scelta, toccando la mappa fuori dalle stazioni si apre la rianalisi di quel giorno nel punto: massima, minima, media, precipitazione, neve fresca, vento e raffica massimi (Open-Meteo archive ERA5/ERA5-Land; per gli ultimi giorni, quando ERA5 non è ancora uscito, l'archivio delle previsioni).
+- Isobare dell'ora attuale: campo QFF di ICON-EU (DWD, corsa più recente) all'ora in corso, isolinee ogni 2 hPa, rinnovato ogni 20 minuti. Nel menu delle isobare ECMWF ci sono anche le analisi delle 72 ore precedenti.

@@ -624,6 +624,7 @@ dialog .pri{background:var(--teal);color:#fff}
 <section class="fly" id="flyFr" aria-label="Fronti e isobare">
   <header><h2>Fronti e isobare</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <label class="opt"><input type="checkbox" id="frIso"> <span>Isobare ECMWF sulla mappa<small>pressione al livello del mare ogni 5 hPa, con alte e basse pressioni</small></span></label>
+  <label class="opt"><input type="checkbox" id="frNow"> <span>Isobare dell'ora attuale<small>pressione ICON-EU del DWD per l'ora in corso, ogni 2 hPa, aggiornata ogni ora</small></span></label>
   <div class="histrow"><button class="play" type="button" id="frPrev" aria-label="Ora precedente">◀</button><select id="frTime" class="stin" aria-label="Ora della previsione" style="flex:1"></select><button class="play" type="button" id="frNext" aria-label="Ora successiva">▶</button></div>
   <p class="note" id="frInfo">Modello ECMWF, corsa delle ore 00 e 12 UTC, fino a 10 giorni. Le immagini arrivano dal server ECMWF e possono impiegare qualche secondo.</p>
   <h3 class="frh">Modello ICON-EU (Servizio meteo tedesco)</h3>
@@ -3784,11 +3785,11 @@ let frLayer = null, frTimes = [], frBase = 0;
 function frBuildTimes(){
   frBase = Math.floor((Date.now() - 8 * 3600e3) / (12 * 3600e3)) * 12 * 3600e3;
   frTimes = [];
-  for (let h = 0; h <= 240; h += h < 144 ? 6 : 12) frTimes.push(h);
+  for (let h = -72; h <= 240; h += h < 144 ? 6 : 12) frTimes.push(h);     // da -72 h: analisi delle corse precedenti
   const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const now = Date.now(), sel = $('frTime'); sel.textContent = '';
   let best = 0;
-  frTimes.forEach((h, i) => { const t = frBase + h * 3600e3; if (t <= now + 3 * 3600e3) best = i; sel.append(el('option', { value: String(h), textContent: fmt(t) + ' (+' + h + 'h)' })); });
+  frTimes.forEach((h, i) => { const t = frBase + h * 3600e3; if (t <= now + 3 * 3600e3) best = i; sel.append(el('option', { value: String(h), textContent: fmt(t) + (h < 0 ? ' (analisi)' : h === 0 ? ' (analisi, ultima)' : ' (+' + h + 'h)') })); });
   sel.value = String(frTimes[best]);
   const run = new Date(frBase);
   $('frInfo').textContent = `Modello ECMWF, corsa del ${String(run.getUTCDate()).padStart(2, '0')}/${String(run.getUTCMonth() + 1).padStart(2, '0')} ore ${String(run.getUTCHours()).padStart(2, '0')} UTC, fino a 10 giorni. Le immagini arrivano dal server ECMWF e possono impiegare qualche secondo.`;
@@ -3806,6 +3807,19 @@ function frApply(){
 frBuildTimes();
 $('frIso').addEventListener('change', () => { if ($('frIso').checked) frBuildTimes(); frApply(); });
 $('frTime').addEventListener('change', frApply);
+// isobare "in tempo reale": campo QFF di ICON-EU (corsa più recente) all'ora in corso, rinnovato ogni 20 minuti
+let frNowLayer = null, frNowTimer = 0;
+const frNowTime = () => new Date(Math.floor(Date.now() / 3600e3) * 3600e3).toISOString().replace('.000', '');
+function frNowApply(){
+  clearInterval(frNowTimer);
+  if (!$('frNow').checked){ if (frNowLayer){ map.removeLayer(frNowLayer); frNowLayer = null; } frLbl(); return; }
+  if (!frNowLayer) frNowLayer = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', { layers: 'Icon-eu_reg00625_fd_sl_QFF', styles: 'icon-eu_reg00625_fd_sl_qff_isolines', format: 'image/png', transparent: true, version: '1.3.0',
+    time: frNowTime(), tileSize: 512, zoomOffset: -1, pane: 'iso', attribution: 'Isobare ICON-EU © Deutscher Wetterdienst' }).addTo(map);
+  else frNowLayer.setParams({ time: frNowTime() });
+  frNowTimer = setInterval(() => { if (frNowLayer && !document.hidden) frNowLayer.setParams({ time: frNowTime() }); }, 20 * 60e3);
+  frLbl();
+}
+$('frNow').addEventListener('change', frNowApply);
 const frStep = d => { const s = $('frTime'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + d)); frApply(); };
 $('frPrev').addEventListener('click', () => frStep(-1));
 $('frNext').addEventListener('click', () => frStep(1));
@@ -3866,7 +3880,8 @@ $('icnLeg').addEventListener('error', () => { $('icnLeg').hidden = true; });
 // etichetta della voce di menu con quello che è acceso
 function frLbl(){
   const on = [];
-  if ($('frIso').checked) on.push('isobare ' + $('frTime').selectedOptions[0].textContent.replace(/ \(\+\d+h\)$/, ''));
+  if ($('frIso').checked) on.push('isobare ' + $('frTime').selectedOptions[0].textContent.replace(/ \(.*\)$/, ''));
+  if ($('frNow').checked) on.push('isobare ora per ora');
   if (icnKind) on.push('ICON-EU ' + ICN[icnKind].name + ' ' + ($('icnTime').selectedOptions[0] || {}).textContent);
   $('btnFr').setAttribute('aria-pressed', String(on.length > 0));
   $('frLbl').textContent = on.length ? on.join(' · ') : 'ECMWF, ICON-EU e Servizio meteo tedesco';
