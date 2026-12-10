@@ -391,7 +391,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnRadar" type="button" data-fly="flyRadar" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg></span><span class="lbl">Radar<small id="radarLbl">spento</small></span>
   </button>
-  <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
+  <button class="sbtn" id="btnLight" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini<small id="lightLbl">spento</small></span>
   </button>
   <button class="sbtn" id="btnSat" type="button" data-fly="flySat" aria-expanded="false" aria-pressed="false">
@@ -2241,6 +2241,12 @@ document.querySelectorAll('input[name=light]').forEach(i => { i.checked = i.valu
 setInterval(() => { if (lightKind && !document.hidden && !histT) updateLight(); }, 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lightKind && !histT && Date.now() - lightEnd > 11 * 60e3) updateLight(); });
 updateLight();
+// voce "Fulmini" del menu: un clic accende l'ultima mezz'ora, un altro li spegne (senza sottomenu)
+$('btnLight').addEventListener('click', () => {
+  lightKind = lightKind ? '' : '30'; store.set('light', lightKind);
+  document.querySelectorAll('input[name=light]').forEach(i => i.checked = i.value === lightKind);
+  updateLight();
+});
 
 /* ===== STATISTICHE DELLA STAZIONE, ESPORTABILI IN PDF ===== */
 let selStation = null, statsRes = null;
@@ -4446,8 +4452,6 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches){
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
 function openFly(id){
-  // pannello dei fulmini: se sono spenti si parte dall'ultima mezz'ora
-  if (id === 'flyLight' && !lightKind && !$('flyLight').classList.contains('open')){ const r = document.querySelector('input[name=light][value="30"]'); if (r){ r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } }
   flyBtns.forEach(b => { const on = b.dataset.fly === id && b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); $(b.dataset.fly).classList.toggle('open', on); });
 }
 flyBtns.forEach(b => b.addEventListener('click', () => {
