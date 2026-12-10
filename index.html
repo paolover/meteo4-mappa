@@ -4312,6 +4312,7 @@ const ENS_VARS = {
 };
 let ensData = null, ensKind = 't850';
 async function openEns(ll, name){
+  ll = L.latLng(ll);                                 // dal segnaposto arriva come [lat, lon]
   $('ensBox').hidden = false; openFly(null); map.closePopup();
   $('ensT').textContent = 'Ensemble GFS – ' + (name || ll.lat.toFixed(2) + ', ' + ll.lng.toFixed(2));
   const tabs = $('ensTabs'); tabs.textContent = '';
