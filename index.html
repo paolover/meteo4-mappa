@@ -181,6 +181,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .opt.small{font-size:13px;padding:4px 0}
 .opt[hidden],#stCmpRow[hidden],#stPaneSt[hidden],#stPaneRk[hidden],#stPaneAn[hidden]{display:none}
 .play.off{background:#90a4ae}
+.play.wide{display:block;width:100%;height:auto;min-height:40px;margin-top:4px;padding:8px 12px;font:inherit;font-size:14px;font-weight:600;line-height:1.25;text-align:center}
+.play.wide small{display:block;font-weight:400;font-size:11.5px;opacity:.9}
 .sttab tr.win td{background:#fff6d6;font-weight:600}
 .sttab td.num{text-align:right;white-space:nowrap}
 .rklink{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted}
@@ -644,7 +646,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <img id="icnLeg" alt="Legenda ICON-EU" hidden style="display:block;max-width:100%;margin:4px 0">
   <p class="note" id="icnInfo">Modello ad area limitata ICON-EU del DWD, circa 6,5 km, fino a 5 giorni, corsa più recente. © Deutscher Wetterdienst.</p>
   <h3 class="frh">Fronti</h3>
-  <button class="play" type="button" id="frOpen" style="width:100%;margin-top:4px">🗺 Carta dei fronti (Servizio meteo tedesco)</button>
+  <button class="play wide" type="button" id="frOpen">🗺 Carta dei fronti<small>Servizio meteo tedesco (DWD)</small></button>
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
 </section>
 
