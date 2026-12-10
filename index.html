@@ -413,9 +413,6 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni, tornado, alluvioni e neve<small id="tcLbl">uragani, tifoni, tornado, flash flood, blizzard</small></span>
   </button>
-  <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
-  </button>
   <button class="sbtn" id="btnEvents" type="button" data-fly="flyEvents" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl"><i>Eventi meteorologici nel Veronese</i><small id="eventsLbl">eventi estremi dal libro di P. Donà</small></span>
   </button>
@@ -861,7 +858,7 @@ const PARAMS = [
   { k: 'WET_BULB', name: 'Bulbo umido', scale: 'temp', dec: 1 }
 ];
 const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
-let rainOn = store.get('rainOn') === '1';
+let rainOn = false;                 // voce "Pioggia di oggi" tolta dal menu: c'è già il parametro pioggia
 // modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione, umidità min, umidità max]
 const HPARAMS = [
   { k: 'tmin', i: 0, name: 'Temperatura minima', scale: 'temp', dec: 1 }, { k: 'tmed', i: 1, name: 'Temperatura media', scale: 'temp', dec: 1 },
@@ -4406,12 +4403,9 @@ window.addEventListener('resize', () => { if (!$('ensBox').hidden) ensDraw(); })
 function setRain(on){
   rainOn = on; store.set('rainOn', on ? '1' : '0');
   document.body.classList.toggle('rainon', on);
-  $('btnRain').setAttribute('aria-pressed', String(on));
-  $('rainLbl').textContent = on ? 'attiva: mm accumulati da mezzanotte' : 'mostra l\'accumulo su ogni stazione';
   redraw();
 }
-$('btnRain').addEventListener('click', () => { if (mode !== 'stazioni'){ mode = 'stazioni'; applyMode(); } setRain(!rainOn); });
-setRain(rainOn);
+setRain(false);
 setStnVisible(stnVisible);
 setQc(qcOn);
 
