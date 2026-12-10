@@ -104,6 +104,14 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .frimg.zoom img{width:260%;max-width:none;cursor:zoom-out}
 .frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
 .frh{font-size:13px;margin:12px 0 4px;color:var(--teal)}
+.tclist{display:flex;flex-direction:column;gap:4px;margin:2px 0 8px}
+.tclist button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;cursor:pointer}
+.tclist button i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35);flex:none}
+.tclist button small{display:block;color:var(--muted);font-size:11px}
+.tcleg{font-size:11px;margin:4px 0}.tcleg #tcLeg{display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:3px}
+.tcleg span{display:inline-flex;align-items:center;gap:3px}.tcleg i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.35)}
+.tcname{background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.25);border-radius:6px;padding:1px 6px;font-weight:700;font-size:12px;color:#1d2329;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tnmk{font-size:18px;line-height:18px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 #icnLeg[hidden]{display:none!important}
 .histrow[hidden],.stin[hidden]{display:none}
 .btn.lang{display:flex;align-items:center;justify-content:center}
@@ -387,6 +395,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
   </button>
+  <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni e tornado<small id="tcLbl">uragani, tifoni, tempeste tropicali</small></span>
+  </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
   </button>
@@ -629,6 +640,16 @@ dialog .pri{background:var(--teal);color:#fff}
   <h3 class="frh">Fronti</h3>
   <button class="play" type="button" id="frOpen" style="width:100%;margin-top:4px">🗺 Carta dei fronti (Servizio meteo tedesco)</button>
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
+</section>
+
+<section class="fly" id="flyTc" aria-label="Cicloni e tornado">
+  <header><h2>Cicloni e tornado</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <label class="opt"><input type="checkbox" id="tcOn"> <span>Cicloni tropicali in corso<small>uragani, tifoni, cicloni e tempeste tropicali in tutto il mondo: percorso, previsione e cono di incertezza</small></span></label>
+  <div id="tcList" class="tclist"></div>
+  <label class="opt"><input type="checkbox" id="tnOn"> <span>Tornado negli Stati Uniti<small>segnalazioni di oggi e di ieri (SPC) e allerte tornado in corso (NWS)</small></span></label>
+  <p class="note" id="tnInfo"></p>
+  <div class="tcleg"><b>Intensità (vento medio)</b><div id="tcLeg"></div></div>
+  <p class="note">Cicloni: avvisi dei centri ufficiali (NHC e JTWC) raccolti da Esri Living Atlas, aggiornati ogni 30 minuti. Tornado: NOAA Storm Prediction Center e National Weather Service. Per l'Europa non esiste un servizio pubblico dei tornado in tempo reale.</p>
 </section>
 
 <section class="fly" id="flyLight" aria-label="Fulmini">
@@ -3868,6 +3889,110 @@ $('frImg').addEventListener('click', e => { const w = $('frWrap'), z = !w.classL
 $('frImg').addEventListener('error', () => { $('frCap').textContent = 'Carta non disponibile in questo momento. © Deutscher Wetterdienst'; });
 $('frImg').addEventListener('load', () => { $('frCap').textContent = 'Tocca la carta per ingrandirla. © Deutscher Wetterdienst'; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('frBox').hidden) $('frBox').hidden = true; });
+
+/* ===== CICLONI TROPICALI E TORNADO ===== */
+// cicloni: servizio pubblico Esri Living Atlas "Active Hurricanes" (avvisi NHC e JTWC, tutti i bacini), letto in GeoJSON:
+// 0 posizioni previste, 1 posizioni osservate, 2 traccia prevista, 4 cono di incertezza
+const TC_URL = 'https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Active_Hurricanes_v1/FeatureServer/';
+// scala Saffir-Simpson sul vento medio in nodi, con i colori consueti
+const TC_CAT = [[34, 'Depressione tropicale', '#5ebaff'], [64, 'Tempesta tropicale', '#00faf4'], [83, 'Categoria 1', '#ffffcc'], [96, 'Categoria 2', '#ffe775'], [113, 'Categoria 3', '#ffc140'], [137, 'Categoria 4', '#ff8f20'], [1e9, 'Categoria 5', '#ff6060']];
+const tcCat = kt => TC_CAT.find(c => (kt || 0) < c[0]);
+const TC_BASIN = { AL: 'Atlantico', EP: 'Pacifico orientale', CP: 'Pacifico centrale', WP: 'Pacifico occidentale', IO: 'Oceano Indiano settentrionale', SH: 'Emisfero australe' };
+const tcKind = (kt, basin) => kt < 34 ? 'Depressione tropicale' : kt < 64 ? 'Tempesta tropicale' : (basin === 'WP' ? 'Tifone' : basin === 'AL' || basin === 'EP' || basin === 'CP' ? 'Uragano' : 'Ciclone tropicale');
+const kmh = kt => Math.round(kt * 1.852);
+let tcLayer = null, tcTimer = 0, tcStorms = [];
+TC_CAT.forEach(c => $('tcLeg').append(el('span', {}, [el('i', { style: 'background:' + c[2] }), c[1].replace('Categoria ', 'Cat. ')])));
+async function tcLoad(){
+  const q = id => fetchT(TC_URL + id + '/query?where=1%3D1&outFields=*&returnGeometry=true&f=geojson', 25000).then(r => r.json()).then(j => j.features || []);
+  try {
+    const [fp, op, ft, cone] = await Promise.all([q(0), q(1), q(2), q(4)]);
+    if (!$('tcOn').checked) return;
+    const g = L.layerGroup();
+    const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    cone.forEach(f => g.addLayer(L.geoJSON(f, { style: { color: '#555', weight: 1, fillColor: '#ffffff', fillOpacity: .28, dashArray: '3 3' }, interactive: false })));
+    ft.forEach(f => g.addLayer(L.geoJSON(f, { style: { color: '#222', weight: 2, dashArray: '6 5' }, interactive: false })));
+    // percorso osservato: linea per ogni ciclone e pallini colorati con l'intensità
+    const by = new Map();
+    op.forEach(f => { const p = f.properties, k = p.STORMID || p.STORMNAME; if (!by.has(k)) by.set(k, []); by.get(k).push(f); });
+    tcStorms = [];
+    for (const [k, list] of by){
+      list.sort((a, b) => a.properties.DTG - b.properties.DTG);
+      g.addLayer(L.polyline(list.map(f => [f.geometry.coordinates[1], f.geometry.coordinates[0]]), { color: '#333', weight: 2, opacity: .8, interactive: false }));
+      list.forEach(f => {
+        const p = f.properties, c = tcCat(p.INTENSITY);
+        g.addLayer(L.circleMarker([f.geometry.coordinates[1], f.geometry.coordinates[0]], { radius: 4, color: '#333', weight: 1, fillColor: c[2], fillOpacity: 1 })
+          .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: p.STORMNAME + ' · osservato ' + fmt(p.DTG) }), el('b', { textContent: tcKind(p.INTENSITY, p.BASIN) + ' · ' + kmh(p.INTENSITY) + ' km/h' }), el('small', { textContent: (p.INTENSITY >= 64 ? c[1] + ' · ' : '') + (p.MSLP > 0 ? p.MSLP + ' hPa' : '') })])));
+      });
+      const last = list[list.length - 1], lp = last.properties;
+      tcStorms.push({ name: lp.STORMNAME, basin: lp.BASIN, kt: lp.INTENSITY, at: lp.DTG, ll: [last.geometry.coordinates[1], last.geometry.coordinates[0]] });
+      g.addLayer(L.marker([last.geometry.coordinates[1], last.geometry.coordinates[0]], { icon: L.divIcon({ className: '', html: '<span class="tcname">🌀 ' + lp.STORMNAME + '</span>', iconSize: null, iconAnchor: [-8, 10] }), interactive: false }));
+    }
+    fp.forEach(f => {
+      const p = f.properties, c = tcCat(p.MAXWIND), ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+      g.addLayer(L.circleMarker(ll, { radius: 6, color: '#111', weight: 1.5, fillColor: c[2], fillOpacity: 1 })
+        .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: p.STORMNAME + ' · previsto ' + (p.TAU ? '(+' + p.TAU + ' h) ' : '') + (p.FLDATELBL ? fmt(Date.UTC(+p.FLDATELBL.slice(0, 4), +p.FLDATELBL.slice(5, 7) - 1, +p.FLDATELBL.slice(8, 10), (+p.FLDATELBL.slice(11, 13) % 12) + (/PM/.test(p.FLDATELBL) ? 12 : 0), +p.FLDATELBL.slice(14, 16))) : p.VALIDTIME) }),
+          el('b', { textContent: tcKind(p.MAXWIND, p.BASIN) + ' · ' + kmh(p.MAXWIND) + ' km/h' }), el('small', { textContent: (p.MAXWIND >= 64 ? c[1] + ' · ' : '') + (p.GUST > 0 ? 'raffiche ' + kmh(p.GUST) + ' km/h' : '') + (p.MSLP > 0 ? ' · ' + p.MSLP + ' hPa' : '') })])));
+    });
+    if (tcLayer) map.removeLayer(tcLayer);
+    tcLayer = g.addTo(map);
+    // elenco nel pannello
+    const box = $('tcList'); box.textContent = '';
+    if (!tcStorms.length) box.append(el('p', { className: 'note', textContent: 'Nessun ciclone tropicale attivo in questo momento.' }));
+    tcStorms.sort((a, b) => b.kt - a.kt).forEach(st => {
+      const c = tcCat(st.kt), b = el('button', { type: 'button' }, [el('i', { style: 'background:' + c[2] }), el('span', {}, [el('b', { textContent: st.name }), ' · ' + tcKind(st.kt, st.basin) + ' ' + kmh(st.kt) + ' km/h', el('small', { textContent: (TC_BASIN[st.basin] || st.basin) + ' · ' + fmt(st.at) })])]);
+      b.addEventListener('click', () => { map.setView(st.ll, Math.max(map.getZoom(), 5)); if (narrow()) openFly(null); });
+      box.append(b);
+    });
+    $('tcLbl').textContent = tcStorms.length ? tcStorms.length + ' attivi: ' + tcStorms.map(x => x.name).join(', ') : 'nessuno attivo';
+  } catch (e){ $('tcList').textContent = ''; $('tcList').append(el('p', { className: 'note', textContent: 'Dati dei cicloni non disponibili in questo momento.' })); }
+}
+function setTc(on){
+  $('tcOn').checked = on; store.set('tc', on ? '1' : '');
+  clearInterval(tcTimer);
+  if (on){ tcLoad(); tcTimer = setInterval(() => { if (!document.hidden) tcLoad(); }, 30 * 60e3); }
+  else { if (tcLayer){ map.removeLayer(tcLayer); tcLayer = null; } $('tcList').textContent = ''; $('tcLbl').textContent = 'uragani, tifoni, tempeste tropicali'; }
+  tcPressed();
+}
+// tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC, orari UTC) e allerte NWS in corso
+let tnLayer = null, tnTimer = 0;
+async function tnLoad(){
+  const g = L.layerGroup(); let nRep = 0, nWarn = 0;
+  const day0 = Math.floor((Date.now() - 12 * 3600e3) / 864e5) * 864e5 + 12 * 3600e3;    // inizio della giornata convettiva di oggi
+  const parse = (txt, start) => txt.split('\n').slice(1).forEach(line => {
+    const m = line.match(/^(\d{4}),([^,]*),(.*),([^,]*),([A-Z]{2}),(-?[\d.]+),(-?[\d.]+),(.*)$/); if (!m) return;
+    const hh = +m[1].slice(0, 2), mi = +m[1].slice(2), t = start + ((hh >= 12 ? hh - 12 : hh + 12) * 60 + mi) * 60e3;
+    nRep++;
+    g.addLayer(L.marker([+m[6], +m[7]], { icon: L.divIcon({ className: 'tnmk', html: '🌪️', iconSize: [20, 20], iconAnchor: [10, 10] }) })
+      .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: 'Tornado segnalato · ' + new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' (' + String(hh).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + ' UTC)' }),
+        el('b', { textContent: m[3] + ' (' + m[4] + ', ' + m[5] + ')' + (m[2] && m[2] !== 'UNK' ? ' · ' + m[2] : '') }), el('small', { textContent: m[8].replace(/\s*\([A-Z]{3,}\)\s*$/, '') })])));
+  });
+  try {
+    const [a, b, w] = await Promise.all([
+      fetchT('https://www.spc.noaa.gov/climo/reports/today_torn.csv', 20000).then(r => r.text()).catch(() => ''),
+      fetchT('https://www.spc.noaa.gov/climo/reports/yesterday_torn.csv', 20000).then(r => r.text()).catch(() => ''),
+      fetchT('https://api.weather.gov/alerts/active?event=Tornado%20Warning', 20000).then(r => r.json()).catch(() => ({ features: [] }))]);
+    parse(a, day0); parse(b, day0 - 864e5);
+    (w.features || []).forEach(f => { if (!f.geometry) return; nWarn++;
+      g.addLayer(L.geoJSON(f, { style: { color: '#d50000', weight: 2, fillColor: '#ff1744', fillOpacity: .25 } })
+        .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: 'Allerta tornado (NWS) fino alle ' + hhmm(f.properties.expires) }), el('b', { textContent: f.properties.areaDesc || '' })]))); });
+    if (!$('tnOn').checked) return;
+    if (tnLayer) map.removeLayer(tnLayer);
+    tnLayer = g.addTo(map);
+    $('tnInfo').textContent = `${nRep} tornado segnalati tra ieri e oggi · ${nWarn} allerte tornado in corso`;
+  } catch (e){ $('tnInfo').textContent = 'Dati dei tornado non disponibili in questo momento.'; }
+}
+function setTn(on){
+  $('tnOn').checked = on; store.set('tn', on ? '1' : '');
+  clearInterval(tnTimer);
+  if (on){ tnLoad(); tnTimer = setInterval(() => { if (!document.hidden) tnLoad(); }, 10 * 60e3); }
+  else { if (tnLayer){ map.removeLayer(tnLayer); tnLayer = null; } $('tnInfo').textContent = ''; }
+  tcPressed();
+}
+const tcPressed = () => $('btnTc').setAttribute('aria-pressed', String($('tcOn').checked || $('tnOn').checked));
+$('tcOn').addEventListener('change', e => setTc(e.target.checked));
+$('tnOn').addEventListener('change', e => setTn(e.target.checked));
+if (store.get('tc')) setTc(true);
+if (store.get('tn')) setTn(true);
 
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){

@@ -158,3 +158,7 @@ Voce di menu "Fronti e isobare":
 - Isobare ECMWF sulla mappa: livello `msl_public` del servizio WMS pubblico ecCharts (token `public`, CC BY 4.0), stile con alte e basse pressioni, ogni 6 ore fino a +144 h e ogni 12 ore fino a +240 h della corsa delle 00/12 UTC (si considera disponibile 8 ore dopo).
 - Carta dei fronti del Deutscher Wetterdienst in una finestra a parte: analisi al suolo più recente (`bwk_bodendruck_na_ana.png`, circa 4,7 MB) e previsioni TKB a +36/+60/+84/+108 h della corsa delle 00 UTC (`ico_tkboden_na_0xx.png`). Toccando la carta si ingrandisce nel punto toccato.
 - Modello ICON-EU del DWD (WMS maps.dwd.de, corsa più recente): temperatura a 2 m, pioggia in 1 ora (fino a +72 h), in 3 ore, in 24 ore e neve al suolo, con scelta dell'ora e legenda del DWD.
+
+## Cicloni e tornado
+- Cicloni tropicali in tutto il mondo dal servizio pubblico Esri Living Atlas "Active Hurricanes" (avvisi NHC e JTWC): percorso osservato con i pallini colorati per intensità (scala Saffir-Simpson), traccia e posizioni previste, cono di incertezza, nome sulla posizione attuale ed elenco nel pannello. Aggiornamento ogni 30 minuti.
+- Tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC) e poligoni delle allerte tornado NWS in corso. Aggiornamento ogni 10 minuti.
