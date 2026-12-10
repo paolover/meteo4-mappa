@@ -77,7 +77,7 @@ const EX = {
 'nuvole anche di notte': 'clouds also at night', 'Meteosat MTG – visibile': 'Meteosat MTG – visible', 'alta risoluzione, solo di giorno': 'high resolution, daytime only',
 // --- fulmini ---
 'Fulmini': 'Lightning', 'Ultimi 5 minuti': 'Last 5 minutes', 'Ultima mezz\'ora': 'Last half hour', 'ultimi 5 minuti': 'last 5 minutes', 'ultima mezz\'ora': 'last half hour', 'i fulmini più vecchi sono più chiari': 'older lightning is lighter',
-'Fulmini (lampi in 5 minuti, satellite MTG; Americhe: GOES)': 'Lightning (flashes in 5 minutes, MTG satellite; Americas: GOES)', 'Spento': 'Off',
+"Fulmini dell'ultima mezz'ora (satellite MTG; Americhe: GOES) · più chiari i più vecchi": 'Lightning in the last half hour (MTG satellite; Americas: GOES) · older ones are lighter', 'Spento': 'Off',
 'Fonte:': 'Source:', 'Fonti:': 'Sources:', ', Lightning Imager del satellite Meteosat Terza Generazione: Europa, Africa, Medio Oriente, Atlantico e Sud America orientale, ogni 5 minuti con circa 10 minuti di ritardo. Le aree colorate sono quelle illuminate dai lampi.': ', Lightning Imager on the Meteosat Third Generation satellite: Europe, Africa, the Middle East, the Atlantic and eastern South America, every 5 minutes with about 10 minutes of delay. Coloured areas are those lit by the flashes.',
 'Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite': 'Americas: GLM on the GOES-East satellite (NOAA), images every minute with a few minutes of delay, via',
 '. Asia e Oceania non sono coperte: per quelle zone non c\'è un servizio gratuito.': '. Asia and Oceania are not covered: there is no free service for those areas.',
