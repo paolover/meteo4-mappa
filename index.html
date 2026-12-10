@@ -1603,6 +1603,12 @@ function computeQc(){
     // esclusa solo se oltre 10 °C fuori dall'intervallo delle vicine; le doline e le conche fredde note non si confrontano
     if (tExp.length >= 3 && !FROST_HOLLOW.test(x.st._name) && (T < Math.min(...tExp) - 10 || T > Math.max(...tExp) + 10)) x.qc.add('Tbuddy');
     if (P != null && P >= 950 && P <= 1060 && pN.length >= 3 && Math.abs(P - median(pN)) > 8) x.qc.add('PR');
+    // stazione isolata (meno di 3 vicine entro 60 km con la pressione): confronto con quelle entro 150 km
+    else if (P != null && P >= 950 && P <= 1060 && pN.length < 3){
+      const far = [];
+      for (const y of act){ if (y === x) continue; const Py = num(y.st.PR); if (Py == null || Py < 950 || Py > 1060) continue; if (km(x.ll, y.ll) <= 150) far.push(Py); }
+      if (far.length >= 3 && Math.abs(P - median(far)) > 10) x.qc.add('PR');
+    }
     // umidità: esclusa se lontana oltre 35 punti dalla mediana delle vicine e oltre 20 dalla più vicina come valore
     // (es. 15% quando attorno sono tutte al 90%); con il föhn le vicine scendono insieme e il dato resta valido
     if (U != null && uN.length >= 4){
