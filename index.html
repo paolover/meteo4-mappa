@@ -1920,7 +1920,7 @@ const ARPAV_BOUNDS = (() => { const R = 6378137, ll = (x, y) => [Math.atan(Math.
 const RADAR_NAMES = { '': 'spento', arpav: 'ARPAV Veneto', 'dpc-vmi': 'Protezione Civile – riflettività', 'dpc-sri': 'Protezione Civile – pioggia', rainviewer: 'RainViewer', radarmeteo: 'Radarmeteo', dwd: 'Germania (DWD)', noaa: 'Stati Uniti (NOAA)', eccc: 'Canada (ECCC)' };
 // radar esteri ufficiali e gratuiti, serviti come WMS con la dimensione "time"
 const RADAR_WMS = {
-  dwd:  { url: 'https://maps.dwd.de/geoserver/dwd/wms', layer: 'Niederschlagsradar', caps: 'https://maps.dwd.de/geoserver/dwd/Niederschlagsradar/ows', bounds: [[46.2, 2.0], [55.8, 16.5]],
+  dwd:  { single: true, url: 'https://maps.dwd.de/geoserver/dwd/wms', layer: 'Niederschlagsradar', caps: 'https://maps.dwd.de/geoserver/dwd/Niederschlagsradar/ows', bounds: [[46.2, 2.0], [55.8, 16.5]],
           attr: 'Radar &copy; <a href="https://www.dwd.de" target="_blank" rel="noopener">Deutscher Wetterdienst</a>' },
   noaa: { url: 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows', layer: 'conus_bref_qcd', bounds: [[20, -130], [52, -60]],
           attr: 'Radar <a href="https://www.weather.gov" target="_blank" rel="noopener">NOAA</a> MRMS' },
@@ -1955,7 +1955,18 @@ const dpcLayer = (name, t) => L.tileLayer.wms('https://radar-geowebcache.protezi
   time: t ? new Date(t).toISOString() : undefined, opacity: radarOpacity, pane: 'radar',
   attribution: 'Radar <a href="https://radar.protezionecivile.it" target="_blank" rel="noopener">DPC</a> CC BY-SA'
 });
-const frameLayer = f => f.kind === 'wms'
+// radar DWD: il server WMS impiega 2-8 secondi per ogni tassello, quindi si chiede una sola immagine per tutta la Germania
+// (una richiesta per istante invece di decine di tasselli); stessa cosa per gli altri WMS con "single: true"
+const R_MERC = 6378137, merc = (la, lo) => [lo * Math.PI / 180 * R_MERC, Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * R_MERC];
+function wmsSingle(cfg, t){
+  const [[s0, w0], [n0, e0]] = cfg.bounds, [x0, y0] = merc(s0, w0), [x1, y1] = merc(n0, e0);
+  const W = 1100, H = Math.round(W * (y1 - y0) / (x1 - x0));
+  const url = `${cfg.url}?service=WMS&request=GetMap&version=1.3.0&layers=${cfg.layer}&styles=&format=image/png&transparent=true&crs=EPSG:3857`
+    + `&bbox=${x0.toFixed(0)},${y0.toFixed(0)},${x1.toFixed(0)},${y1.toFixed(0)}&width=${W}&height=${H}&time=${new Date(t).toISOString().replace('.000Z', 'Z')}`;
+  return L.imageOverlay(url, cfg.bounds, { opacity: radarOpacity, pane: 'radar', attribution: cfg.attr });
+}
+const frameLayer = f => f.kind === 'wms' && f.cfg.single ? wmsSingle(f.cfg, f.t)
+  : f.kind === 'wms'
   ? L.tileLayer.wms(f.cfg.url, { layers: f.cfg.layer, format: 'image/png', transparent: true, version: '1.3.0', tileSize: 512, updateWhenIdle: true,
       time: new Date(f.t).toISOString().replace('.000Z', 'Z'), opacity: radarOpacity, pane: 'radar', bounds: f.cfg.bounds, attribution: f.cfg.attr })
   : f.kind === 'rv'
