@@ -368,6 +368,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnShowStn" type="button" aria-pressed="true">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="7" cy="8" r="2.6"/><circle cx="16" cy="7" r="2.6"/><circle cx="11" cy="15.5" r="2.6"/><path class="off" d="M4 20 20 4"/></svg></span><span class="lbl">Dati sulla mappa<small id="showStnLbl">cerchietti visibili</small></span>
   </button>
+  <button class="sbtn" id="btnCom" type="button" aria-pressed="true">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5l6-2 5 3 5-2v15l-5 2-5-3-6 2z"/><path d="M10 3v15M15 6v15" stroke-dasharray="2 2"/></svg></span><span class="lbl">Confini comunali<small id="comLbl">visibili da zoom 9</small></span>
+  </button>
   <button class="sbtn" id="btnQC" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="lbl">Controllo qualità<small id="qcLbl">spento: tutti i dati</small></span>
   </button>
@@ -404,12 +407,6 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnMb" type="button" data-fly="flyMb" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14c3-3 5-1 8-4s6-2 10 1"/><path d="M7 17h2M12 17h2"/></svg></span><span class="lbl">Mappe meteoblue<small id="mbLbl">temperatura e tipologia di precipitazione</small></span>
   </button>
-  <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
-  </button>
-  <button class="sbtn" id="btnTs" type="button" data-fly="flyTs" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7"/><path d="M12 13l-2 4h3l-2 4"/></svg></span><span class="lbl">Allerte meteo<small id="tsLbl">temporali e altri fenomeni, Europa e Stati Uniti</small></span>
-  </button>
   <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni, tornado, alluvioni e neve<small id="tcLbl">uragani, tifoni, tornado, flash flood, blizzard</small></span>
   </button>
@@ -422,8 +419,13 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnStats" type="button" data-fly="flyStats" aria-expanded="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Statistiche<small>scegli una stazione</small></span>
   </button>
-  <button class="sbtn" id="btnCom" type="button" aria-pressed="true">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5l6-2 5 3 5-2v15l-5 2-5-3-6 2z"/><path d="M10 3v15M15 6v15" stroke-dasharray="2 2"/></svg></span><span class="lbl">Confini comunali<small id="comLbl">visibili da zoom 9</small></span>
+
+  <div class="sec">Previsioni e modelli</div>
+  <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
+  </button>
+  <button class="sbtn" id="btnTs" type="button" data-fly="flyTs" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7"/><path d="M12 13l-2 4h3l-2 4"/></svg></span><span class="lbl">Allerte meteo<small id="tsLbl">temporali e altri fenomeni, Europa e Stati Uniti</small></span>
   </button>
 
   <div class="sec">Bollettini e allerte</div>
