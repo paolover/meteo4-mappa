@@ -3496,9 +3496,12 @@ const IsoLayer = L.Layer.extend({
     if (isoKind === 'PR' || isoKind === 'DP3'){
       const lim = isoKind === 'PR' ? 1.5 : 1.2, keep = [];
       for (const p of pts){
-        const nb = [];
-        for (const q of pts){ if (q === p) continue; const dx = (q.lon - p.lon) * 78, dy = (q.lat - p.lat) * 111; if (dx * dx + dy * dy < 1600) nb.push(q.v); }
-        if (nb.length >= 3){ nb.sort((a, b) => a - b); const md = nb[nb.length >> 1]; if (Math.abs(p.v - md) > lim) continue; }
+        // vicine entro 40 km; se sono poche (stazione isolata) si guarda entro 120 km con una tolleranza più larga
+        const nb = [], far = [];
+        for (const q of pts){ if (q === p) continue; const dx = (q.lon - p.lon) * 78, dy = (q.lat - p.lat) * 111, d2 = dx * dx + dy * dy; if (d2 < 1600) nb.push(q.v); else if (d2 < 14400) far.push(q.v); }
+        const med = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+        if (nb.length >= 3){ if (Math.abs(p.v - med(nb)) > lim) continue; }
+        else { const all = nb.concat(far); if (all.length >= 3 && Math.abs(p.v - med(all)) > lim * 2.5) continue; }
         keep.push(p);
       }
       pts.length = 0; pts.push(...keep);
