@@ -4125,7 +4125,7 @@ if (store.get('ww')) setWw(true);
 // l'archivio delle previsioni dei modelli. Valori giornalieri in ora italiana
 function era5Popup(ll){
   const d = hist.d, box = el('div', { className: 'mbpop era5' }, [el('small', { textContent: 'Rianalisi ERA5 · ' + d.split('-').reverse().join('/') + ' · ' + ll.lat.toFixed(3) + ', ' + ll.lng.toFixed(3) }), el('b', { textContent: 'Caricamento…' })]);
-  const pop = L.popup({ maxWidth: 280, autoPan: true }).setLatLng(ll).setContent(box).openOn(map);
+  const pop = L.popup({ maxWidth: 300, minWidth: 230, autoPan: true }).setLatLng(ll).setContent(box).openOn(map);
   const vars = 'temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max';
   const q = `latitude=${ll.lat.toFixed(3)}&longitude=${ll.lng.toFixed(3)}&start_date=${d}&end_date=${d}&daily=${vars}&timezone=Europe%2FRome`;
   const ok = j => j && j.daily && j.daily.temperature_2m_max && j.daily.temperature_2m_max[0] != null;
