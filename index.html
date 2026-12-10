@@ -801,7 +801,7 @@ const store = {
 };
 // All'apertura l'app parte sempre dalla mappa delle temperature delle stazioni, con tutte le altre opzioni spente:
 // radar, satellite, vento, isolinee, webcam, filtro degli eventi, controllo qualità, cicloni, allerte, mappe meteoblue;
-// i fulmini partono sempre con l'ultima mezz'ora.
+// anche confini comunali e fulmini; aprendo il pannello dei fulmini si accende subito l'ultima mezz'ora.
 // Restano ricordate solo le preferenze: mappa di base, menu, confini, dati al passaggio, trasparenze, proxy.
 ['param', 'mode', 'rainOn', 'radar', 'sat', 'light', 'windOn', 'flowOn', 'iso', 'evF', 'qcOn', 'tc', 'tn', 'ff', 'fl', 'ww', 'ma', 'usts', 'mb'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
 const proxyBase = () => { const p = (store.get('proxy') || CONFIG.PROXY_URL || '').trim(); return p ? p.replace(/\/?$/, '/') : ''; };
@@ -1900,7 +1900,7 @@ function drawLegend(){
 }
 
 /* ===== CONFINI COMUNALI (ISTAT, via openpolis) ===== */
-let comuniOn = store.get('comuni') !== '0';
+let comuniOn = false;                // all'apertura spenti, come tutti i livelli tranne stazioni e dati sulla mappa
 const comuniLayer = L.geoJSON(null, { pane: 'comuni', interactive: false, renderer: L.canvas({ pane: 'comuni', padding: 0.3 }) });
 const comuniLoaded = new Map();   // codice regione -> Promise
 let comuniFeat = [];              // { f, bb } per trovare il comune al centro
@@ -2187,7 +2187,7 @@ async function updateSat(){
 }
 
 /* ===== FULMINI IN TEMPO REALE (EUMETSAT MTG Lightning Imager, tutta Europa) ===== */
-let lightKind = store.get('light') ?? '30',   // all'apertura: fulmini dell'ultima mezz'ora
+let lightKind = '',                       // all'apertura spenti; aprendo il pannello si accende l'ultima mezz'ora
    lightLayers = [], lightEnd = null;
 const LIGHT_NAMES = { '': 'spento', '5': 'ultimi 5 minuti', '30': 'ultima mezz\'ora' };
 let lightGen = 0;
@@ -4446,6 +4446,8 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches){
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
 function openFly(id){
+  // pannello dei fulmini: se sono spenti si parte dall'ultima mezz'ora
+  if (id === 'flyLight' && !lightKind && !$('flyLight').classList.contains('open')){ const r = document.querySelector('input[name=light][value="30"]'); if (r){ r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } }
   flyBtns.forEach(b => { const on = b.dataset.fly === id && b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); $(b.dataset.fly).classList.toggle('open', on); });
 }
 flyBtns.forEach(b => b.addEventListener('click', () => {
