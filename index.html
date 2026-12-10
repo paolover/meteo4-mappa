@@ -1544,7 +1544,7 @@ const QC_TEXT = {
   Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
   Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
-  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
   wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
@@ -1554,7 +1554,7 @@ const QC_TEXT = {
 const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP', 'DPbuddy'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
-  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: [], RAINR: []
+  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy'], RAINR: []
 };
 // conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
 const FROST_HOLLOW = /dolina|campoluzzo|marcesina|cansiglio|busa|buse |torbiera|malga malera|pian del cansiglio/i;
@@ -1585,7 +1585,7 @@ function computeQc(){
   const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
   for (const x of act){
     const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
-    const U = num(x.st.UR), Dp = num(x.st.DP), tExp = [], pN = [], uN = [], dN = [];
+    const U = num(x.st.UR), Dp = num(x.st.DP), Rn = num(x.st.RAIN), tExp = [], pN = [], uN = [], dN = [], rN = [];
     for (const y of act){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
@@ -1595,6 +1595,8 @@ function computeQc(){
       if (P != null && Py != null && Py >= 950 && Py <= 1060) pN.push(Py);
       const Uy = num(y.st.UR);
       if (d <= 25 && U != null && Uy != null && Uy >= 1 && Uy <= 100 && dataAgeH(y.st) < 3) uN.push(Uy);
+      const Ry = num(y.st.RAIN);
+      if (d <= 30 && Rn != null && Ry != null && Ry >= 0 && Ry < 600 && dataAgeH(y.st) < 3) rN.push(Ry);
       const Dy = num(y.st.DP);
       if (d <= 25 && Dp != null && Dy != null && Dy > -40 && Dy < 35 && dataAgeH(y.st) < 3) dN.push(Dy);
     }
@@ -1607,6 +1609,10 @@ function computeQc(){
       const md = median(uN), lo = Math.min(...uN), hi = Math.max(...uN);
       if ((U < md - 35 && U < lo - 20) || (U > md + 35 && U > hi + 20)) x.qc.add('URbuddy');
     }
+    // pioggia di oggi: oltre 600 mm è un errore; oltre 30 mm si esclude se le vicine (entro 30 km) hanno al massimo un quarto
+    // di quella quantità e la loro mediana è sotto 5 mm (es. 775,7 mm a Valenza con le vicine asciutte)
+    if (Rn != null && Rn > 600) x.qc.add('RAINrange');
+    else if (Rn != null && Rn >= 30 && rN.length >= 3 && Math.max(...rN) < Rn * 0.25 && median(rN) < 5) x.qc.add('RAINbuddy');
     // dew point: escluso se oltre 12 °C dalla mediana delle vicine e oltre 8 °C fuori dal loro intervallo (es. -22,5 °C con le vicine attorno a 0)
     if (Dp != null && (Dp < -40 || Dp > 35)) x.qc.add('DPbuddy');
     else if (Dp != null && dN.length >= 4){
@@ -3509,7 +3515,7 @@ function isoVal(x){
   if (x.off) return null;
   const s = x.st;
   if (isoKind === 'T') return qcBad(x, PARAM_QC.T) ? null : num(s.T);
-  if (isoKind === 'RAIN') return num(s.RAIN);
+  if (isoKind === 'RAIN') return qcBad(x, PARAM_QC.RAIN) ? null : num(s.RAIN);
   const p = num(s.PR);
   if (p == null || p < 950 || p > 1060 || qcBad(x, PARAM_QC.PR)) return null;
   // isobare: le stazioni oltre 800 m danno una pressione ridotta al mare poco affidabile (la riduzione dipende dalla
