@@ -8,6 +8,7 @@
 //  GET /day?d=AAAA-MM-GG riepilogo giornaliero di tutte le stazioni (min/med/max, pioggia, vento, raffica)
 //                        dall'archivio KV (ARCHIVE) oppure, per ieri, dalla pagina "Dati di ieri" di Meteo4
 //  GET /month?id=&y=&m=  dati giornalieri di una stazione dal database Meteo4 (temperatura e pioggia)
+//  GET /meteoalarm?c=italy allerte MeteoAlarm di un Paese (tipo, livello, validità, aree EMMA_ID)
 //  GET /gdacs?t=fl       eventi GDACS degli ultimi 7 giorni (RSS), es. alluvioni
 //  GET /mtaa?f=&v=       mappe interpolate MeteoTrentinoAltoAdige (meteoblue): temperatura e tipo di precipitazione
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
@@ -690,6 +691,32 @@ export default {
     // Il sito non manda le intestazioni CORS: passano da qui. I nomi dei file restano uguali a ogni aggiornamento, quindi
     // i metadati si tengono 60 s e le immagini e i file "hover" si tengono per versione (v = updated_at_utc dei metadati)
     // GDACS (JRC/ONU): elenco RSS degli eventi degli ultimi 7 giorni; il sito non manda le intestazioni CORS
+    // MeteoAlarm (allerte ufficiali europee): feed JSON di un Paese, ridotto alle allerte con tipo, livello, validità e codice
+    // dell'area (EMMA_ID). Il sito non manda le intestazioni CORS. Si tengono solo i testi in inglese o nella lingua locale
+    if (p === '/meteoalarm') {
+      const c = (url.searchParams.get('c') || '').toLowerCase();
+      if (!/^[a-z-]{4,24}$/.test(c)) return json({ error: 'Paese non valido' }, 400, 0);
+      const key = 'https://cache.meteo4/meteoalarm/' + c;
+      const hit = await caches.default.match(key);
+      if (hit) return withCors(hit);
+      const up = await fetch(`https://feeds.meteoalarm.org/api/v1/warnings/feeds-${c}`, { headers: UA, signal: AbortSignal.timeout(25000) });
+      if (!up.ok) return json({ error: 'MeteoAlarm non raggiungibile' }, 502, 0);
+      const j = await up.json(), out = [], now = Date.now();
+      for (const w of j.warnings || []){
+        const infos = (w.alert && w.alert.info) || [];
+        const pick = infos.find(i => /^it/i.test(i.language || '')) || infos.find(i => /^en/i.test(i.language || '')) || infos[0];
+        if (!pick) continue;
+        const par = n => ((pick.parameter || []).find(x => x.valueName === n) || {}).value || '';
+        const exp = Date.parse(pick.expires); if (isFinite(exp) && exp < now) continue;
+        const codes = []; for (const a of pick.area || []) for (const g of a.geocode || []) if (g.valueName === 'EMMA_ID') codes.push(g.value);
+        out.push({ t: parseInt(par('awareness_type')) || 0, l: parseInt(par('awareness_level')) || 0, on: pick.onset || pick.effective, ex: pick.expires,
+          ev: pick.event || '', hd: pick.headline || '', ds: (pick.description || '').slice(0, 600), ar: (pick.area || []).map(a => a.areaDesc).join(', '), c: codes, lang: pick.language });
+      }
+      const res = new Response(JSON.stringify({ w: out }), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
+      ctx.waitUntil(caches.default.put(key, res.clone()));
+      return withCors(res);
+    }
+
     if (p === '/gdacs') {
       const t = url.searchParams.get('t') || '';
       if (!['fl', 'tc', 'eq', 'vo', 'dr', 'wf'].includes(t)) return json({ error: 'tipo non previsto' }, 400, 0);
