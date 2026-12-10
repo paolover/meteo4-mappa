@@ -164,3 +164,7 @@ Voce di menu "Fronti e isobare":
 - Tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC) e poligoni delle allerte tornado NWS in corso. Aggiornamento ogni 10 minuti.
 - Flash flood e alluvioni negli Stati Uniti: segnalazioni locali NWS (LSR, archivio IEM) delle ultime 48 ore (🌊 flash flood, 💧 alluvione/inondazione costiera) e allerte NWS Flash Flood/Flood Warning in corso.
 - Alluvioni nel mondo: eventi GDACS degli ultimi 7 giorni (RSS via proxy `/gdacs?t=fl`, cache 15 minuti), colore secondo il livello di allerta.
+- Tempeste di neve e gelo negli Stati Uniti: allerte NWS in corso (blizzard, tempesta di neve e di ghiaccio, neve da lago, raffiche di neve, freddo estremo, vento gelido, gelate) dal servizio di mappe NOAA `watch_warn_adv`, colori come quelli NWS. Aggiornamento ogni 10 minuti.
+
+## ERA5 in "Dati per data"
+Con una data scelta, toccando la mappa fuori dalle stazioni si apre la rianalisi di quel giorno nel punto: massima, minima, media, precipitazione, neve fresca, vento e raffica massimi (Open-Meteo archive ERA5/ERA5-Land; per gli ultimi giorni, quando ERA5 non è ancora uscito, l'archivio delle previsioni).
