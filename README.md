@@ -162,3 +162,5 @@ Voce di menu "Fronti e isobare":
 ## Cicloni e tornado
 - Cicloni tropicali in tutto il mondo dal servizio pubblico Esri Living Atlas "Active Hurricanes" (avvisi NHC e JTWC): percorso osservato con i pallini colorati per intensità (scala Saffir-Simpson), traccia e posizioni previste, cono di incertezza, nome sulla posizione attuale ed elenco nel pannello. Aggiornamento ogni 30 minuti.
 - Tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC) e poligoni delle allerte tornado NWS in corso. Aggiornamento ogni 10 minuti.
+- Flash flood e alluvioni negli Stati Uniti: segnalazioni locali NWS (LSR, archivio IEM) delle ultime 48 ore (🌊 flash flood, 💧 alluvione/inondazione costiera) e allerte NWS Flash Flood/Flood Warning in corso.
+- Alluvioni nel mondo: eventi GDACS degli ultimi 7 giorni (RSS via proxy `/gdacs?t=fl`, cache 15 minuti), colore secondo il livello di allerta.

@@ -396,7 +396,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
   </button>
   <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni e tornado<small id="tcLbl">uragani, tifoni, tempeste tropicali</small></span>
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni, tornado e alluvioni<small id="tcLbl">uragani, tifoni, tornado, flash flood</small></span>
   </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
@@ -642,14 +642,18 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
 </section>
 
-<section class="fly" id="flyTc" aria-label="Cicloni e tornado">
-  <header><h2>Cicloni e tornado</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+<section class="fly" id="flyTc" aria-label="Cicloni, tornado e alluvioni">
+  <header><h2>Cicloni, tornado e alluvioni</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <label class="opt"><input type="checkbox" id="tcOn"> <span>Cicloni tropicali in corso<small>uragani, tifoni, cicloni e tempeste tropicali in tutto il mondo: percorso, previsione e cono di incertezza</small></span></label>
   <div id="tcList" class="tclist"></div>
   <label class="opt"><input type="checkbox" id="tnOn"> <span>Tornado negli Stati Uniti<small>segnalazioni di oggi e di ieri (SPC) e allerte tornado in corso (NWS)</small></span></label>
   <p class="note" id="tnInfo"></p>
+  <label class="opt"><input type="checkbox" id="ffOn"> <span>Flash flood e alluvioni negli Stati Uniti<small>segnalazioni delle ultime 48 ore e allerte in corso (NWS)</small></span></label>
+  <p class="note" id="ffInfo"></p>
+  <label class="opt"><input type="checkbox" id="flOn"> <span>Alluvioni nel mondo<small>eventi segnalati da GDACS negli ultimi 7 giorni</small></span></label>
+  <p class="note" id="flInfo"></p>
   <div class="tcleg"><b>Intensità (vento medio)</b><div id="tcLeg"></div></div>
-  <p class="note">Cicloni: avvisi dei centri ufficiali (NHC e JTWC) raccolti da Esri Living Atlas, aggiornati ogni 30 minuti. Tornado: NOAA Storm Prediction Center e National Weather Service. Per l'Europa non esiste un servizio pubblico dei tornado in tempo reale.</p>
+  <p class="note">Cicloni: avvisi dei centri ufficiali (NHC e JTWC) raccolti da Esri Living Atlas, aggiornati ogni 30 minuti. Tornado: NOAA Storm Prediction Center e National Weather Service. Flash flood negli Stati Uniti: segnalazioni locali del National Weather Service (archivio Iowa Environmental Mesonet) e allerte NWS. Alluvioni nel mondo: GDACS (Commissione europea e Nazioni Unite). Per l'Europa non esiste un servizio pubblico in tempo reale per tornado e flash flood.</p>
 </section>
 
 <section class="fly" id="flyLight" aria-label="Fulmini">
@@ -3950,7 +3954,7 @@ function setTc(on){
   $('tcOn').checked = on; store.set('tc', on ? '1' : '');
   clearInterval(tcTimer);
   if (on){ tcLoad(); tcTimer = setInterval(() => { if (!document.hidden) tcLoad(); }, 30 * 60e3); }
-  else { if (tcLayer){ map.removeLayer(tcLayer); tcLayer = null; } $('tcList').textContent = ''; $('tcLbl').textContent = 'uragani, tifoni, tempeste tropicali'; }
+  else { if (tcLayer){ map.removeLayer(tcLayer); tcLayer = null; } $('tcList').textContent = ''; $('tcLbl').textContent = 'uragani, tifoni, tornado, flash flood'; }
   tcPressed();
 }
 // tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC, orari UTC) e allerte NWS in corso
@@ -3988,11 +3992,75 @@ function setTn(on){
   else { if (tnLayer){ map.removeLayer(tnLayer); tnLayer = null; } $('tnInfo').textContent = ''; }
   tcPressed();
 }
-const tcPressed = () => $('btnTc').setAttribute('aria-pressed', String($('tcOn').checked || $('tnOn').checked));
+// flash flood e alluvioni negli Stati Uniti: segnalazioni locali NWS (LSR, archivio IEM) delle ultime 48 ore e allerte in corso
+let ffLayer = null, ffTimer = 0;
+const FF_TXT = { 'FLASH FLOOD': 'Flash flood', 'FLOOD': 'Alluvione', 'COASTAL FLOOD': 'Inondazione costiera', 'LAKESHORE FLOOD': 'Inondazione lacustre' };
+async function ffLoad(){
+  const g = L.layerGroup(); let nRep = 0, nWarn = 0;
+  const fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  try {
+    const [lsr, w] = await Promise.all([
+      fetchT('https://mesonet.agron.iastate.edu/geojson/lsr.php?hours=48', 25000).then(r => r.json()).catch(() => ({ features: [] })),
+      fetchT('https://api.weather.gov/alerts/active?event=Flash%20Flood%20Warning,Flood%20Warning,Flash%20Flood%20Emergency', 20000).then(r => r.json()).catch(() => ({ features: [] }))]);
+    (w.features || []).forEach(f => { if (!f.geometry) return; nWarn++; const flash = /Flash/i.test(f.properties.event);
+      g.addLayer(L.geoJSON(f, { style: { color: flash ? '#0d47a1' : '#1b5e20', weight: 2, fillColor: flash ? '#2979ff' : '#43a047', fillOpacity: .25 } })
+        .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: (flash ? 'Allerta flash flood' : 'Allerta alluvione') + ' (NWS) fino alle ' + hhmm(f.properties.expires) }), el('b', { textContent: f.properties.areaDesc || '' })]))); });
+    (lsr.features || []).forEach(f => { const p = f.properties, k = FF_TXT[p.typetext]; if (!k) return; nRep++;
+      g.addLayer(L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tnmk', html: p.typetext === 'FLASH FLOOD' ? '🌊' : '💧', iconSize: [20, 20], iconAnchor: [10, 10] }) })
+        .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: k + ' segnalata · ' + fmt(p.valid) + ' · fonte: ' + (p.source || 'NWS') }), el('b', { textContent: p.city + ' (' + p.county + ', ' + p.state + ')' }), el('small', { textContent: p.remark || '' })]))); });
+    if (!$('ffOn').checked) return;
+    if (ffLayer) map.removeLayer(ffLayer);
+    ffLayer = g.addTo(map);
+    $('ffInfo').textContent = `${nRep} segnalazioni nelle ultime 48 ore · ${nWarn} allerte in corso`;
+  } catch (e){ $('ffInfo').textContent = 'Dati non disponibili in questo momento.'; }
+}
+function setFf(on){
+  $('ffOn').checked = on; store.set('ff', on ? '1' : ''); clearInterval(ffTimer);
+  if (on){ ffLoad(); ffTimer = setInterval(() => { if (!document.hidden) ffLoad(); }, 10 * 60e3); }
+  else { if (ffLayer){ map.removeLayer(ffLayer); ffLayer = null; } $('ffInfo').textContent = ''; }
+  tcPressed();
+}
+// alluvioni nel mondo: RSS GDACS degli ultimi 7 giorni (via proxy), colore secondo il livello di allerta
+let flLayer = null, flTimer = 0;
+const FL_COL = { Green: '#2e7d32', Orange: '#ef6c00', Red: '#c62828' };
+async function flLoad(){
+  try {
+    const t = await (await fetchT(proxyBase() + 'gdacs?t=fl', 35000)).text();
+    const d = new DOMParser().parseFromString(t, 'text/xml'), g = L.layerGroup();
+    const tag = (it, k) => { const e = it.getElementsByTagName(k)[0]; return e ? e.textContent.trim() : ''; };
+    const items = [...d.getElementsByTagName('item')];
+    items.forEach(it => {
+      const la = +tag(it, 'geo:lat'), lo = +tag(it, 'geo:long'); if (!isFinite(la) || !isFinite(lo)) return;
+      const al = tag(it, 'gdacs:alertlevel') || 'Green', from = Date.parse(tag(it, 'gdacs:fromdate')), to = Date.parse(tag(it, 'gdacs:todate'));
+      const lvl = { Green: 'verde', Orange: 'arancione', Red: 'rossa' }[al] || al;
+      const dd = x => isFinite(x) ? new Date(x).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+      const link = tag(it, 'link');
+      g.addLayer(L.circleMarker([la, lo], { radius: 8, color: '#fff', weight: 2, fillColor: FL_COL[al] || '#1565c0', fillOpacity: .95 })
+        .bindPopup(el('div', { className: 'mbpop' }, [el('small', { textContent: 'Alluvione · allerta ' + lvl + ' (GDACS)' }), el('b', { textContent: tag(it, 'gdacs:country') || tag(it, 'title') }),
+          el('small', { textContent: 'dal ' + dd(from) + (to ? ' al ' + dd(to) : '') + (tag(it, 'gdacs:iscurrent') === 'true' ? ' · in corso' : '') }),
+          link ? el('small', {}, [el('a', { href: link, target: '_blank', rel: 'noopener', textContent: 'Scheda GDACS' })]) : ''])));
+    });
+    if (!$('flOn').checked) return;
+    if (flLayer) map.removeLayer(flLayer);
+    flLayer = g.addTo(map);
+    $('flInfo').textContent = items.length ? items.length + ' eventi negli ultimi 7 giorni' : 'Nessuna alluvione segnalata negli ultimi 7 giorni.';
+  } catch (e){ $('flInfo').textContent = 'Dati GDACS non disponibili in questo momento.'; }
+}
+function setFl(on){
+  $('flOn').checked = on; store.set('fl', on ? '1' : ''); clearInterval(flTimer);
+  if (on){ flLoad(); flTimer = setInterval(() => { if (!document.hidden) flLoad(); }, 30 * 60e3); }
+  else { if (flLayer){ map.removeLayer(flLayer); flLayer = null; } $('flInfo').textContent = ''; }
+  tcPressed();
+}
+const tcPressed = () => $('btnTc').setAttribute('aria-pressed', String(['tcOn', 'tnOn', 'ffOn', 'flOn'].some(i => $(i).checked)));
 $('tcOn').addEventListener('change', e => setTc(e.target.checked));
 $('tnOn').addEventListener('change', e => setTn(e.target.checked));
 if (store.get('tc')) setTc(true);
 if (store.get('tn')) setTn(true);
+$('ffOn').addEventListener('change', e => setFf(e.target.checked));
+$('flOn').addEventListener('change', e => setFl(e.target.checked));
+if (store.get('ff')) setFf(true);
+if (store.get('fl')) setFl(true);
 
 /* ===== PIOGGIA DI OGGI ===== */
 function setRain(on){
