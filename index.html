@@ -604,7 +604,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="iso" value=""> <span>Nessuna</span></label>
     <label class="opt"><input type="radio" name="iso" value="T"> <span>Isoterme<small>linee di uguale temperatura</small></span></label>
     <label class="opt"><input type="radio" name="iso" value="RAIN"> <span>Isoiete<small>linee di uguale pioggia caduta oggi</small></span></label>
-    <label class="opt"><input type="radio" name="iso" value="PR"> <span>Isobare<small>linee di uguale pressione</small></span></label>
+    <label class="opt"><input type="radio" name="iso" value="PR"> <span>Isobare<small>linee di uguale pressione al livello del mare, dalle stazioni sotto gli 800 m</small></span></label>
     <label class="opt"><input type="radio" name="iso" value="DP3"> <span>Isallobare<small>linee di uguale variazione di pressione in 3 ore</small></span></label>
   </div>
   <p class="note">Calcolate dalle stazioni Meteo4 in vista: dove non ci sono stazioni vicine le linee non vengono tracciate. Con "Controllo qualità" attivo i dati sospetti sono esclusi. Nei "Dati per data" sono disponibili isoterme e isoiete del giorno scelto.</p>
@@ -3465,7 +3465,9 @@ function isoVal(x){
   if (isoKind === 'RAIN') return num(s.RAIN);
   const p = num(s.PR);
   if (p == null || p < 950 || p > 1060 || qcBad(x, PARAM_QC.PR)) return null;
-  if (isoKind === 'PR') return p;
+  // isobare: le stazioni oltre 800 m danno una pressione ridotta al mare poco affidabile (la riduzione dipende dalla
+  // temperatura dell'aria "immaginaria" sotto la stazione): in montagna creavano isobare fittissime, quindi si escludono
+  if (isoKind === 'PR'){ const h = num(s.Altezza); return h != null && h > 800 ? null : p; }
   const o = ptend && ptend[String(s.ID)];
   if (!o || o[0] < 100) return null;
   const d = (p - o[1]) * 180 / o[0];
