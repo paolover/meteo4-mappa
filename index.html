@@ -4433,7 +4433,7 @@ setQc(qcOn);
 function syncTips(){
   document.querySelectorAll('#side .sbtn, .fly label.opt').forEach(b => {
     const sm = b.querySelector('small'); if (!sm) return;
-    const name = (b.querySelector('.lbl, span') || b).firstChild, n = name && name.textContent ? name.textContent.trim() : '';
+    const name = (b.querySelector('.lbl') || b.querySelector('input + span') || b).firstChild, n = name && name.textContent ? name.textContent.trim() : '';
     const t = sm.textContent.trim(); const tip = n && t ? n + ' – ' + t : t;
     if (b.title !== tip) b.title = tip;
   });
