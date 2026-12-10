@@ -1018,7 +1018,7 @@ function card(st, full, off, q, ll){
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★', title: 'Stazione di qualità (Davis VP2 / ARPAV)' }) : '', el('small', { textContent: sub })]),
     off ? el('div', { className: 'warn', textContent: 'Stazione non attiva: ultimo dato ricevuto' }) : '',
     qcOn && st._qc && st._qc.size ? el('div', { className: 'qcw' }, [el('b', { textContent: 'Controllo qualità: dati esclusi' }), el('ul', {}, [...st._qc].map(c => el('li', { textContent: QC_TEXT[c] || c })))]) : '',
-    num(st.RAIN) == null ? '' : el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), el('b', { textContent: fmt(st.RAIN, 'mm') }),
+    num(st.RAIN) == null ? '' : el('div', { className: 'rainline' + (param === 'RAIN' ? ' sel' : '') }, [el('span', { textContent: '💧 Pioggia di oggi' }), (qcOn && st._qc && PARAM_QC.RAIN.some(c => st._qc.has(c))) ? el('b', { className: 'qcx', textContent: 'escluso (QC)' }) : el('b', { textContent: fmt(st.RAIN, 'mm') }),
       num(st.RAINR) > 0 ? el('small', { textContent: 'sta piovendo: ' + fmt(st.RAINR, 'mm/h') }) : '']),
     full && !off ? ytdBox(st, ll) : '',
     el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === param ? 'sel' : '' }, [el('td', { textContent: n }), el('td', {}, [].concat(v))]))),
