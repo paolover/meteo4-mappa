@@ -421,24 +421,21 @@ dialog .pri{background:var(--teal);color:#fff}
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
   </button>
   <button class="sbtn" id="btnTs" type="button" data-fly="flyTs" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7"/><path d="M12 13l-2 4h3l-2 4"/></svg></span><span class="lbl">Allerte meteo<small id="tsLbl">temporali e altri fenomeni, Europa e Stati Uniti</small></span>
-  </button>
-  <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni, tornado, alluvioni e neve<small id="tcLbl">uragani, tifoni, tornado, flash flood, blizzard</small></span>
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7"/><path d="M12 13l-2 4h3l-2 4"/></svg></span><span class="lbl">Tempo estremo<small id="tsLbl">allerte, temporali, cicloni, tornado, alluvioni, neve</small></span>
   </button>
   <button class="sbtn" id="btnMb" type="button" data-fly="flyMb" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14c3-3 5-1 8-4s6-2 10 1"/><path d="M7 17h2M12 17h2"/></svg></span><span class="lbl">Mappe meteoblue<small id="mbLbl">temperatura e tipologia di precipitazione</small></span>
   </button>
 
-  <div class="sec">Bollettini e allerte</div>
+  <div class="sec">Bollettini e allerte Italia</div>
   <p class="zone" id="zoneName">Zona in vista: —</p>
-  <a class="sbtn" href="http://www.meteo4.com/" target="_blank" rel="noopener"><span class="ico">M4</span><span class="lbl">Meteo4 – sito ufficiale<small>meteo4.com</small></span></a>
   <a class="sbtn" id="lnkMeteo" href="https://www.arpa.veneto.it/dati-ambientali/bollettini" target="_blank" rel="noopener"><span class="ico">☁</span><span class="lbl" id="lnkMeteoTxt">Bollettino meteo regionale<small>—</small></span></a>
   <a class="sbtn" id="lnkDpc" href="https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" target="_blank" rel="noopener"><span class="ico">PC<svg class="tri flash" id="dpcTri" viewBox="0 0 24 24"><path d="M12 2L23 21H1z" fill="#f9a825"/><path d="M12 9v5M12 17v.5" stroke="#000" stroke-width="2"/></svg></span><span class="lbl" id="lnkDpcTxt">Criticità – Protezione Civile<small>caricamento…</small></span></a>
   <a class="sbtn" id="lnkReg" href="#" target="_blank" rel="noopener" hidden><span class="ico">⚠</span><span class="lbl" id="lnkRegTxt">Allerte della Regione</span></a>
   <div class="alertbox" id="alertBox">Caricamento del bollettino…</div>
 
   <div class="sec">Link utili</div>
+  <a class="sbtn" href="http://www.meteo4.com/" target="_blank" rel="noopener"><span class="ico">M4</span><span class="lbl">Meteo4 – sito ufficiale<small>meteo4.com</small></span></a>
   <a class="sbtn" href="https://www.dwd.de/" target="_blank" rel="noopener"><span class="ico">DWD</span><span class="lbl">Deutscher Wetterdienst<small>carte, analisi e previsioni</small></span></a>
   <a class="sbtn" href="https://www.meteociel.fr/" target="_blank" rel="noopener"><span class="ico">MC</span><span class="lbl">Meteociel<small>modelli, osservazioni e radar</small></span></a>
   <a class="sbtn" href="https://www.pretemp.it/" target="_blank" rel="noopener"><span class="ico">PT</span><span class="lbl">Pretemp<small>previsioni dei temporali in Italia</small></span></a>
@@ -661,8 +658,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
 </section>
 
-<section class="fly" id="flyTs" aria-label="Allerte meteo">
-  <header><h2>Allerte meteo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+<section class="fly" id="flyTs" aria-label="Tempo estremo">
+  <header><h2>Tempo estremo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <h3>Allerte e temporali</h3>
   <label class="opt"><input type="checkbox" id="maOn"> <span>Allerte ufficiali in Europa (MeteoAlarm)<small>dai servizi meteo nazionali, in corso o nelle prossime 24 ore, per i Paesi in vista</small></span></label>
   <div class="histrow"><select id="maType" class="stin" aria-label="Fenomeno" style="flex:1">
     <option value="3">⚡ Temporali</option><option value="10">🌧 Pioggia</option><option value="12,13">🌊 Alluvioni</option><option value="1">💨 Vento</option>
@@ -673,11 +671,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="usTsInfo"></p>
   <div class="tcleg"><b>Livelli</b><div><span><i style="background:#ffeb3b"></i>giallo</span> <span><i style="background:#ff9800"></i>arancione</span> <span><i style="background:#e53935"></i>rosso</span></div></div>
   <p class="note">Europa: MeteoAlarm, con i confini delle zone di allerta forniti da GeoSphere Austria. Stati Uniti: Storm Prediction Center (rischio del giorno: generico, marginale, leggero, elevato, moderato, alto) e National Weather Service.</p>
-</section>
-
-<section class="fly" id="flyTc" aria-label="Cicloni, tornado, alluvioni e neve">
-  <header><h2>Cicloni, tornado, alluvioni e neve</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <h3>Cicloni, tornado, alluvioni e neve</h3>
   <label class="opt"><input type="checkbox" id="tcOn"> <span>Cicloni tropicali in corso<small>uragani, tifoni, cicloni e tempeste tropicali in tutto il mondo: percorso, previsione e cono di incertezza</small></span></label>
+  <p class="note" id="tcLbl"></p>
   <div id="tcList" class="tclist"></div>
   <label class="opt"><input type="checkbox" id="tnOn"> <span>Tornado negli Stati Uniti<small>segnalazioni di oggi e di ieri (SPC) e allerte tornado in corso (NWS)</small></span></label>
   <p class="note" id="tnInfo"></p>
@@ -690,6 +686,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="tcleg"><b>Intensità (vento medio)</b><div id="tcLeg"></div></div>
   <p class="note">Cicloni: avvisi dei centri ufficiali (NHC e JTWC) raccolti da Esri Living Atlas, aggiornati ogni 30 minuti. Tornado: NOAA Storm Prediction Center e National Weather Service. Flash flood negli Stati Uniti: segnalazioni locali del National Weather Service (archivio Iowa Environmental Mesonet) e allerte NWS. Neve e gelo: allerte NWS dal servizio di mappe NOAA. Alluvioni nel mondo: GDACS (Commissione europea e Nazioni Unite). Per l'Europa non esiste un servizio pubblico in tempo reale per tornado e flash flood.</p>
 </section>
+
 
 <section class="fly" id="flyLight" aria-label="Fulmini">
   <header><h2>Fulmini</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
@@ -4047,14 +4044,14 @@ async function tcLoad(){
       b.addEventListener('click', () => { map.setView(st.ll, Math.max(map.getZoom(), 5)); if (narrow()) openFly(null); });
       box.append(b);
     });
-    $('tcLbl').textContent = tcStorms.length ? tcStorms.length + ' attivi: ' + tcStorms.map(x => x.name).join(', ') : 'nessuno attivo';
+    $('tcLbl').textContent = tcStorms.length ? tcStorms.length + ' cicloni attivi: ' + tcStorms.map(x => x.name).join(', ') : '';
   } catch (e){ $('tcList').textContent = ''; $('tcList').append(el('p', { className: 'note', textContent: 'Dati dei cicloni non disponibili in questo momento.' })); }
 }
 function setTc(on){
   $('tcOn').checked = on; store.set('tc', on ? '1' : '');
   clearInterval(tcTimer);
   if (on){ tcLoad(); tcTimer = setInterval(() => { if (!document.hidden) tcLoad(); }, 30 * 60e3); }
-  else { if (tcLayer){ map.removeLayer(tcLayer); tcLayer = null; } $('tcList').textContent = ''; $('tcLbl').textContent = 'uragani, tifoni, tornado, flash flood, blizzard'; }
+  else { if (tcLayer){ map.removeLayer(tcLayer); tcLayer = null; } $('tcList').textContent = ''; $('tcLbl').textContent = ''; }
   tcPressed();
 }
 // tornado negli Stati Uniti: segnalazioni SPC di oggi e di ieri (giornata convettiva 12-12 UTC, orari UTC) e allerte NWS in corso
@@ -4190,7 +4187,7 @@ function setWw(on){
   else { if (wwLayer){ map.removeLayer(wwLayer); wwLayer = null; } $('wwInfo').textContent = ''; }
   tcPressed();
 }
-const tcPressed = () => $('btnTc').setAttribute('aria-pressed', String(['tcOn', 'tnOn', 'ffOn', 'flOn', 'wwOn'].some(i => $(i).checked)));
+const tcPressed = () => tsLbl();
 $('tcOn').addEventListener('change', e => setTc(e.target.checked));
 $('tnOn').addEventListener('change', e => setTn(e.target.checked));
 if (store.get('tc')) setTc(true);
@@ -4335,8 +4332,9 @@ function tsLbl(){
   const on = [];
   if ($('maOn').checked) on.push('Europa: ' + $('maType').selectedOptions[0].textContent.replace(/^[^\p{L}]+/u, '').toLowerCase());
   if ($('usTsOn').checked) on.push('temporali USA');
+  [['tcOn', 'cicloni'], ['tnOn', 'tornado USA'], ['ffOn', 'alluvioni USA'], ['wwOn', 'neve USA'], ['flOn', 'alluvioni nel mondo']].forEach(([i, t]) => { if ($(i).checked) on.push(t); });
   $('btnTs').setAttribute('aria-pressed', String(on.length > 0));
-  $('tsLbl').textContent = on.length ? on.join(' · ') : 'temporali e altri fenomeni, Europa e Stati Uniti';
+  $('tsLbl').textContent = on.length ? on.join(' · ') : 'allerte, temporali, cicloni, tornado, alluvioni, neve';
 }
 if (store.get('ma')) setMa(true);
 if (store.get('usts')) setUsTs(true);
