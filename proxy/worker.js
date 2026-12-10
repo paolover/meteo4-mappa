@@ -8,6 +8,7 @@
 //  GET /day?d=AAAA-MM-GG riepilogo giornaliero di tutte le stazioni (min/med/max, pioggia, vento, raffica)
 //                        dall'archivio KV (ARCHIVE) oppure, per ieri, dalla pagina "Dati di ieri" di Meteo4
 //  GET /month?id=&y=&m=  dati giornalieri di una stazione dal database Meteo4 (temperatura e pioggia)
+//  GET /gdacs?t=fl       eventi GDACS degli ultimi 7 giorni (RSS), es. alluvioni
 //  GET /mtaa?f=&v=       mappe interpolate MeteoTrentinoAltoAdige (meteoblue): temperatura e tipo di precipitazione
 //  GET /radarmeteo       immagine precipitazioni Radarmeteo pubblicata da Meteo4 (scala_colori2.php), cache 2 min;
 //                        l'intestazione X-Changed indica quando l'immagine è cambiata l'ultima volta (il file non ha data)
@@ -688,6 +689,20 @@ export default {
     // mappe interpolate di MeteoTrentinoAltoAdige (meteoblue): temperatura e tipo di precipitazione, con i file per i valori al tocco.
     // Il sito non manda le intestazioni CORS: passano da qui. I nomi dei file restano uguali a ogni aggiornamento, quindi
     // i metadati si tengono 60 s e le immagini e i file "hover" si tengono per versione (v = updated_at_utc dei metadati)
+    // GDACS (JRC/ONU): elenco RSS degli eventi degli ultimi 7 giorni; il sito non manda le intestazioni CORS
+    if (p === '/gdacs') {
+      const t = url.searchParams.get('t') || '';
+      if (!['fl', 'tc', 'eq', 'vo', 'dr', 'wf'].includes(t)) return json({ error: 'tipo non previsto' }, 400, 0);
+      const key = 'https://cache.meteo4/gdacs/' + t;
+      const hit = await caches.default.match(key);
+      if (hit) return withCors(hit);
+      const up = await fetch(`https://www.gdacs.org/xml/rss_${t}_7d.xml`, { headers: UA, signal: AbortSignal.timeout(30000) });
+      if (!up.ok) return json({ error: 'GDACS non raggiungibile' }, 502, 0);
+      const res = new Response(await up.text(), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=900' } });
+      ctx.waitUntil(caches.default.put(key, res.clone()));
+      return withCors(res);
+    }
+
     if (p === '/mtaa') {
       const f = url.searchParams.get('f') || '', v = (url.searchParams.get('v') || '').slice(0, 40);
       const OK = ['temperature_latest.json', 'temperature_latest.png', 'temperature_hover.json', 'precip_type_latest.json', 'precip_type_latest.png', 'precip_type_hover.json'];
