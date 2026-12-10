@@ -374,6 +374,9 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnInfo" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 3l12 6.5-5.2 1.3L9.5 16z"/><path d="M12 12l5 6"/></svg></span><span class="lbl">Dati delle stazioni<small id="infoLbl">al passaggio del mouse</small></span>
   </button>
+  <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
+  </button>
   <button class="sbtn" id="btnCam" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg></span><span class="lbl">Webcam<small id="camLbl">al posto delle stazioni</small></span>
   </button>
@@ -382,6 +385,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
   <button class="sbtn" id="btnRadar" type="button" data-fly="flyRadar" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg></span><span class="lbl">Radar<small id="radarLbl">spento</small></span>
+  </button>
+  <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
   </button>
   <button class="sbtn" id="btnSat" type="button" data-fly="flySat" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4.5 9.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3"/><path d="M17 4a4 4 0 0 1 3 3"/></svg></span><span class="lbl">Satellite<small id="satLbl">spento</small></span>
@@ -407,17 +413,11 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnTc" type="button" data-fly="flyTc" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/><path d="M14.5 12c0-5 3-8 7-8-2 1-3 2.5-3.2 4.2M9.5 12c0 5-3 8-7 8 2-1 3-2.5 3.2-4.2"/></svg></span><span class="lbl">Cicloni, tornado, alluvioni e neve<small id="tcLbl">uragani, tifoni, tornado, flash flood, blizzard</small></span>
   </button>
-  <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
-  </button>
   <button class="sbtn" id="btnRain" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span><span class="lbl">Pioggia di oggi<small id="rainLbl">mostra l'accumulo su ogni stazione</small></span>
   </button>
   <button class="sbtn" id="btnEvents" type="button" data-fly="flyEvents" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg></span><span class="lbl"><i>Eventi meteorologici nel Veronese</i><small id="eventsLbl">eventi estremi dal libro di P. Donà</small></span>
-  </button>
-  <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
   </button>
   <button class="sbtn" id="btnNet" type="button" data-fly="flyNet" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><span class="lbl">Altre reti meteo<small id="netLbl">METAR, Svizzera, Austria</small></span>
