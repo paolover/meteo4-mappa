@@ -82,6 +82,8 @@ body.collapsed .lbl,body.collapsed .sec,body.collapsed .zone,body.collapsed .ale
 .opt:hover{background:var(--soft)}
 .opt input{width:18px;height:18px;margin:0;accent-color:var(--teal);flex:none}
 .opt small{display:block;color:var(--muted);font-size:12px}
+/* con il mouse le descrizioni delle voci e delle opzioni si leggono nel suggerimento (tooltip), non sotto la voce */
+@media (hover:hover) and (pointer:fine){ #side .sbtn .lbl small, .fly label.opt small{display:none} }
 .histrow{display:flex;gap:8px;margin:4px 0 8px}
 .histrow select{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .histrow.evf input{text-align:center}
@@ -390,7 +392,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg></span><span class="lbl">Radar<small id="radarLbl">spento</small></span>
   </button>
   <button class="sbtn" id="btnLight" type="button" data-fly="flyLight" aria-expanded="false" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini in tempo reale<small id="lightLbl">spento</small></span>
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M7 13a5 5 0 1 1 9.5-3H17a3.5 3.5 0 0 1 0 7H8"/><path d="M12 14l-2 4h3l-1.5 4"/></svg></span><span class="lbl">Fulmini<small id="lightLbl">spento</small></span>
   </button>
   <button class="sbtn" id="btnSat" type="button" data-fly="flySat" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4.5 9.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3"/><path d="M17 4a4 4 0 0 1 3 3"/></svg></span><span class="lbl">Satellite<small id="satLbl">spento</small></span>
@@ -690,7 +692,7 @@ dialog .pri{background:var(--teal);color:#fff}
 </section>
 
 <section class="fly" id="flyLight" aria-label="Fulmini">
-  <header><h2>Fulmini in tempo reale</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <header><h2>Fulmini</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div role="radiogroup">
     <label class="opt"><input type="radio" name="light" value=""> <span>Spento</span></label>
     <label class="opt"><input type="radio" name="light" value="5"> <span>Ultimi 5 minuti</span></label>
@@ -798,9 +800,10 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 };
 // All'apertura l'app parte sempre dalla mappa delle temperature delle stazioni, con tutte le altre opzioni spente:
-// radar, satellite, fulmini, vento, isolinee, pioggia di oggi, webcam, filtro degli eventi, controllo qualità.
+// radar, satellite, vento, isolinee, webcam, filtro degli eventi, controllo qualità, cicloni, allerte, mappe meteoblue;
+// i fulmini partono sempre con l'ultima mezz'ora.
 // Restano ricordate solo le preferenze: mappa di base, menu, confini, dati al passaggio, trasparenze, proxy.
-['param', 'mode', 'rainOn', 'radar', 'sat', 'light', 'windOn', 'flowOn', 'iso', 'evF', 'qcOn'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
+['param', 'mode', 'rainOn', 'radar', 'sat', 'light', 'windOn', 'flowOn', 'iso', 'evF', 'qcOn', 'tc', 'tn', 'ff', 'fl', 'ww', 'ma', 'usts', 'mb'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
 const proxyBase = () => { const p = (store.get('proxy') || CONFIG.PROXY_URL || '').trim(); return p ? p.replace(/\/?$/, '/') : ''; };
 const $ = id => document.getElementById(id);
 const narrow = () => innerWidth <= 700;
@@ -2184,7 +2187,8 @@ async function updateSat(){
 }
 
 /* ===== FULMINI IN TEMPO REALE (EUMETSAT MTG Lightning Imager, tutta Europa) ===== */
-let lightKind = store.get('light') || '', lightLayers = [], lightEnd = null;
+let lightKind = store.get('light') ?? '30',   // all'apertura: fulmini dell'ultima mezz'ora
+   lightLayers = [], lightEnd = null;
 const LIGHT_NAMES = { '': 'spento', '5': 'ultimi 5 minuti', '30': 'ultima mezz\'ora' };
 let lightGen = 0;
 async function updateLight(){
@@ -4422,6 +4426,22 @@ function setRain(on){
 setRain(false);
 setStnVisible(stnVisible);
 setQc(qcOn);
+
+/* ===== DESCRIZIONI COME TOOLTIP ===== */
+// il testo piccolo sotto ogni voce del menu e ogni opzione dei pannelli diventa il suggerimento al passaggio del mouse
+// (si aggiorna da solo quando il testo cambia, ad esempio "spento" / "attivo")
+function syncTips(){
+  document.querySelectorAll('#side .sbtn, .fly label.opt').forEach(b => {
+    const sm = b.querySelector('small'); if (!sm) return;
+    const name = (b.querySelector('.lbl, span') || b).firstChild, n = name && name.textContent ? name.textContent.trim() : '';
+    const t = sm.textContent.trim(); const tip = n && t ? n + ' – ' + t : t;
+    if (b.title !== tip) b.title = tip;
+  });
+}
+if (matchMedia('(hover: hover) and (pointer: fine)').matches){
+  syncTips();
+  let tipT = 0; new MutationObserver(() => { clearTimeout(tipT); tipT = setTimeout(syncTips, 200); }).observe(document.body, { subtree: true, childList: true, characterData: true });
+}
 
 /* ===== MENU ===== */
 const flyBtns = document.querySelectorAll('.sbtn[data-fly]');
