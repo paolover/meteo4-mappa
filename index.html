@@ -4276,7 +4276,7 @@ function setUsTs(on){
 $('usTsOn').addEventListener('change', e => setUsTs(e.target.checked));
 function tsLbl(){
   const on = [];
-  if ($('maOn').checked) on.push('Europa: ' + $('maType').selectedOptions[0].textContent.replace(/^\S+\s/, '').toLowerCase());
+  if ($('maOn').checked) on.push('Europa: ' + $('maType').selectedOptions[0].textContent.replace(/^[^\p{L}]+/u, '').toLowerCase());
   if ($('usTsOn').checked) on.push('temporali USA');
   $('btnTs').setAttribute('aria-pressed', String(on.length > 0));
   $('tsLbl').textContent = on.length ? on.join(' · ') : 'temporali e altri fenomeni, Europa e Stati Uniti';
