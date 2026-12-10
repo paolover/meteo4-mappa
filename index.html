@@ -3830,13 +3830,21 @@ function frApply(){
   } else frLayer.setParams({ time: frIso() });
 }
 frBuildTimes();
-$('frIso').addEventListener('change', () => { if ($('frIso').checked) frBuildTimes(); frApply(); });
+$('frIso').addEventListener('change', () => { if ($('frIso').checked){ frBuildTimes(); if ($('frNow').checked){ $('frNow').checked = false; frNowApply(); } } frApply(); });
 $('frTime').addEventListener('change', frApply);
 // isobare "in tempo reale": campo QFF di ICON-EU (corsa più recente) all'ora in corso, rinnovato ogni 20 minuti
 let frNowLayer = null, frNowTimer = 0;
 const frNowTime = () => new Date(Math.floor(Date.now() / 3600e3) * 3600e3).toISOString().replace('.000', '');
+// isobare dell'ora attuale e isobare ECMWF a scelta sono alternative: con l'ora attuale la scelta della corsa e dell'ora si disattiva
+function frRunLock(){
+  const now = $('frNow').checked;
+  ['frTime', 'frPrev', 'frNext'].forEach(id => { $(id).disabled = now; });
+  $('frTime').closest('.histrow').style.opacity = now ? .45 : '';
+}
 function frNowApply(){
   clearInterval(frNowTimer);
+  if ($('frNow').checked && $('frIso').checked){ $('frIso').checked = false; frApply(); }
+  frRunLock();
   if (!$('frNow').checked){ if (frNowLayer){ map.removeLayer(frNowLayer); frNowLayer = null; } frLbl(); return; }
   if (!frNowLayer) frNowLayer = L.tileLayer.wms('https://maps.dwd.de/geoserver/dwd/wms', { layers: 'Icon-eu_reg00625_fd_sl_QFF', styles: 'icon-eu_reg00625_fd_sl_qff_isolines', format: 'image/png', transparent: true, version: '1.3.0',
     time: frNowTime(), tileSize: 512, zoomOffset: -1, pane: 'iso', attribution: 'Isobare ICON-EU © Deutscher Wetterdienst' }).addTo(map);
