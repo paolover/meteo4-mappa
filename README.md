@@ -173,3 +173,6 @@ Con una data scelta, toccando la mappa fuori dalle stazioni si apre la rianalisi
 ## Allerte meteo
 - Europa: allerte ufficiali MeteoAlarm (proxy `/meteoalarm?c=paese`, cache 10 minuti) per i Paesi in vista, scelta del fenomeno (temporali predefinito, pioggia, alluvioni, vento, neve e ghiaccio, caldo, freddo, nebbia, mareggiate, incendi, valanghe o tutti), in corso o nelle prossime 24 ore; zone colorate per livello (giallo, arancione, rosso; tratteggiate quelle che iniziano più tardi) con i poligoni EMMA_ID del servizio pubblico di GeoSphere Austria.
 - Stati Uniti: rischio temporali del giorno SPC (categorie) e allerte NWS Severe Thunderstorm Warning in corso.
+
+## Ensemble GFS (spaghetti)
+Pulsante "🍝 Ensemble GFS" nella scheda delle stazioni e nel segnaposto delle località cercate: finestra con i 31 membri del GFS ensemble (Open-Meteo, modello `gfs05`, 16 giorni) per temperatura a 850 hPa, temperatura a 2 m, geopotenziale a 500 hPa, pressione al livello del mare e pioggia in 6 ore; membri sottili colorati, media in rosso, controllo in nero, linea dell'ora attuale.
