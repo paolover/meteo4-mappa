@@ -169,3 +169,7 @@ Voce di menu "Fronti e isobare":
 ## ERA5 in "Dati per data"
 Con una data scelta, toccando la mappa fuori dalle stazioni si apre la rianalisi di quel giorno nel punto: massima, minima, media, precipitazione, neve fresca, vento e raffica massimi (Open-Meteo archive ERA5/ERA5-Land; per gli ultimi giorni, quando ERA5 non è ancora uscito, l'archivio delle previsioni).
 - Isobare dell'ora attuale: campo QFF di ICON-EU (DWD, corsa più recente) all'ora in corso, isolinee ogni 2 hPa, rinnovato ogni 20 minuti. Nel menu delle isobare ECMWF ci sono anche le analisi delle 72 ore precedenti.
+
+## Allerte meteo
+- Europa: allerte ufficiali MeteoAlarm (proxy `/meteoalarm?c=paese`, cache 10 minuti) per i Paesi in vista, scelta del fenomeno (temporali predefinito, pioggia, alluvioni, vento, neve e ghiaccio, caldo, freddo, nebbia, mareggiate, incendi, valanghe o tutti), in corso o nelle prossime 24 ore; zone colorate per livello (giallo, arancione, rosso; tratteggiate quelle che iniziano più tardi) con i poligoni EMMA_ID del servizio pubblico di GeoSphere Austria.
+- Stati Uniti: rischio temporali del giorno SPC (categorie) e allerte NWS Severe Thunderstorm Warning in corso.
