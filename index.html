@@ -730,7 +730,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="profmod"><input type="checkbox" id="profMod" checked> modello</label></div>
   <div class="enswrap" id="profWrap"></div>
   <div class="profinfo" id="profInfo"></div>
-  <p class="frcap">Pseudo-radiosondaggio: si parte dalla stazione scelta (punto grande) e, salendo e scendendo, per ogni isobara del diagramma si prende una sola stazione vicina con la pressione più prossima (ricavata dalla quota e dalla pressione al livello del mare). Rosso: temperatura; verde: dew point; dove le due linee si toccano l'aria è satura. Tratteggio rosso e verde: profilo del modello per l'ora attuale (Open-Meteo), con le barbe del vento a destra. Isoterme a 45°, adiabatiche secche (marroni), adiabatiche umide (verdi tratteggiate), rapporto di mescolanza in g/kg (viola tratteggiato). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
+  <p class="frcap">Pseudo-radiosondaggio: si parte dalla stazione scelta (punto grande) e, salendo e scendendo, per ogni isobara del diagramma si prende una sola stazione con la pressione più prossima, il più possibile sulla stessa verticale nord-sud (pressione ricavata dalla quota e da quella al livello del mare). Rosso: temperatura; verde: dew point; dove le due linee si toccano l'aria è satura. Tratteggio rosso e verde: profilo del modello per l'ora attuale (Open-Meteo), con le barbe del vento a destra. Isoterme a 45°, adiabatiche secche (marroni), adiabatiche umide (verdi tratteggiate), rapporto di mescolanza in g/kg (viola tratteggiato). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
 </section>
 
 <section class="windybox" id="frBox" aria-label="Carta dei fronti" hidden>
@@ -4506,12 +4506,14 @@ function profStations(){
     let td = num(st.DP); if (td == null || (o.x.qc && [...o.x.qc].some(c => PARAM_QC.DP.includes(c)))) td = (o.x.qc && [...o.x.qc].some(c => PARAM_QC.UR.includes(c))) ? null : tdOf(t, u);
     if (td != null && td > t) td = t;
     const pr = num(st.PR); const sea = pr != null && pr > 950 && pr < 1060 && !(o.x.qc && o.x.qc.has('PR')) ? pr : prMed;
-    return { name: decode(st.Paese || st._name || ''), h, t, td, u, d: o.d, p: pAt(h, sea, t) };
+    const ew = Math.abs(o.x.ll.lng - profLL.lng) * 111.32 * Math.cos(profLL.lat * Math.PI / 180);   // scostamento est-ovest in km
+    return { name: decode(st.Paese || st._name || ''), h, t, td, u, d: o.d, ew, p: pAt(h, sea, t) };
   });
   profAllN = all.length;
   if (!all.length) return [];
   // una sola stazione per quota: si parte da quella scelta (la più vicina al punto) e, salendo e scendendo,
-  // per ogni isobara del diagramma si prende la stazione con la pressione più vicina (a parità, la più vicina in pianta)
+  // per ogni isobara del diagramma si prende la stazione con la pressione più vicina, preferendo quelle sulla stessa verticale nord-sud
+  // (lo scostamento est-ovest pesa molto più della distanza lungo il meridiano)
   const start = all.reduce((a, b) => b.d < a.d ? b : a); start.start = true; start.lev = null;
   const sel = [start], used = new Set([start]);
   PROF_LEV.forEach((L, i) => {
@@ -4519,7 +4521,7 @@ function profStations(){
     const tol = Math.min(gapUp, gapDn) / 2;
     if (Math.abs(start.p - L) <= tol){ start.lev = L; return; }      // a questa isobara c'è già la stazione di partenza
     let best = null, bs = Infinity;
-    all.forEach(o => { if (used.has(o)) return; const dp = Math.abs(o.p - L); if (dp > tol) return; const sc = dp + o.d * 0.4; if (sc < bs){ bs = sc; best = o; } });
+    all.forEach(o => { if (used.has(o)) return; const dp = Math.abs(o.p - L); if (dp > tol) return; const sc = dp + o.ew * 1.5 + o.d * 0.1; if (sc < bs){ bs = sc; best = o; } });
     if (best){ best.lev = L; sel.push(best); used.add(best); }
   });
   return sel.sort((a, b) => a.h - b.h);
