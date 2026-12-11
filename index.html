@@ -581,7 +581,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="histrow"><select id="stMonth" class="stin" aria-label="Mese" style="flex:1.4"></select><input type="number" id="stYear" class="stin" min="1985" max="2100" aria-label="Anno"></div>
   <button class="play" id="stGo" type="button" style="width:100%;margin-top:6px">Calcola le statistiche</button>
   <p class="note" id="stInfo"></p>
-  <p class="note" id="stNote">Parametri: temperatura minima, media e massima, umidità, pressione, dew point, pioggia e neve, dall'archivio giornaliero Meteo4. Il risultato si può esportare in PDF o CSV.</p>
+  <p class="note" id="stNote">Parametri: temperatura minima, media e massima, umidità, pressione, dew point, pioggia, neve e vento, dall'archivio giornaliero Meteo4. Il risultato si può esportare in PDF o CSV.</p>
   </div>
   <div id="stPaneRk" hidden>
     <p class="note" style="margin-top:0">Classifica di tutte le stazioni Meteo4</p>
@@ -2247,17 +2247,18 @@ $('btnLight').addEventListener('click', () => {
 
 /* ===== STATISTICHE DELLA STAZIONE, ESPORTABILI IN PDF ===== */
 let selStation = null, statsRes = null;
-const ST_COLS = ['T min', 'T med', 'T max', 'UR min', 'UR max', 'PR min', 'PR max', 'DP min', 'DP max', 'Pioggia', 'Neve'];
-const ST_UNIT = ['°C', '°C', '°C', '%', '%', 'hPa', 'hPa', '°C', '°C', 'mm', 'cm'];
-const ST_DEC = [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1];
+const ST_COLS = ['T min', 'T med', 'T max', 'UR min', 'UR max', 'PR min', 'PR max', 'DP min', 'DP max', 'Pioggia', 'Neve', 'Vento med', 'Vento max', 'Raffica'];
+const ST_UNIT = ['°C', '°C', '°C', '%', '%', 'hPa', 'hPa', '°C', '°C', 'mm', 'cm', 'km/h', 'km/h', 'km/h'];
+const ST_DEC = [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 const MESI_CAP = MESI_IT.map(m => m[0].toUpperCase() + m.slice(1));
 // valori plausibili per ogni colonna: fuori da qui il dato dell'archivio è un errore (es. zeri, gradi Fahrenheit)
-const ST_RANGE = [[-40, 45], [-35, 42], [-35, 50], [1, 100], [1, 100], [920, 1065], [920, 1065], [-45, 35], [-45, 35], [0, 600], [0, 400]];
+const ST_RANGE = [[-40, 45], [-35, 42], [-35, 50], [1, 100], [1, 100], [920, 1065], [920, 1065], [-45, 35], [-45, 35], [0, 600], [0, 400], [0, 150], [0, 250], [0, 300]];
 function stClean(v, cnt){
   const o = v.map((x, i) => x == null || isNaN(x) ? null : (x < ST_RANGE[i][0] || x > ST_RANGE[i][1]) ? (cnt.n++, null) : x);
   if (o[0] != null && o[2] != null && o[0] > o[2] + 0.1){ cnt.n += 3; o[0] = o[1] = o[2] = null; }
   if (o[3] != null && o[4] != null && o[3] > o[4]){ cnt.n += 2; o[3] = o[4] = null; }
   if (o[5] != null && o[6] != null && o[5] > o[6]){ cnt.n += 2; o[5] = o[6] = null; }
+  if (o[11] != null && o[12] != null && o[11] > o[12] + 0.1){ cnt.n += 2; o[11] = o[12] = null; }
   return o;
 }
 const fmtD = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
@@ -2367,6 +2368,10 @@ function statsSummary(days){
     ['Giorni di pioggia (≥ 1 mm)', String(cnt(9, v => v >= 1))],
     ['Giorno più piovoso', rain.length ? (r => r.v > 0 ? stFmt(r.v, 9) + ' mm il ' + fmtD(r.d) : 'nessuna pioggia')(ext(9, Math.max)) : '–'],
     ['Neve totale', snow.length ? stFmt(snow.reduce((a, o) => a + o.v, 0), 10) + ' cm (' + cnt(10, v => v > 0) + ' giorni)' : '–'],
+    ['Vento medio', (m => m == null ? '–' : stFmt(m, 11) + ' km/h')(mean(11))],
+    ['Vento massimo', (r => r ? stFmt(r.v, 12) + ' km/h il ' + fmtD(r.d) : '–')(ext(12, Math.max))],
+    ['Raffica massima', (r => r ? stFmt(r.v, 13) + ' km/h il ' + fmtD(r.d) : '–')(ext(13, Math.max))],
+    ['Giorni con raffiche ≥ 50 km/h', col(13).length ? String(cnt(13, v => v >= 50)) : '–'],
     ['Giorni di gelo (T min < 0 °C)', String(cnt(0, v => v < 0))],
     ['Giorni di ghiaccio (T max < 0 °C)', String(cnt(2, v => v < 0))],
     ['Giorni estivi (T max ≥ 25 °C)', String(cnt(2, v => v >= 25))],
@@ -2390,11 +2395,11 @@ function statsBreakdown(per, days){
   const keys = Object.keys(groups).sort();
   const name = k => per.kind === 'year' ? MESI_CAP[+k - 1] : k;
   return {
-    head: [per.kind === 'year' ? 'Mese' : 'Anno', 'T min media', 'T media', 'T max media', 'T min ass.', 'T max ass.', 'UR media', 'PR media', 'Pioggia mm', 'Giorni pioggia', 'Neve cm', 'Giorni dati'],
+    head: [per.kind === 'year' ? 'Mese' : 'Anno', 'T min media', 'T media', 'T max media', 'T min ass.', 'T max ass.', 'UR media', 'PR media', 'Pioggia mm', 'Giorni pioggia', 'Neve cm', 'Vento medio km/h', 'Raffica max km/h', 'Giorni dati'],
     rows: keys.map(k => { const g = groups[k]; return [name(k), stFmt(avg(g, 0), 0), stFmt(avg(g, 1), 1), stFmt(avg(g, 2), 2), stFmt(ex(g, 0, Math.min), 0), stFmt(ex(g, 2, Math.max), 2),
       stFmt(g.length && avg(g, 3) != null && avg(g, 4) != null ? (avg(g, 3) + avg(g, 4)) / 2 : null, 3), stFmt(avg(g, 5) != null && avg(g, 6) != null ? (avg(g, 5) + avg(g, 6)) / 2 : null, 5),
-      stFmt(sum(g, 9), 9), String(g.filter(o => o.v[9] >= 1).length), stFmt(sum(g, 10), 10), String(g.length)]; }),
-    chart: keys.map(k => { const g = groups[k]; return { k: per.kind === 'year' ? MESI_CAP[+k - 1].slice(0, 3) : k, v: [avg(g, 0), avg(g, 1), avg(g, 2), 0, 0, 0, 0, 0, 0, sum(g, 9), 0] }; })
+      stFmt(sum(g, 9), 9), String(g.filter(o => o.v[9] >= 1).length), stFmt(sum(g, 10), 10), stFmt(avg(g, 11), 11), stFmt(ex(g, 13, Math.max), 13), String(g.length)]; }),
+    chart: keys.map(k => { const g = groups[k]; return { k: per.kind === 'year' ? MESI_CAP[+k - 1].slice(0, 3) : k, v: [avg(g, 0), avg(g, 1), avg(g, 2), 0, 0, 0, 0, 0, 0, sum(g, 9), 0, 0, 0, 0] }; })
   };
 }
 // grafico: temperature minima, media e massima (linee) e pioggia (barre)
@@ -2533,7 +2538,7 @@ function showStats(){
   }
   showRep({ title: 'Statistiche – ' + stName(x), sub: per.label + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m s.l.m.' : ''),
     file: `Statistiche_${x.st._name}_${per.label}`, blocks,
-    note: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Il vento non è archiviato nei dati giornalieri di Meteo4.' + (statsRes.bad ? ` Esclusi ${statsRes.bad} valori fuori scala (errori di registrazione nell'archivio).` : '') });
+    note: 'Dati: archivio giornaliero della rete Meteo4 (meteo4.com). Vento in km/h.' + (statsRes.bad ? ` Esclusi ${statsRes.bad} valori fuori scala (errori di registrazione nell'archivio).` : '') });
 }
 
 /* ===== CONFRONTO TRA DUE STAZIONI ===== */
@@ -2558,7 +2563,7 @@ function cmpMetrics(days){
     ['Temperatura minima assoluta', ext(0, Math.min), '°C', 1], ['Temperatura massima assoluta', ext(2, Math.max), '°C', 1],
     ['Umidità media', mean2(3, 4), '%', 0], ['Pressione media', mean2(5, 6), 'hPa', 1], ['Dew point medio', mean2(7, 8), '°C', 1],
     ['Pioggia totale', sum(9), 'mm', 1], ['Giorni di pioggia (≥ 1 mm)', cnt(9, v => v >= 1), '', 0], ['Giorno più piovoso', ext(9, Math.max), 'mm', 1],
-    ['Neve totale', sum(10), 'cm', 1], ['Giorni di gelo (T min < 0 °C)', cnt(0, v => v < 0), '', 0], ['Giorni estivi (T max ≥ 25 °C)', cnt(2, v => v >= 25), '', 0],
+    ['Neve totale', sum(10), 'cm', 1], ['Vento medio', mean(11), 'km/h', 1], ['Raffica massima', ext(13, Math.max), 'km/h', 1], ['Giorni di gelo (T min < 0 °C)', cnt(0, v => v < 0), '', 0], ['Giorni estivi (T max ≥ 25 °C)', cnt(2, v => v >= 25), '', 0],
     ['Giorni caldi (T max ≥ 30 °C)', cnt(2, v => v >= 30), '', 0], ['Notti tropicali (T min ≥ 20 °C)', cnt(0, v => v >= 20), '', 0]
   ];
 }
