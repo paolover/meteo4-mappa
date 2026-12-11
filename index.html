@@ -722,11 +722,11 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2 id="profT">Profilo verticale</h2><button class="x" type="button" id="profClose" aria-label="Chiudi">✕</button></header>
   <div class="frtabs" id="profTabs"><button type="button" data-k="skew" class="on">Skew-T</button><button type="button" data-k="alt">Temperatura e quota</button>
     <select id="profR" class="stin" aria-label="Raggio"><option value="10">entro 10 km</option><option value="15" selected>entro 15 km</option><option value="25">entro 25 km</option><option value="40">entro 40 km</option></select>
-    <select id="profTop" class="stin" aria-label="Altezza del diagramma"><option value="700" selected>fino a 700 hPa (~3000 m)</option><option value="500">fino a 500 hPa (~5500 m)</option><option value="200">fino a 200 hPa (~12 km)</option></select>
+    <select id="profTop" class="stin" aria-label="Altezza del diagramma"><option value="700" selected>fino a 700 hPa (~3000 m)</option><option value="500">fino a 500 hPa (~5500 m)</option><option value="200">fino a 200 hPa (~12 km)</option><option value="100">fino a 100 hPa (~16 km)</option></select>
     <label class="profmod"><input type="checkbox" id="profMod" checked> modello</label></div>
   <div class="enswrap" id="profWrap"></div>
   <div class="profinfo" id="profInfo"></div>
-  <p class="frcap">Pseudo-radiosondaggio: ogni punto è una stazione Meteo4 vicina, alla sua quota (pressione ricavata da quella al livello del mare). Rosso: temperatura; verde: dew point. Tratteggio: profilo del modello ICON/ECMWF per l'ora attuale (Open-Meteo). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
+  <p class="frcap">Pseudo-radiosondaggio: ogni punto è una stazione Meteo4 vicina, alla sua quota (pressione ricavata da quella al livello del mare). Rosso: temperatura; verde: dew point (punti: le stazioni; linea: mediana ogni 100 m); dove le due linee si toccano l'aria è satura. Tratteggio rosso e verde: profilo del modello per l'ora attuale (Open-Meteo), con le barbe del vento a destra. Isoterme a 45°, adiabatiche secche (marroni), adiabatiche umide (verdi tratteggiate), rapporto di mescolanza in g/kg (viola tratteggiato). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
 </section>
 
 <section class="windybox" id="frBox" aria-label="Carta dei fronti" hidden>
@@ -4443,7 +4443,7 @@ function ensDraw(){
 $('ensClose').addEventListener('click', () => { $('ensBox').hidden = true; });
 
 /* ===== PROFILO VERTICALE: pseudo-radiosondaggio con le stazioni vicine a quote diverse ===== */
-const PROF_LEV = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200];
+const PROF_LEV = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100];
 let profLL = null, profName = '', profKind = 'skew', profModel = null, profPts = [];
 const esat = tc => 6.112 * Math.exp(17.67 * tc / (tc + 243.5));
 const tdOf = (t, u) => { if (t == null || u == null || u <= 0) return null; const a = Math.log(u / 100) + 17.67 * t / (t + 243.5); return 243.5 * a / (17.67 - a); };
@@ -4455,6 +4455,17 @@ function profBins(pts){
   const b = {}; pts.forEach(o => { const k = Math.floor(o.h / 100); (b[k] = b[k] || []).push(o); });
   return Object.keys(b).map(Number).sort((a, c) => a - c).map(k => { const a = b[k], tds = a.map(o => o.td).filter(v => v != null);
     return { h: median(a.map(o => o.h)), t: median(a.map(o => o.t)), td: tds.length ? median(tds) : null, p: median(a.map(o => o.p)), n: a.length }; });
+}
+// barba del vento: asta verso la direzione di provenienza; triangolo 50 nodi, barba lunga 10, corta 5
+function windBarb(g, x, y, kn, dir){
+  g.save(); g.translate(x, y); g.strokeStyle = '#263238'; g.fillStyle = '#263238'; g.lineWidth = 1.3;
+  if (kn < 2.5){ g.beginPath(); g.arc(0, 0, 4, 0, 7); g.stroke(); g.restore(); return; }
+  g.rotate(dir * Math.PI / 180); const Lb = 22; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -Lb); g.stroke();
+  let v = Math.round(kn / 5) * 5, pos = -Lb;
+  while (v >= 50){ g.beginPath(); g.moveTo(0, pos); g.lineTo(9, pos + 3); g.lineTo(0, pos + 6); g.closePath(); g.fill(); pos += 7; v -= 50; }
+  while (v >= 10){ g.beginPath(); g.moveTo(0, pos); g.lineTo(9, pos - 4); g.stroke(); pos += 4; v -= 10; }
+  if (v >= 5){ if (pos === -Lb) pos += 4; g.beginPath(); g.moveTo(0, pos); g.lineTo(5, pos - 2.5); g.stroke(); }
+  g.restore();
 }
 function profStations(){
   const R = +$('profR').value, bad = new Set(PARAM_QC.T);
@@ -4476,12 +4487,12 @@ async function openProf(ll, name){
   $('profT').textContent = 'Profilo verticale – ' + (profName || profLL.lat.toFixed(2) + ', ' + profLL.lng.toFixed(2));
   profDraw();
   try {
-    const v = PROF_LEV.flatMap(l => ['temperature_' + l + 'hPa', 'dew_point_' + l + 'hPa', 'geopotential_height_' + l + 'hPa']).join(',');
-    const j = await (await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${profLL.lat.toFixed(3)}&longitude=${profLL.lng.toFixed(3)}&hourly=${v}&past_hours=2&forecast_hours=2&timezone=GMT`, 20000)).json();
+    const v = PROF_LEV.flatMap(l => ['temperature_' + l + 'hPa', 'dew_point_' + l + 'hPa', 'geopotential_height_' + l + 'hPa', 'wind_speed_' + l + 'hPa', 'wind_direction_' + l + 'hPa']).join(',');
+    const j = await (await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${profLL.lat.toFixed(3)}&longitude=${profLL.lng.toFixed(3)}&hourly=${v}&wind_speed_unit=kn&past_hours=2&forecast_hours=2&timezone=GMT`, 20000)).json();
     if (!j.hourly) throw new Error();
     const now = Date.now(), tt = j.hourly.time.map(x => Date.parse(x + 'Z'));
     let i = 0; tt.forEach((x, k) => { if (Math.abs(x - now) < Math.abs(tt[i] - now)) i = k; });
-    profModel = { elev: j.elevation, time: tt[i], lev: PROF_LEV.map(l => ({ p: l, t: j.hourly['temperature_' + l + 'hPa'][i], td: j.hourly['dew_point_' + l + 'hPa'][i], z: j.hourly['geopotential_height_' + l + 'hPa'][i] }))
+    profModel = { elev: j.elevation, time: tt[i], lev: PROF_LEV.map(l => ({ p: l, t: j.hourly['temperature_' + l + 'hPa'][i], td: j.hourly['dew_point_' + l + 'hPa'][i], z: j.hourly['geopotential_height_' + l + 'hPa'][i], ws: j.hourly['wind_speed_' + l + 'hPa'][i], wd: j.hourly['wind_direction_' + l + 'hPa'][i] }))
       .filter(o => o.t != null && o.z != null && o.z >= (j.elevation || 0) - 30) };
   } catch (e){ profModel = { err: true }; }
   profDraw();
@@ -4501,52 +4512,83 @@ function profDraw(){
   const L0 = 44, R0 = 12, T0 = 14, B0 = 28, pw = W - L0 - R0, ph = H - T0 - B0;
   const hit = [];
   if (profKind === 'skew'){
-    const pBot = Math.max(1050, ...pts.map(o => o.p + 5)), pTop = +$('profTop').value;
-    const temps = [...pts.flatMap(o => [o.t, o.td]), ...(mod ? mod.lev.filter(o => o.p >= pTop).flatMap(o => [o.t, o.td]) : [])].filter(v => v != null);
-    const tHi = Math.ceil(((temps.length ? Math.max(...pts.map(o => o.t), 0) : 20) + 6) / 5) * 5;
-    const tLo = tHi - (pTop <= 300 ? 90 : pTop <= 500 ? 60 : 45);
+    // Skew-T log-P: isobare orizzontali in scala logaritmica, isoterme inclinate a 45° (1 px in alto = 1 px a destra)
+    const pTop = +$('profTop').value, pBot = Math.max(1050, ...pts.map(o => o.p + 5));
+    const BR = 46;                                   // colonna a destra per le barbe del vento
+    const pw2 = pw - BR;
     const yP = p => T0 + Math.log(pBot / p) / Math.log(pBot / pTop) * ph;
-    const xT = (t, p) => L0 + (t - tLo) / (tHi - tLo) * pw + (yP(pBot) - yP(p)) / ph * pw * 0.55;   // isoterme inclinate
-    g.save(); g.beginPath(); g.rect(L0, T0, pw, ph); g.clip();
-    const curve = (f, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let on = false;
-      for (let p = pBot; p >= pTop - 1; p -= 5){ const t = f(p); if (t == null){ on = false; continue; } const x = xT(t, p), y = yP(p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } g.stroke(); g.setLineDash([]); };
-    // isoterme
-    for (let t = Math.floor((tLo - 100) / 10) * 10; t <= tHi; t += 10){ g.strokeStyle = t === 0 ? '#1565c0' : '#d6dde2'; g.lineWidth = t === 0 ? 1.4 : 1; g.beginPath(); g.moveTo(xT(t, pBot), yP(pBot)); g.lineTo(xT(t, pTop), yP(pTop)); g.stroke(); }
-    // adiabatiche secche
-    for (let th = 250; th <= 450; th += 10) curve(p => th * Math.pow(p / 1000, 0.2857) - 273.15, 'rgba(205,130,60,.35)', 1);
-    // adiabatiche umide (pseudo)
-    const Rd = 287.04, cp = 1005.7, Lv = 2.501e6, eps = 0.622;
-    for (let t0 = -10; t0 <= 32; t0 += 4){
-      // si integra da 1000 hPa (T = t0) verso l'alto e verso il basso
-      const pts2 = {};
-      [-0.005, 0.005].forEach(step => { let T = t0 + 273.15;
-        for (let lp = Math.log(1000); step < 0 ? lp > Math.log(pTop - 5) : lp < Math.log(1060); lp += step){ const p = Math.exp(lp), es = esat(T - 273.15), rs = eps * es / (p - es);
-          const k = Math.round(p / 5) * 5; if (pts2[k] == null) pts2[k] = T - 273.15;
-          const dT = (Rd * T + Lv * rs) / (cp + Lv * Lv * rs * eps / (Rd * T * T)); T += dT * step; } });
-      const off = 0;
-      curve(p => pts2[Math.round(p / 5) * 5] != null ? pts2[Math.round(p / 5) * 5] + off : null, 'rgba(46,125,50,.28)', 1, [5, 3]);
+    const dy = p => yP(pBot) - yP(p);
+    // scala orizzontale (px per °C) e origine: si adattano ai dati, con un intervallo minimo di 40 °C alla base
+    const dat = [...pts.flatMap(o => [[o.t, o.p], [o.td, o.p]]), ...(mod ? mod.lev.filter(o => o.p >= pTop).flatMap(o => [[o.t, o.p], [o.td, o.p]]) : [])].filter(q => q[0] != null);
+    let sc = pw2 / (pTop <= 150 ? 110 : pTop <= 300 ? 90 : pTop <= 500 ? 70 : 50);
+    for (let it = 0; it < 4 && dat.length; it++){
+      const u = dat.map(([t, p]) => t * sc + dy(p)), span = Math.max(...u) - Math.min(...u);
+      if (span > pw2 * 0.86) sc *= pw2 * 0.86 / span; else break;
     }
-    // rapporto di mescolanza
-    [1, 2, 4, 7, 10, 16, 24].forEach(w => curve(p => p < 500 ? null : (e => { const a = Math.log(e / 6.112); return 243.5 * a / (17.67 - a); })(w * p / (622 + w)), 'rgba(120,120,200,.35)', .8, [2, 3]));
-    // modello
+    sc = Math.min(sc, pw2 / 40);
+    const uu = dat.length ? dat.map(([t, p]) => t * sc + dy(p)) : [0];
+    const off = (Math.min(...uu) + Math.max(...uu)) / 2 - pw2 / 2;    // centra i dati
+    const xT = (t, p) => L0 + t * sc + dy(p) - off;
+    const tAt = (x, p) => (x - L0 - dy(p) + off) / sc;                 // temperatura sotto una x
+    g.save(); g.beginPath(); g.rect(L0, T0, pw2, ph); g.clip();
+    const curve = (f, col, w, dash, pMin) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let on = false;
+      for (let p = pBot; p >= Math.max(pTop, pMin || 0) - 1; p -= 2){ const t = f(p); if (t == null){ on = false; continue; } const x = xT(t, p), y = yP(p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } g.stroke(); g.setLineDash([]); };
+    // isobare
+    const ISO = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100].filter(p => p <= pBot && p >= pTop);
+    g.strokeStyle = '#c9d3d9'; g.lineWidth = 1; ISO.forEach(p => { g.beginPath(); g.moveTo(L0, yP(p)); g.lineTo(L0 + pw2, yP(p)); g.stroke(); });
+    // isoterme a 45° ogni 10 °C (0 °C in blu)
+    const tMin = Math.floor(tAt(L0, pTop) / 10) * 10, tMax = Math.ceil(tAt(L0 + pw2, pBot) / 10) * 10;
+    for (let t = tMin; t <= tMax; t += 10){ g.strokeStyle = t === 0 ? '#1565c0' : '#b0bec5'; g.lineWidth = t === 0 ? 1.6 : .9; g.beginPath(); g.moveTo(xT(t, pBot), yP(pBot)); g.lineTo(xT(t, pTop), yP(pTop)); g.stroke(); }
+    // adiabatiche secche (θ ogni 10 K)
+    for (let th = 230; th <= 480; th += 10) curve(p => th * Math.pow(p / 1000, 0.2857) - 273.15, 'rgba(191,110,40,.55)', 1);
+    // adiabatiche umide (pseudo-adiabatiche, da 1000 hPa ogni 4 °C)
+    const Rd = 287.04, cp = 1005.7, Lv = 2.501e6, eps = 0.622;
+    for (let t0 = -16; t0 <= 36; t0 += 4){
+      const m = {};
+      [-0.004, 0.004].forEach(step => { let T = t0 + 273.15;
+        for (let lp = Math.log(1000); step < 0 ? lp > Math.log(Math.max(pTop, 150) - 3) : lp < Math.log(pBot + 3); lp += step){ const p = Math.exp(lp), es = esat(T - 273.15), rs = eps * es / (p - es);
+          const k = Math.round(p / 2) * 2; if (m[k] == null) m[k] = T - 273.15;
+          T += (Rd * T + Lv * rs) / (cp + Lv * Lv * rs * eps / (Rd * T * T)) * step; } });
+      curve(p => m[Math.round(p / 2) * 2] ?? null, 'rgba(46,125,50,.6)', 1, [7, 4], 150);
+    }
+    // rapporto di mescolanza (g/kg), tratteggiato, fino a 500 hPa, con l'etichetta in basso
+    const WS = [0.4, 1, 2, 3, 5, 8, 12, 16, 20, 28], tdW = (w, p) => { const e = w * p / (622 + w), a = Math.log(e / 6.112); return 243.5 * a / (17.67 - a); };
+    WS.forEach(w => curve(p => p < 500 ? null : tdW(w, p), 'rgba(106,27,154,.55)', 1, [3, 3]));
+    g.restore();
+    g.font = '9px system-ui, sans-serif'; g.fillStyle = 'rgba(106,27,154,.85)'; g.textAlign = 'center';
+    WS.forEach(w => { const x = xT(tdW(w, pBot - 8), pBot - 8); if (x > L0 + 6 && x < L0 + pw2 - 6) g.fillText(String(w).replace('.', ','), x, T0 + ph - 3); });
+    // profilo del modello (tratteggio)
+    g.save(); g.beginPath(); g.rect(L0, T0, pw2, ph); g.clip();
     if (mod){
       const lv = mod.lev.slice().sort((a, b) => b.p - a.p);
-      [['t', '#c62828'], ['td', '#2e7d32']].forEach(([k, c]) => { g.strokeStyle = c; g.lineWidth = 1.6; g.setLineDash([6, 4]); g.beginPath(); let on = false;
-        lv.forEach(o => { if (o[k] == null || o.p < pTop - 50) return; const x = xT(o[k], o.p), y = yP(o.p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }); g.stroke(); g.setLineDash([]); });
+      [['t', '#c62828'], ['td', '#2e7d32']].forEach(([k, c]) => { g.strokeStyle = c; g.lineWidth = 1.8; g.setLineDash([6, 4]); g.beginPath(); let on = false;
+        lv.forEach(o => { if (o[k] == null) return; const x = xT(o[k], o.p), y = yP(o.p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }); g.stroke(); g.setLineDash([]); });
     }
-    // stazioni
+    // stazioni: punti e mediane per fasce di 100 m
     const bins = profBins(pts);
-    [['td', '#2e7d32', 'rgba(46,125,50,.45)'], ['t', '#d32f2f', 'rgba(211,47,47,.45)']].forEach(([k, c, cl]) => {
+    [['td', '#1b5e20', 'rgba(46,125,50,.5)'], ['t', '#b71c1c', 'rgba(211,47,47,.5)']].forEach(([k, c, cl]) => {
       pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k], o.p), y = yP(o.p); g.fillStyle = cl; g.beginPath(); g.arc(x, y, 2.8, 0, 7); g.fill(); hit.push({ x, y, o }); });
       const s = bins.filter(o => o[k] != null);
-      g.strokeStyle = c; g.lineWidth = 2.4; g.beginPath(); s.forEach((o, i) => { const x = xT(o[k], o.p), y = yP(o.p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+      g.strokeStyle = c; g.lineWidth = 2.6; g.beginPath(); s.forEach((o, i) => { const x = xT(o[k], o.p), y = yP(o.p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     });
     g.restore();
-    // assi
-    g.fillStyle = '#5b6670'; g.textAlign = 'right';
-    [1000, 925, 850, 800, 700, 600, 500, 400, 300, 250, 200].filter(p => p <= pBot && p >= pTop).forEach(p => { const y = yP(p); g.strokeStyle = '#cfd8dc'; g.beginPath(); g.moveTo(L0, y); g.lineTo(L0 + pw, y); g.stroke(); g.fillText(String(p), L0 - 4, y + 4); });
-    g.textAlign = 'center'; for (let t = Math.ceil(tLo / 10) * 10; t <= tHi; t += 10) g.fillText(t + '°', L0 + (t - tLo) / (tHi - tLo) * pw, T0 + ph + 14);
-    g.textAlign = 'left'; g.fillText('hPa', 4, T0 + 8);
+    // assi: pressione (e quota del modello) a sinistra, temperatura in basso, etichette delle isoterme in alto
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#37474f'; g.textAlign = 'right';
+    ISO.forEach(p => { g.fillText(String(p), L0 - 4, yP(p) + 3); const z = mod && mod.lev.find(o => o.p === p); if (z && p <= 925){ g.fillStyle = '#90a4ae'; g.fillText((z.z / 1000).toFixed(1).replace('.', ',') + ' km', L0 + pw2 - 3, yP(p) - 3); g.fillStyle = '#37474f'; } });
+    g.textAlign = 'left'; g.fillText('hPa', 2, T0 + 8);
+    g.textAlign = 'center';
+    for (let t = tMin; t <= tMax; t += 10){ const xb = xT(t, pBot); if (xb >= L0 && xb <= L0 + pw2){ g.fillStyle = t === 0 ? '#1565c0' : '#37474f'; g.fillText(t + '°', xb, T0 + ph + 13); }
+      const xt = xT(t, pTop); if (xt >= L0 + 8 && xt <= L0 + pw2 - 8){ g.fillStyle = '#78909c'; g.fillText(t + '°', xt, T0 - 3); } }
+    g.strokeStyle = '#90a4ae'; g.lineWidth = 1; g.strokeRect(L0, T0, pw2, ph);
+    // barbe del vento del modello (nodi) nella colonna di destra
+    const bx = L0 + pw2 + BR / 2;
+    g.fillStyle = '#37474f'; g.font = '9px system-ui, sans-serif'; g.fillText('vento', bx, T0 - 3); g.fillText('(nodi)', bx, T0 + ph + 13);
+    if (mod) mod.lev.filter(o => o.ws != null && o.wd != null && o.p >= pTop && o.p <= pBot).forEach(o => windBarb(g, bx, yP(o.p), o.ws, o.wd));
+    // legenda
+    const leg = [['#b71c1c', 'temperatura', []], ['#1b5e20', 'dew point', []], ['#c62828', 'modello', [6, 4]], ['rgba(191,110,40,.8)', 'adiab. secca', []], ['rgba(46,125,50,.8)', 'adiab. umida', [7, 4]], ['rgba(106,27,154,.8)', 'mescolanza g/kg', [3, 3]]];
+    let lx = L0 + 6; const ly = T0 + 10; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left';
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(L0 + 1, T0 + 1, Math.min(pw2 - 2, leg.reduce((a, l) => a + g.measureText(l[1]).width + 30, 4)), 16);
+    leg.forEach(([c, t, d]) => { g.strokeStyle = c; g.lineWidth = 2; g.setLineDash(d); g.beginPath(); g.moveTo(lx, ly - 3); g.lineTo(lx + 16, ly - 3); g.stroke(); g.setLineDash([]); g.fillStyle = '#37474f'; g.fillText(t, lx + 19, ly); lx += g.measureText(t).width + 30; });
   } else {
     // temperatura (x) e quota (y)
     const hTop = Math.max(800, ...(pts.length ? [pts[pts.length - 1].h + 300] : []));
