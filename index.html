@@ -107,6 +107,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
+.opt.sub{margin-left:22px}
 .profinfo{font-size:12px;flex:0 0 auto;max-height:24%;overflow:auto;margin-top:6px}
 #profBox{height:min(760px,calc(100vh - var(--top) - 20px))}#profWrap{flex:1 1 auto;min-height:300px;overflow:hidden}
 .profinfo details summary{cursor:pointer;color:var(--muted);margin:2px 0}
@@ -511,11 +512,13 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt"><input type="radio" name="sat" value="mtg_fd:rgb_geocolour"> <span>Meteosat MTG – GeoColour<small>colori reali di giorno, infrarosso di notte</small></span></label>
     <label class="opt"><input type="radio" name="sat" value="mtg_fd:ir105_hrfi"> <span>Meteosat MTG – infrarosso<small>nuvole anche di notte</small></span></label>
     <label class="opt"><input type="radio" name="sat" value="mtg_fd:vis06_hrfi"> <span>Meteosat MTG – visibile<small>alta risoluzione, solo di giorno</small></span></label>
+    <label class="opt"><input type="radio" name="sat" value="noaa:global_longwave_imagery_mosaic"> <span>Mondo – infrarosso<small>mosaico di tutti i satelliti geostazionari (NOAA), ogni ora: cicloni tropicali e grandi sistemi nuvolosi</small></span></label>
+    <label class="opt"><input type="radio" name="sat" value="noaa:global_water_vapor_imagery_mosaic"> <span>Mondo – vapore acqueo<small>mosaico NOAA, ogni ora: aria secca e umida in quota</small></span></label>
   </div>
   <label for="satOpacity" class="note">Trasparenza</label>
   <input type="range" id="satOpacity" min="20" max="100" step="5" value="75" aria-label="Opacità del satellite">
   <p class="note" id="satTime">—</p>
-  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT EUMETView</a>, ogni 10 minuti.</p>
+  <p class="note">Fonte: <a href="https://view.eumetsat.int" target="_blank" rel="noopener">EUMETSAT EUMETView</a>, ogni 10 minuti. Mondo: <a href="https://nowcoast.noaa.gov" target="_blank" rel="noopener">NOAA nowCOAST</a> (GOES, Himawari, Meteosat), tra 70° N e 70° S.</p>
 </section>
 
 <section class="fly" id="flyEvents" aria-label="Eventi meteorologici nel Veronese">
@@ -680,6 +683,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <h3>Cicloni, tornado, alluvioni e neve</h3>
   <label class="opt"><input type="checkbox" id="tcOn"> <span>Cicloni tropicali in corso<small>uragani, tifoni, cicloni e tempeste tropicali in tutto il mondo: percorso, previsione e cono di incertezza</small></span></label>
   <p class="note" id="tcLbl"></p>
+  <label class="opt sub"><input type="checkbox" id="tcSat"> <span>Satellite infrarosso mondiale sotto i cicloni<small>mosaico NOAA di tutti i satelliti geostazionari, ogni ora</small></span></label>
   <div id="tcList" class="tclist"></div>
   <label class="opt"><input type="checkbox" id="tnOn"> <span>Tornado negli Stati Uniti<small>segnalazioni di oggi e di ieri (SPC) e allerte tornado in corso (NWS)</small></span></label>
   <p class="note" id="tnInfo"></p>
@@ -2170,7 +2174,7 @@ document.querySelectorAll('.micro').forEach(c => c.addEventListener('change', ()
 
 /* ===== SATELLITE ===== */
 let satLayer = null, satKind = store.get('sat') || '', satOpacity = (+store.get('satOp') || 75) / 100;
-const SAT_NAMES = { '': 'spento', 'mtg_fd:rgb_geocolour': 'GeoColour', 'mtg_fd:ir105_hrfi': 'infrarosso', 'mtg_fd:vis06_hrfi': 'visibile' };
+const SAT_NAMES = { '': 'spento', 'mtg_fd:rgb_geocolour': 'GeoColour', 'mtg_fd:ir105_hrfi': 'infrarosso', 'mtg_fd:vis06_hrfi': 'visibile', 'noaa:global_longwave_imagery_mosaic': 'mondo, infrarosso', 'noaa:global_water_vapor_imagery_mosaic': 'mondo, vapore acqueo' };
 let satGen = 0; const satAll = new Set();
 async function updateSat(){
   const gen = ++satGen;
@@ -2179,6 +2183,20 @@ async function updateSat(){
   const dropOld = () => { const keep = satLayer; setTimeout(() => satAll.forEach(l => { if (l !== satLayer && l !== keep){ map.removeLayer(l); satAll.delete(l); } }), 1200); };
   $('btnSat').setAttribute('aria-pressed', !!satKind); $('satLbl').textContent = SAT_NAMES[satKind] || 'spento';
   if (!satKind){ satAll.forEach(l => map.removeLayer(l)); satAll.clear(); $('satTime').textContent = '—'; HIST_STATE.sat = ''; tbInfo(); return; }
+  if (satKind.startsWith('noaa:')){
+    // mosaico mondiale NOAA (nowCOAST): un'immagine ogni ora, sempre l'ultima (l'archivio è di poche ore)
+    dropOld();
+    satLayer = L.tileLayer.wms('https://nowcoast.noaa.gov/geoserver/observations/satellite/ows', {
+      layers: satKind.slice(5), format: 'image/png', transparent: true, version: '1.3.0', opacity: satOpacity, pane: 'sat', tileSize: 512, updateWhenIdle: true,
+      attribution: 'Satellite &copy; <a href="https://nowcoast.noaa.gov" target="_blank" rel="noopener">NOAA nowCOAST</a> (GMGSI)'
+    }).addTo(map);
+    satAll.add(satLayer); dropOld();
+    HIST_STATE.sat = histT ? 'Satellite mondiale: solo l\'ultima immagine' : ''; tbInfo();
+    $('satTime').textContent = 'Ultima immagine del mosaico mondiale (aggiornato ogni ora)';
+    $('tcSat') && ($('tcSat').checked = satKind === 'noaa:global_longwave_imagery_mosaic');
+    return;
+  }
+  if ($('tcSat')) $('tcSat').checked = false;
   let time;
   if (histT){
     const t = Math.floor(histT / 6e5) * 6e5;
@@ -4210,7 +4228,16 @@ function setWw(on){
   tcPressed();
 }
 const tcPressed = () => tsLbl();
-$('tcOn').addEventListener('change', e => setTc(e.target.checked));
+$('tcOn').addEventListener('change', e => {
+  setTc(e.target.checked);
+  // accendendo i cicloni con il satellite spento si accende il mosaico infrarosso mondiale (e si spegne con loro)
+  if (e.target.checked && !satKind){ tcSatAuto = true; setSatKind('noaa:global_longwave_imagery_mosaic'); }
+  else if (!e.target.checked && tcSatAuto && satKind === 'noaa:global_longwave_imagery_mosaic'){ setSatKind(''); }
+  if (!e.target.checked) tcSatAuto = false;
+});
+let tcSatAuto = false;
+function setSatKind(k){ satKind = k; store.set('sat', k); document.querySelectorAll('input[name=sat]').forEach(i => i.checked = i.value === k); updateSat(); }
+$('tcSat').addEventListener('change', e => { tcSatAuto = false; setSatKind(e.target.checked ? 'noaa:global_longwave_imagery_mosaic' : ''); });
 $('tnOn').addEventListener('change', e => setTn(e.target.checked));
 if (store.get('tc')) setTc(true);
 if (store.get('tn')) setTn(true);
