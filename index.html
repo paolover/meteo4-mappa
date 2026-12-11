@@ -4452,7 +4452,7 @@ function profStations(){
   const R = +$('profR').value, bad = new Set(PARAM_QC.T);
   const list = stations.filter(x => !x.off && num(x.st.T) != null && num(x.st.Altezza) != null && !(x.qc && [...x.qc].some(c => bad.has(c))))
     .map(x => ({ x, d: distKm(profLL, x.ll) })).filter(o => o.d <= R).filter(o => { const a = dataAgeH(o.x.st); return a == null || a <= 1.5; });
-  const prs = list.map(o => num(o.x.st.PR)).filter(v => v != null && v > 950 && v < 1060 && num(o.x.st.Altezza) <= 800);
+  const prs = list.filter(o => num(o.x.st.Altezza) <= 800).map(o => num(o.x.st.PR)).filter(v => v != null && v > 950 && v < 1060);
   const prMed = prs.length ? median(prs) : null;
   return list.map(o => {
     const st = o.x.st, h = num(st.Altezza), t = num(st.T), u = num(st.UR);
