@@ -141,16 +141,31 @@ async function archiveYesterday(env) {
 
 /* ===== CONTROLLO QUALITÀ: sensori bloccati ===== */
 // per ogni stazione si ricorda l'ultimo valore e da quando non cambia; uno stato piccolo, una scrittura KV all'ora
+// colonne di Month.php dopo i dew point: si leggono dall'intestazione, perché Meteo4 ha aggiunto 4 colonne del vento
+// (VEL VENTO MED, VEL VENTO MAX, RAFFICA MAX, DIREZ. VENTO) prima di PIOGGIA e NEVE.
+// Senza intestazione: pioggia e neve sono le ultime due colonne della riga, vento solo se la riga ne ha 16.
+function monthCols(html) {
+  const hdr = [...html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => clean(c[1]).toUpperCase().replace(/\s+/g, ' ')))
+    .find(r => r.some(x => /^PIOGGIA/.test(x)));
+  const at = re => hdr ? hdr.findIndex(x => re.test(x)) : -1;
+  const H = { rain: at(/^PIOGGIA/), snow: at(/^NEVE/), wmed: at(/VENTO MED/), wmax: at(/VENTO MAX/), gust: at(/^RAFFICA/) };
+  return c => {
+    if (hdr && hdr.length === c.length && H.rain > 0) return H;
+    const n = c.length, w = n >= 16;
+    return { rain: n - 2, snow: n - 1, wmed: w ? 10 : -1, wmax: w ? 11 : -1, gust: w ? 12 : -1 };
+  };
+}
 // dati giornalieri di un mese dal database Meteo4 (pagina Month.php), in cache: 30 giorni per i mesi passati, un'ora per il mese in corso
 function monthRes(ctx, id, y, m) {
   const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
-  return cached(ctx, `month2:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
+  return cached(ctx, `month3:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
     try {
       const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
-      const days = {};
+      const days = {}, col = monthCols(html);
       for (const c of rowsOf(html)) {
         if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
-        const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[10]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
+        const k = col(c);
+        const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[k.rain]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
         if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
         days[+c[0]] = v;
       }
@@ -162,13 +177,14 @@ function monthRes(ctx, id, y, m) {
 // e gli anni per cui la stazione ha dati (menu "Anno" della pagina)
 function monthFull(ctx, id, y, m) {
   const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
-  return cached(ctx, `mfull:${id}:${y}:${m}`, past ? 2592000 : 1800, async () => {
+  return cached(ctx, `mfull3:${id}:${y}:${m}`, past ? 2592000 : 1800, async () => {
     try {
       const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
-      const days = {};
+      const days = {}, col = monthCols(html);
       for (const c of rowsOf(html)) {
         if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
-        const v = c.slice(1, 12).map(fnum);
+        const k = col(c), g = j => j > 0 ? c[j] : null;
+        const v = [...c.slice(1, 10), g(k.rain), g(k.snow), g(k.wmed), g(k.wmax), g(k.gust)].map(fnum);
         if (v.every(x => x == null || x === 0)) continue;                       // giorno senza dati
         if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[9]) continue;
         days[+c[0]] = v;
