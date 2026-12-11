@@ -725,12 +725,12 @@ dialog .pri{background:var(--teal);color:#fff}
 <section class="windybox" id="profBox" aria-label="Profilo verticale" hidden>
   <header><h2 id="profT">Profilo verticale</h2><button class="x" type="button" id="profClose" aria-label="Chiudi">✕</button></header>
   <div class="frtabs" id="profTabs"><button type="button" data-k="skew" class="on">Skew-T</button><button type="button" data-k="alt">Temperatura e quota</button>
-    <select id="profR" class="stin" aria-label="Raggio"><option value="10">entro 10 km</option><option value="15" selected>entro 15 km</option><option value="25">entro 25 km</option><option value="40">entro 40 km</option></select>
+    <select id="profR" class="stin" aria-label="Raggio"><option value="10">entro 10 km</option><option value="15">entro 15 km</option><option value="25" selected>entro 25 km</option><option value="40">entro 40 km</option></select>
     <select id="profTop" class="stin" aria-label="Altezza del diagramma"><option value="700" selected>fino a 700 hPa (~3000 m)</option><option value="500">fino a 500 hPa (~5500 m)</option><option value="200">fino a 200 hPa (~12 km)</option><option value="100">fino a 100 hPa (~16 km)</option></select>
     <label class="profmod"><input type="checkbox" id="profMod" checked> modello</label></div>
   <div class="enswrap" id="profWrap"></div>
   <div class="profinfo" id="profInfo"></div>
-  <p class="frcap">Pseudo-radiosondaggio: ogni punto è una stazione Meteo4 vicina, alla sua quota (pressione ricavata da quella al livello del mare). Rosso: temperatura; verde: dew point (punti: le stazioni; linea: mediana ogni 100 m); dove le due linee si toccano l'aria è satura. Tratteggio rosso e verde: profilo del modello per l'ora attuale (Open-Meteo), con le barbe del vento a destra. Isoterme a 45°, adiabatiche secche (marroni), adiabatiche umide (verdi tratteggiate), rapporto di mescolanza in g/kg (viola tratteggiato). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
+  <p class="frcap">Pseudo-radiosondaggio: si parte dalla stazione scelta (punto grande) e, salendo e scendendo, per ogni isobara del diagramma si prende una sola stazione vicina con la pressione più prossima (ricavata dalla quota e dalla pressione al livello del mare). Rosso: temperatura; verde: dew point; dove le due linee si toccano l'aria è satura. Tratteggio rosso e verde: profilo del modello per l'ora attuale (Open-Meteo), con le barbe del vento a destra. Isoterme a 45°, adiabatiche secche (marroni), adiabatiche umide (verdi tratteggiate), rapporto di mescolanza in g/kg (viola tratteggiato). Le stazioni stanno sui pendii, non in libera atmosfera: di notte e con le inversioni in valle il profilo può differire dall'aria libera. Restano fuori le stazioni con dati vecchi di oltre 90 minuti o scartati dal controllo qualità.</p>
 </section>
 
 <section class="windybox" id="frBox" aria-label="Carta dei fronti" hidden>
@@ -4479,6 +4479,7 @@ const pAt = (h, prSea, t) => prSea != null ? prSea * Math.pow(1 - 0.0065 * h / (
 const distKm = (a, b) => map.distance(a, b) / 1000;
 // mediana delle stazioni per fasce di 100 m di quota: la linea del profilo
 function profBins(pts){
+  if (pts.length <= 20) return pts.slice().sort((a, c) => a.h - c.h);    // già una stazione per isobara
   const b = {}; pts.forEach(o => { const k = Math.floor(o.h / 100); (b[k] = b[k] || []).push(o); });
   return Object.keys(b).map(Number).sort((a, c) => a - c).map(k => { const a = b[k], tds = a.map(o => o.td).filter(v => v != null);
     return { h: median(a.map(o => o.h)), t: median(a.map(o => o.t)), td: tds.length ? median(tds) : null, p: median(a.map(o => o.p)), n: a.length }; });
@@ -4500,14 +4501,30 @@ function profStations(){
     .map(x => ({ x, d: distKm(profLL, x.ll) })).filter(o => o.d <= R).filter(o => { const a = dataAgeH(o.x.st); return a == null || a <= 1.5; });
   const prs = list.filter(o => num(o.x.st.Altezza) <= 800).map(o => num(o.x.st.PR)).filter(v => v != null && v > 950 && v < 1060);
   const prMed = prs.length ? median(prs) : null;
-  return list.map(o => {
+  const all = list.map(o => {
     const st = o.x.st, h = num(st.Altezza), t = num(st.T), u = num(st.UR);
     let td = num(st.DP); if (td == null || (o.x.qc && [...o.x.qc].some(c => PARAM_QC.DP.includes(c)))) td = (o.x.qc && [...o.x.qc].some(c => PARAM_QC.UR.includes(c))) ? null : tdOf(t, u);
     if (td != null && td > t) td = t;
     const pr = num(st.PR); const sea = pr != null && pr > 950 && pr < 1060 && !(o.x.qc && o.x.qc.has('PR')) ? pr : prMed;
     return { name: decode(st.Paese || st._name || ''), h, t, td, u, d: o.d, p: pAt(h, sea, t) };
-  }).sort((a, b) => a.h - b.h);
+  });
+  profAllN = all.length;
+  if (!all.length) return [];
+  // una sola stazione per quota: si parte da quella scelta (la più vicina al punto) e, salendo e scendendo,
+  // per ogni isobara del diagramma si prende la stazione con la pressione più vicina (a parità, la più vicina in pianta)
+  const start = all.reduce((a, b) => b.d < a.d ? b : a); start.start = true; start.lev = null;
+  const sel = [start], used = new Set([start]);
+  PROF_LEV.forEach((L, i) => {
+    const gapUp = i < PROF_LEV.length - 1 ? L - PROF_LEV[i + 1] : 25, gapDn = i > 0 ? PROF_LEV[i - 1] - L : 25;
+    const tol = Math.min(gapUp, gapDn) / 2;
+    if (Math.abs(start.p - L) <= tol){ start.lev = L; return; }      // a questa isobara c'è già la stazione di partenza
+    let best = null, bs = Infinity;
+    all.forEach(o => { if (used.has(o)) return; const dp = Math.abs(o.p - L); if (dp > tol) return; const sc = dp + o.d * 0.4; if (sc < bs){ bs = sc; best = o; } });
+    if (best){ best.lev = L; sel.push(best); used.add(best); }
+  });
+  return sel.sort((a, b) => a.h - b.h);
 }
+let profAllN = 0;
 async function openProf(ll, name){
   profLL = L.latLng(ll); profName = name || ''; profModel = null;
   $('profBox').hidden = false; openFly(null); map.closePopup();
@@ -4594,7 +4611,7 @@ function profDraw(){
     // stazioni: punti e mediane per fasce di 100 m
     const bins = profBins(pts);
     [['td', '#1b5e20', 'rgba(46,125,50,.5)'], ['t', '#b71c1c', 'rgba(211,47,47,.5)']].forEach(([k, c, cl]) => {
-      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k], o.p), y = yP(o.p); g.fillStyle = cl; g.beginPath(); g.arc(x, y, 2.8, 0, 7); g.fill(); hit.push({ x, y, o }); });
+      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k], o.p), y = yP(o.p); g.fillStyle = c; g.beginPath(); g.arc(x, y, o.start ? 5 : 3.4, 0, 7); g.fill(); if (o.start){ g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } hit.push({ x, y, o }); });
       const s = bins.filter(o => o[k] != null);
       g.strokeStyle = c; g.lineWidth = 2.6; g.beginPath(); s.forEach((o, i) => { const x = xT(o[k], o.p), y = yP(o.p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     });
@@ -4633,7 +4650,7 @@ function profDraw(){
     if (ml.length) [['t', '#c62828'], ['td', '#2e7d32']].forEach(([k, c]) => { g.strokeStyle = c; g.lineWidth = 1.6; g.setLineDash([6, 4]); g.beginPath(); ml.slice().sort((a, b) => a.z - b.z).forEach((o, i) => { const x = xT(o[k]), y = yH(o.z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]); });
     const bins = profBins(pts);
     [['td', '#2e7d32', 'rgba(46,125,50,.45)'], ['t', '#d32f2f', 'rgba(211,47,47,.45)']].forEach(([k, c, cl]) => {
-      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k]), y = yH(o.h); g.fillStyle = cl; g.beginPath(); g.arc(x, y, 2.8, 0, 7); g.fill(); hit.push({ x, y, o }); });
+      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k]), y = yH(o.h); g.fillStyle = c; g.beginPath(); g.arc(x, y, o.start ? 5 : 3.4, 0, 7); g.fill(); if (o.start){ g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } hit.push({ x, y, o }); });
       const s = bins.filter(o => o[k] != null);
       g.strokeStyle = c; g.lineWidth = 2.2; g.beginPath(); s.forEach((o, i) => { i ? g.lineTo(xT(o[k]), yH(o.h)) : g.moveTo(xT(o[k]), yH(o.h)); }); g.stroke();
     });
@@ -4680,15 +4697,15 @@ function profInfo(pts, mod, span){
     const kind = lapse >= 0.9 ? 'molto instabile (quasi adiabatico secco)' : lapse >= 0.6 ? 'normale' : lapse >= 0.3 ? 'stabile' : lapse >= 0 ? 'molto stabile (quasi isotermo)' : 'inversione termica';
     const lapseTxt = lapse >= 0 ? `scende di ${fmtN(lapse)} °C ogni 100 m` : `sale di ${fmtN(-lapse)} °C ogni 100 m`;
     const sum = el('div', { className: 'sum' });
-    sum.innerHTML = `<b>${n} stazioni</b> da ${pts[0].h} a ${pts[n - 1].h} m (dislivello ${Math.round(span)} m) · <b>Temperatura con la quota:</b> ${lapseTxt}, ${kind} · <b>Zero termico:</b> ${z0txt}` +
+    sum.innerHTML = `<b>${n} stazioni</b> (una per isobara, scelte tra ${profAllN} entro ${$('profR').value} km) da ${pts[0].h} a ${pts[n - 1].h} m (dislivello ${Math.round(span)} m) · <b>Temperatura con la quota:</b> ${lapseTxt}, ${kind} · <b>Zero termico:</b> ${z0txt}` +
       (invBest ? ` · <b>Inversione:</b> +${fmtN(invBest[1].t - invBest[0].t)} °C tra ${Math.round(invBest[0].h)} e ${Math.round(invBest[1].h)} m` : '') +
       (mod ? ` · Modello: ore ${new Date(mod.time).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}` + (mod.lev.find(o => o.p === 850) ? `, 850 hPa ${fmtN(mod.lev.find(o => o.p === 850).t)}°` : '') + (mod.lev.find(o => o.p === 500) ? `, 500 hPa ${fmtN(mod.lev.find(o => o.p === 500).t)}°` : '') : profModel && profModel.err ? ' · Modello non disponibile' : !profModel ? ' · Modello in caricamento…' : '');
     box.append(sum);
   }
   if (!pts.length) return;
   const det = el('details', {}, [el('summary', { textContent: 'Elenco delle ' + pts.length + ' stazioni' })]), tb = el('table'), hd = el('tr');
-  ['Stazione', 'Quota', 'Distanza', 'T', 'Td', 'UR', 'Pressione'].forEach(t => hd.append(el('th', { textContent: t }))); tb.append(hd);
-  pts.slice().reverse().forEach(o => { const tr = el('tr'); [o.name, o.h + ' m', o.d.toFixed(1).replace('.', ',') + ' km', fmtN(o.t) + '°', o.td == null ? '–' : fmtN(o.td) + '°', o.u == null ? '–' : Math.round(o.u) + '%', Math.round(o.p) + ' hPa'].forEach(t => tr.append(el('td', { textContent: t }))); tb.append(tr); });
+  ['Stazione', 'Isobara', 'Quota', 'Distanza', 'T', 'Td', 'UR', 'Pressione'].forEach(t => hd.append(el('th', { textContent: t }))); tb.append(hd);
+  pts.slice().reverse().forEach(o => { const tr = el('tr'); [o.name + (o.start ? ' ★' : ''), o.lev ? o.lev + ' hPa' : '–', o.h + ' m', o.d.toFixed(1).replace('.', ',') + ' km', fmtN(o.t) + '°', o.td == null ? '–' : fmtN(o.td) + '°', o.u == null ? '–' : Math.round(o.u) + '%', Math.round(o.p) + ' hPa'].forEach(t => tr.append(el('td', { textContent: t }))); tb.append(tr); });
   det.append(tb); box.append(det);
 }
 $('profTabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; profKind = b.dataset.k; profDraw(); });
