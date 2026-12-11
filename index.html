@@ -4527,6 +4527,7 @@ function profStations(){
 let profAllN = 0;
 async function openProf(ll, name){
   profLL = L.latLng(ll); profName = name || ''; profModel = null;
+  $('profTop').value = '700';                          // ogni apertura riparte da 700 hPa
   $('profBox').hidden = false; openFly(null); map.closePopup();
   $('profT').textContent = 'Profilo verticale – ' + (profName || profLL.lat.toFixed(2) + ', ' + profLL.lng.toFixed(2));
   profDraw();
