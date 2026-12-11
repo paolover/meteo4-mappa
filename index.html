@@ -4509,14 +4509,14 @@ function profDraw(){
   const W = wrap.clientWidth - 8, H = Math.max(300, Math.min(560, wrap.clientHeight - 12)), dpr = window.devicePixelRatio || 1;
   cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.font = '11px system-ui, sans-serif';
-  const L0 = 44, R0 = 12, T0 = 14, B0 = 28, pw = W - L0 - R0, ph = H - T0 - B0;
+  const L0 = 44, R0 = 12, T0 = 14, B0 = profKind === 'skew' ? 46 : 28, pw = W - L0 - R0, ph = H - T0 - B0;
   const hit = [];
   if (profKind === 'skew'){
     // Skew-T log-P: isobare orizzontali in scala logaritmica, isoterme inclinate a 45° (1 px in alto = 1 px a destra)
     const pTop = +$('profTop').value, pBot = Math.max(1050, ...pts.map(o => o.p + 5));
     const BR = 46;                                   // colonna a destra per le barbe del vento
     const pw2 = pw - BR;
-    const yP = p => T0 + Math.log(pBot / p) / Math.log(pBot / pTop) * ph;
+    const yP = p => T0 + ph - Math.log(pBot / p) / Math.log(pBot / pTop) * ph;   // 1000 hPa in basso, scala logaritmica
     const dy = p => yP(pBot) - yP(p);
     // scala orizzontale (px per °C) e origine: si adattano ai dati, con un intervallo minimo di 40 °C alla base
     const dat = [...pts.flatMap(o => [[o.t, o.p], [o.td, o.p]]), ...(mod ? mod.lev.filter(o => o.p >= pTop).flatMap(o => [[o.t, o.p], [o.td, o.p]]) : [])].filter(q => q[0] != null);
@@ -4583,11 +4583,11 @@ function profDraw(){
     // barbe del vento del modello (nodi) nella colonna di destra
     const bx = L0 + pw2 + BR / 2;
     g.fillStyle = '#37474f'; g.font = '9px system-ui, sans-serif'; g.fillText('vento', bx, T0 - 3); g.fillText('(nodi)', bx, T0 + ph + 13);
-    if (mod) mod.lev.filter(o => o.ws != null && o.wd != null && o.p >= pTop && o.p <= pBot).forEach(o => windBarb(g, bx, yP(o.p), o.ws, o.wd));
+    let lastY = Infinity;
+    if (mod) mod.lev.filter(o => o.ws != null && o.wd != null && o.p >= pTop && o.p <= pBot).sort((a, b) => b.p - a.p).forEach(o => { const y = yP(o.p); if (lastY - y < 18) return; lastY = y; windBarb(g, bx, y, o.ws, o.wd); });
     // legenda
     const leg = [['#b71c1c', 'temperatura', []], ['#1b5e20', 'dew point', []], ['#c62828', 'modello', [6, 4]], ['rgba(191,110,40,.8)', 'adiab. secca', []], ['rgba(46,125,50,.8)', 'adiab. umida', [7, 4]], ['rgba(106,27,154,.8)', 'mescolanza g/kg', [3, 3]]];
-    let lx = L0 + 6; const ly = T0 + 10; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left';
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(L0 + 1, T0 + 1, Math.min(pw2 - 2, leg.reduce((a, l) => a + g.measureText(l[1]).width + 30, 4)), 16);
+    let lx = L0 + 2; const ly = T0 + ph + 32; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left';
     leg.forEach(([c, t, d]) => { g.strokeStyle = c; g.lineWidth = 2; g.setLineDash(d); g.beginPath(); g.moveTo(lx, ly - 3); g.lineTo(lx + 16, ly - 3); g.stroke(); g.setLineDash([]); g.fillStyle = '#37474f'; g.fillText(t, lx + 19, ly); lx += g.measureText(t).width + 30; });
   } else {
     // temperatura (x) e quota (y)
