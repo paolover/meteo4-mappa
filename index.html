@@ -107,7 +107,9 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .frcap{margin:6px 2px 0;font-size:11px;color:var(--muted)}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
-.profinfo{font-size:12px;max-height:30%;overflow:auto;margin-top:6px}
+.profinfo{font-size:12px;flex:0 0 auto;max-height:24%;overflow:auto;margin-top:6px}
+#profBox{height:min(760px,calc(100vh - var(--top) - 20px))}#profWrap{flex:1 1 auto;min-height:300px;overflow:hidden}
+.profinfo details summary{cursor:pointer;color:var(--muted);margin:2px 0}
 .profinfo table{border-collapse:collapse;width:100%}.profinfo td,.profinfo th{padding:2px 6px;text-align:right;border-bottom:1px solid var(--line,#e3e8eb)}.profinfo td:first-child,.profinfo th:first-child{text-align:left}
 .profinfo .sum{margin:0 0 6px;line-height:1.5}.profmod{font-size:12px;display:inline-flex;gap:4px;align-items:center;margin-left:4px}
 #profTabs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#profTabs select{max-width:180px}
@@ -720,7 +722,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2 id="profT">Profilo verticale</h2><button class="x" type="button" id="profClose" aria-label="Chiudi">✕</button></header>
   <div class="frtabs" id="profTabs"><button type="button" data-k="skew" class="on">Skew-T</button><button type="button" data-k="alt">Temperatura e quota</button>
     <select id="profR" class="stin" aria-label="Raggio"><option value="10">entro 10 km</option><option value="15" selected>entro 15 km</option><option value="25">entro 25 km</option><option value="40">entro 40 km</option></select>
-    <select id="profTop" class="stin" aria-label="Altezza del diagramma"><option value="700">fino a 700 hPa (~3000 m)</option><option value="500" selected>fino a 500 hPa (~5500 m)</option><option value="200">fino a 200 hPa (~12 km)</option></select>
+    <select id="profTop" class="stin" aria-label="Altezza del diagramma"><option value="700" selected>fino a 700 hPa (~3000 m)</option><option value="500">fino a 500 hPa (~5500 m)</option><option value="200">fino a 200 hPa (~12 km)</option></select>
     <label class="profmod"><input type="checkbox" id="profMod" checked> modello</label></div>
   <div class="enswrap" id="profWrap"></div>
   <div class="profinfo" id="profInfo"></div>
@@ -4448,6 +4450,12 @@ const tdOf = (t, u) => { if (t == null || u == null || u <= 0) return null; cons
 // pressione alla quota della stazione dalla pressione al livello del mare (o atmosfera standard)
 const pAt = (h, prSea, t) => prSea != null ? prSea * Math.pow(1 - 0.0065 * h / ((t != null ? t : 15) + 0.0065 * h + 273.15), 5.257) : 1013.25 * Math.pow(1 - 2.25577e-5 * h, 5.25588);
 const distKm = (a, b) => map.distance(a, b) / 1000;
+// mediana delle stazioni per fasce di 100 m di quota: la linea del profilo
+function profBins(pts){
+  const b = {}; pts.forEach(o => { const k = Math.floor(o.h / 100); (b[k] = b[k] || []).push(o); });
+  return Object.keys(b).map(Number).sort((a, c) => a - c).map(k => { const a = b[k], tds = a.map(o => o.td).filter(v => v != null);
+    return { h: median(a.map(o => o.h)), t: median(a.map(o => o.t)), td: tds.length ? median(tds) : null, p: median(a.map(o => o.p)), n: a.length }; });
+}
 function profStations(){
   const R = +$('profR').value, bad = new Set(PARAM_QC.T);
   const list = stations.filter(x => !x.off && num(x.st.T) != null && num(x.st.Altezza) != null && !(x.qc && [...x.qc].some(c => bad.has(c))))
@@ -4495,15 +4503,15 @@ function profDraw(){
   if (profKind === 'skew'){
     const pBot = Math.max(1050, ...pts.map(o => o.p + 5)), pTop = +$('profTop').value;
     const temps = [...pts.flatMap(o => [o.t, o.td]), ...(mod ? mod.lev.filter(o => o.p >= pTop).flatMap(o => [o.t, o.td]) : [])].filter(v => v != null);
-    const tHi = Math.ceil(((temps.length ? Math.max(...temps) : 20) + 8) / 10) * 10;
-    const tLo = tHi - (pTop <= 300 ? 90 : pTop <= 500 ? 70 : 50);
+    const tHi = Math.ceil(((temps.length ? Math.max(...pts.map(o => o.t), 0) : 20) + 6) / 5) * 5;
+    const tLo = tHi - (pTop <= 300 ? 90 : pTop <= 500 ? 60 : 45);
     const yP = p => T0 + Math.log(pBot / p) / Math.log(pBot / pTop) * ph;
-    const xT = (t, p) => L0 + (t - tLo) / (tHi - tLo) * pw + (yP(pBot) - yP(p)) * 0.9;   // isoterme inclinate di circa 45°
+    const xT = (t, p) => L0 + (t - tLo) / (tHi - tLo) * pw + (yP(pBot) - yP(p)) / ph * pw * 0.55;   // isoterme inclinate
     g.save(); g.beginPath(); g.rect(L0, T0, pw, ph); g.clip();
     const curve = (f, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let on = false;
       for (let p = pBot; p >= pTop - 1; p -= 5){ const t = f(p); if (t == null){ on = false; continue; } const x = xT(t, p), y = yP(p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } g.stroke(); g.setLineDash([]); };
     // isoterme
-    for (let t = tLo - 100; t <= tHi; t += 10){ g.strokeStyle = t === 0 ? '#1565c0' : '#d6dde2'; g.lineWidth = t === 0 ? 1.4 : 1; g.beginPath(); g.moveTo(xT(t, pBot), yP(pBot)); g.lineTo(xT(t, pTop), yP(pTop)); g.stroke(); }
+    for (let t = Math.floor((tLo - 100) / 10) * 10; t <= tHi; t += 10){ g.strokeStyle = t === 0 ? '#1565c0' : '#d6dde2'; g.lineWidth = t === 0 ? 1.4 : 1; g.beginPath(); g.moveTo(xT(t, pBot), yP(pBot)); g.lineTo(xT(t, pTop), yP(pTop)); g.stroke(); }
     // adiabatiche secche
     for (let th = 250; th <= 450; th += 10) curve(p => th * Math.pow(p / 1000, 0.2857) - 273.15, 'rgba(205,130,60,.35)', 1);
     // adiabatiche umide (pseudo)
@@ -4527,16 +4535,17 @@ function profDraw(){
         lv.forEach(o => { if (o[k] == null || o.p < pTop - 50) return; const x = xT(o[k], o.p), y = yP(o.p); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }); g.stroke(); g.setLineDash([]); });
     }
     // stazioni
-    [['td', '#2e7d32'], ['t', '#d32f2f']].forEach(([k, c]) => {
-      const s = pts.filter(o => o[k] != null);
-      g.strokeStyle = c; g.lineWidth = 2.2; g.beginPath(); s.forEach((o, i) => { const x = xT(o[k], o.p), y = yP(o.p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-      s.forEach(o => { const x = xT(o[k], o.p), y = yP(o.p); g.fillStyle = c; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); hit.push({ x, y, o }); });
+    const bins = profBins(pts);
+    [['td', '#2e7d32', 'rgba(46,125,50,.45)'], ['t', '#d32f2f', 'rgba(211,47,47,.45)']].forEach(([k, c, cl]) => {
+      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k], o.p), y = yP(o.p); g.fillStyle = cl; g.beginPath(); g.arc(x, y, 2.8, 0, 7); g.fill(); hit.push({ x, y, o }); });
+      const s = bins.filter(o => o[k] != null);
+      g.strokeStyle = c; g.lineWidth = 2.4; g.beginPath(); s.forEach((o, i) => { const x = xT(o[k], o.p), y = yP(o.p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     });
     g.restore();
     // assi
     g.fillStyle = '#5b6670'; g.textAlign = 'right';
     [1000, 925, 850, 800, 700, 600, 500, 400, 300, 250, 200].filter(p => p <= pBot && p >= pTop).forEach(p => { const y = yP(p); g.strokeStyle = '#cfd8dc'; g.beginPath(); g.moveTo(L0, y); g.lineTo(L0 + pw, y); g.stroke(); g.fillText(String(p), L0 - 4, y + 4); });
-    g.textAlign = 'center'; for (let t = tLo; t <= tHi; t += 10) g.fillText(t + '°', L0 + (t - tLo) / (tHi - tLo) * pw, T0 + ph + 14);
+    g.textAlign = 'center'; for (let t = Math.ceil(tLo / 10) * 10; t <= tHi; t += 10) g.fillText(t + '°', L0 + (t - tLo) / (tHi - tLo) * pw, T0 + ph + 14);
     g.textAlign = 'left'; g.fillText('hPa', 4, T0 + 8);
   } else {
     // temperatura (x) e quota (y)
@@ -4553,10 +4562,11 @@ function profDraw(){
     // gradiente dell'atmosfera standard (-0,65 °C/100 m) dalla stazione più bassa
     if (pts.length){ const b = pts[0]; g.strokeStyle = 'rgba(0,0,0,.35)'; g.setLineDash([2, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(xT(b.t), yH(b.h)); g.lineTo(xT(b.t - 0.0065 * (hTop - b.h)), yH(hTop)); g.stroke(); g.setLineDash([]); }
     if (ml.length) [['t', '#c62828'], ['td', '#2e7d32']].forEach(([k, c]) => { g.strokeStyle = c; g.lineWidth = 1.6; g.setLineDash([6, 4]); g.beginPath(); ml.slice().sort((a, b) => a.z - b.z).forEach((o, i) => { const x = xT(o[k]), y = yH(o.z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]); });
-    [['td', '#2e7d32'], ['t', '#d32f2f']].forEach(([k, c]) => {
-      const s = pts.filter(o => o[k] != null);
-      g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); s.forEach((o, i) => { i ? g.lineTo(xT(o[k]), yH(o.h)) : g.moveTo(xT(o[k]), yH(o.h)); }); g.stroke();
-      s.forEach(o => { const x = xT(o[k]), y = yH(o.h); g.fillStyle = c; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); hit.push({ x, y, o }); });
+    const bins = profBins(pts);
+    [['td', '#2e7d32', 'rgba(46,125,50,.45)'], ['t', '#d32f2f', 'rgba(211,47,47,.45)']].forEach(([k, c, cl]) => {
+      pts.filter(o => o[k] != null).forEach(o => { const x = xT(o[k]), y = yH(o.h); g.fillStyle = cl; g.beginPath(); g.arc(x, y, 2.8, 0, 7); g.fill(); hit.push({ x, y, o }); });
+      const s = bins.filter(o => o[k] != null);
+      g.strokeStyle = c; g.lineWidth = 2.2; g.beginPath(); s.forEach((o, i) => { i ? g.lineTo(xT(o[k]), yH(o.h)) : g.moveTo(xT(o[k]), yH(o.h)); }); g.stroke();
     });
     g.restore();
   }
@@ -4578,32 +4588,39 @@ function profInfo(pts, mod, span){
   if (pts.length < 2 || span < 150){
     box.append(el('p', { className: 'sum', textContent: `Servono almeno due stazioni con almeno 150 m di dislivello: entro ${$('profR').value} km ne ${pts.length === 1 ? 'ho trovata una' : 'ho trovate ' + pts.length}${pts.length >= 2 ? ' (dislivello ' + Math.round(span) + ' m)' : ''}. Prova un raggio più grande.` }));
   } else {
-    // gradiente termico per regressione lineare T ~ quota
-    const n = pts.length, mh = pts.reduce((a, o) => a + o.h, 0) / n, mt = pts.reduce((a, o) => a + o.t, 0) / n;
-    const b = pts.reduce((a, o) => a + (o.h - mh) * (o.t - mt), 0) / pts.reduce((a, o) => a + (o.h - mh) ** 2, 0);
+    // gradiente termico: regressione lineare sulle mediane per fasce di 100 m
+    const bins = profBins(pts), n = pts.length, nb = bins.length;
+    const mh = bins.reduce((a, o) => a + o.h, 0) / nb, mt = bins.reduce((a, o) => a + o.t, 0) / nb;
+    const b = nb > 1 ? bins.reduce((a, o) => a + (o.h - mh) * (o.t - mt), 0) / bins.reduce((a, o) => a + (o.h - mh) ** 2, 0) : 0;
     const lapse = -b * 100;
-    // quota dello zero termico: primo attraversamento tra stazioni consecutive, altrimenti dalla regressione
-    let z0 = null; for (let i = 1; i < n; i++){ const a = pts[i - 1], c = pts[i]; if ((a.t > 0) !== (c.t > 0) && c.h > a.h){ z0 = a.h + (0 - a.t) * (c.h - a.h) / (c.t - a.t); break; } }
+    // zero termico: il passaggio più alto da sopra zero (sotto) a sotto zero (sopra); se tutto è sopra zero, stima con -0,65 °C/100 m dalla fascia più alta
+    let z0 = null, zCold = null;
+    for (let i = 1; i < nb; i++){ const a = bins[i - 1], c = bins[i];
+      if (a.t > 0 && c.t <= 0) z0 = a.h + (a.t) * (c.h - a.h) / (a.t - c.t);
+      if (a.t <= 0 && c.t > 0 && zCold == null) zCold = a.h + (0 - a.t) * (c.h - a.h) / (c.t - a.t); }
+    const top = bins[nb - 1];
     let z0txt;
-    if (z0 != null) z0txt = 'circa ' + Math.round(z0 / 50) * 50 + ' m (tra le stazioni)';
-    else if (b < 0 && pts[n - 1].t > 0){ const z = mh + (0 - mt) / b; z0txt = z > 6000 ? 'oltre 6000 m' : 'circa ' + Math.round(z / 50) * 50 + ' m (stimato)'; }
-    else if (pts[0].t <= 0) z0txt = 'sotto la stazione più bassa (' + pts[0].h + ' m)';
-    else z0txt = 'non stimabile';
-    // inversioni: la temperatura sale con la quota tra stazioni con almeno 100 m di differenza
-    const inv = []; for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++){ const a = pts[i], c = pts[k]; if (c.h - a.h >= 100 && c.t - a.t >= 1.0){ inv.push([a, c]); } }
+    if (z0 != null) z0txt = 'circa ' + Math.round(z0 / 50) * 50 + ' m';
+    else if (top.t > 0){ const z = top.h + top.t / 0.0065; z0txt = z > 5000 ? 'oltre 5000 m' : 'circa ' + Math.round(z / 50) * 50 + ' m (stimato oltre le stazioni)'; }
+    else if (zCold == null) z0txt = 'sotto la stazione più bassa (' + pts[0].h + ' m)';
+    else z0txt = '–';
+    if (zCold != null && (z0 == null || zCold < z0)) z0txt += ` · aria sotto zero nei fondovalle fino a circa ${Math.round(zCold / 50) * 50} m`;
+    // inversioni: la temperatura mediana sale con la quota tra fasce con almeno 100 m di differenza
+    const inv = []; for (let i = 0; i < nb; i++) for (let k = i + 1; k < nb; k++){ const a = bins[i], c = bins[k]; if (c.h - a.h >= 100 && c.t - a.t >= 1.0) inv.push([a, c]); }
     const invBest = inv.sort((x, y) => (y[1].t - y[0].t) - (x[1].t - x[0].t))[0];
     const kind = lapse >= 0.9 ? 'molto instabile (quasi adiabatico secco)' : lapse >= 0.6 ? 'normale' : lapse >= 0.3 ? 'stabile' : lapse >= 0 ? 'molto stabile (quasi isotermo)' : 'inversione termica';
+    const lapseTxt = lapse >= 0 ? `scende di ${fmtN(lapse)} °C ogni 100 m` : `sale di ${fmtN(-lapse)} °C ogni 100 m`;
     const sum = el('div', { className: 'sum' });
-    sum.innerHTML = `<b>${n} stazioni</b> da ${pts[0].h} a ${pts[n - 1].h} m (dislivello ${Math.round(span)} m) · <b>Gradiente:</b> ${fmtN(lapse)} °C ogni 100 m, ${kind} · <b>Zero termico:</b> ${z0txt}` +
-      (invBest ? ` · <b>Inversione:</b> +${fmtN(invBest[1].t - invBest[0].t)} °C da ${invBest[0].name} (${invBest[0].h} m) a ${invBest[1].name} (${invBest[1].h} m)` : '') +
+    sum.innerHTML = `<b>${n} stazioni</b> da ${pts[0].h} a ${pts[n - 1].h} m (dislivello ${Math.round(span)} m) · <b>Temperatura con la quota:</b> ${lapseTxt}, ${kind} · <b>Zero termico:</b> ${z0txt}` +
+      (invBest ? ` · <b>Inversione:</b> +${fmtN(invBest[1].t - invBest[0].t)} °C tra ${Math.round(invBest[0].h)} e ${Math.round(invBest[1].h)} m` : '') +
       (mod ? ` · Modello: ore ${new Date(mod.time).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}` + (mod.lev.find(o => o.p === 850) ? `, 850 hPa ${fmtN(mod.lev.find(o => o.p === 850).t)}°` : '') + (mod.lev.find(o => o.p === 500) ? `, 500 hPa ${fmtN(mod.lev.find(o => o.p === 500).t)}°` : '') : profModel && profModel.err ? ' · Modello non disponibile' : !profModel ? ' · Modello in caricamento…' : '');
     box.append(sum);
   }
   if (!pts.length) return;
-  const tb = el('table'), hd = el('tr');
+  const det = el('details', {}, [el('summary', { textContent: 'Elenco delle ' + pts.length + ' stazioni' })]), tb = el('table'), hd = el('tr');
   ['Stazione', 'Quota', 'Distanza', 'T', 'Td', 'UR', 'Pressione'].forEach(t => hd.append(el('th', { textContent: t }))); tb.append(hd);
   pts.slice().reverse().forEach(o => { const tr = el('tr'); [o.name, o.h + ' m', o.d.toFixed(1).replace('.', ',') + ' km', fmtN(o.t) + '°', o.td == null ? '–' : fmtN(o.td) + '°', o.u == null ? '–' : Math.round(o.u) + '%', Math.round(o.p) + ' hPa'].forEach(t => tr.append(el('td', { textContent: t }))); tb.append(tr); });
-  box.append(tb);
+  det.append(tb); box.append(det);
 }
 $('profTabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; profKind = b.dataset.k; profDraw(); });
 ['profR', 'profTop', 'profMod'].forEach(id => $(id).addEventListener('change', profDraw));
