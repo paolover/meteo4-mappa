@@ -4584,7 +4584,7 @@ function profDraw(){
     const bx = L0 + pw2 + BR / 2;
     g.fillStyle = '#37474f'; g.font = '9px system-ui, sans-serif'; g.fillText('vento', bx, T0 - 3); g.fillText('(nodi)', bx, T0 + ph + 13);
     let lastY = Infinity;
-    if (mod) mod.lev.filter(o => o.ws != null && o.wd != null && o.p >= pTop && o.p <= pBot).sort((a, b) => b.p - a.p).forEach(o => { const y = yP(o.p); if (lastY - y < 18) return; lastY = y; windBarb(g, bx, y, o.ws, o.wd); });
+    if (mod) mod.lev.filter(o => o.ws != null && o.wd != null && o.p >= pTop && o.p <= pBot).sort((a, b) => b.p - a.p).forEach(o => { const y = yP(o.p); if (lastY - y < 18 || y < T0 + 14) return; lastY = y; windBarb(g, bx, y, o.ws, o.wd); });
     // legenda
     const leg = [['#b71c1c', 'temperatura', []], ['#1b5e20', 'dew point', []], ['#c62828', 'modello', [6, 4]], ['rgba(191,110,40,.8)', 'adiab. secca', []], ['rgba(46,125,50,.8)', 'adiab. umida', [7, 4]], ['rgba(106,27,154,.8)', 'mescolanza g/kg', [3, 3]]];
     let lx = L0 + 2; const ly = T0 + ph + 32; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left';
