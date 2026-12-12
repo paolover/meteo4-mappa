@@ -458,11 +458,12 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="histrow"><input type="date" id="histDate" aria-label="Data"><button class="play" id="histGo" type="button">Mostra</button></div>
   <div id="histParamList" role="radiogroup"></div>
   <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima ci sono per ieri e per i giorni già archiviati dall'app.</p>
+  <button class="play wide" id="tbTodayBtn" type="button">🕒 Rivedi oggi: radar, satellite e fulmini ora per ora</button>
   <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
   <p class="note">Con una data scelta, in alto compare la barra dell'orario: sposta radar, satellite e fulmini all'ora voluta (anche in animazione) dove esiste un archivio. Radar della Protezione Civile: ultimi 14 giorni. Radar tedesco DWD: ultimi 3-4 giorni. Radar USA: dal 2011 (archivio Iowa State University). Satellite Meteosat: da settembre 2024. Fulmini MTG (Europa): da giugno 2025. ARPAV, Radarmeteo, RainViewer e Canada non hanno archivio. I valori delle stazioni restano quelli del giorno.</p>
 </section>
 <div class="timebar" id="timeBar" hidden aria-label="Orario per radar, satellite e fulmini">
-  <div class="tbrow"><button type="button" id="tbPrev" aria-label="5 minuti prima">◀</button><input type="range" id="tbRange" min="0" max="287" step="1" aria-label="Orario"><button type="button" id="tbNext" aria-label="5 minuti dopo">▶</button><b id="tbLbl">12:00</b><button type="button" id="tbPlay">▶ Anima</button></div>
+  <div class="tbrow"><button type="button" id="tbPrev" aria-label="5 minuti prima">◀</button><input type="range" id="tbRange" min="0" max="287" step="1" aria-label="Orario"><button type="button" id="tbNext" aria-label="5 minuti dopo">▶</button><b id="tbLbl">12:00</b><button type="button" id="tbPlay">▶ Anima</button><button type="button" id="tbClose" aria-label="Chiudi la barra e torna al tempo reale" title="Torna al tempo reale" hidden>✕</button></div>
   <small id="tbInfo">Accendi radar, satellite o fulmini per vederli all'ora scelta.</small>
 </div>
 
@@ -493,6 +494,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <input type="range" id="opacity" min="20" max="100" step="5" value="70" aria-label="Opacità del radar">
   <p class="note" id="radarTime">—</p>
   <div id="radarAnim" style="display:none"><button class="play" id="radarPlay" type="button">▶ Animazione</button></div>
+  <button class="play wide" id="tbTodayBtn2" type="button" style="margin-top:6px">🕒 Rivedi oggi con satellite e fulmini</button>
   <hr>
   <h3>Radar Windy</h3>
   <button class="play" id="btnWindyRadar" type="button" style="width:100%">Apri il radar Windy</button>
@@ -3253,14 +3255,15 @@ async function loadHistVisible(){
 }
 /* barra dell'orario: un giorno a passi di 5 minuti (ora locale) per radar, satellite e fulmini d'archivio */
 let tbTimer = 0, tbPlayTimer = 0;
-const tbDayStart = () => { const [y, m, d] = hist.d.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+let tbDay = null;                 // giorno della barra: quello di "Dati per data" oppure oggi
+const tbDayStart = () => { const [y, m, d] = (tbDay || hist.d).split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
 function tbInfo(){
   if (!histT) return;
   const parts = [HIST_STATE.radar, HIST_STATE.sat, HIST_STATE.light].filter(Boolean);
   $('tbInfo').textContent = parts.length ? parts.join(' · ') : 'Accendi radar, satellite o fulmini per vederli all\'ora scelta.';
 }
 function tbApply(now){
-  if (!hist) return;
+  if (!hist && !tbDay) return;
   histT = tbDayStart() + (+$('tbRange').value) * 3e5;
   if (histT > Date.now() - 6e5) histT = at5(Date.now() - 6e5);
   $('tbLbl').textContent = hhmm(histT);
@@ -3268,14 +3271,23 @@ function tbApply(now){
   const go = () => { if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); tbInfo(); };
   if (now) go(); else tbTimer = setTimeout(go, 350);
 }
-function tbStart(d){
+function tbStart(d, today){
   stopAnim(); tbPlayStop();
-  $('timeBar').hidden = false; $('tbRange').value = 144;          // mezzogiorno
+  tbDay = d; if (hist) hist.d = d;
+  $('timeBar').hidden = false; $('tbClose').hidden = !today;
+  // oggi: si parte da 3 ore fa (l'animazione arriva fino all'ultima immagine); un giorno passato: da mezzogiorno
+  $('tbRange').value = today ? Math.max(0, Math.floor((Date.now() - tbDayStart()) / 3e5) - 36) : 144;
   HIST_STATE.radar = HIST_STATE.sat = HIST_STATE.light = '';
-  hist.d = d; tbApply(true);
+  tbApply(true);
+}
+// barra dell'orario per la giornata di oggi, senza lasciare il tempo reale per le stazioni
+function tbToday(){
+  if (hist) stopHist();
+  tbStart(isoDay(Date.now()), true);
+  if (!radarKind && !satKind && !lightKind) $('tbInfo').textContent = 'Accendi radar, satellite o fulmini per rivederli nelle ore di oggi.';
 }
 function tbStop(){
-  tbPlayStop(); $('timeBar').hidden = true;
+  tbPlayStop(); $('timeBar').hidden = true; tbDay = null;
   const was = histT; histT = null;
   if (was){ if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); }
 }
@@ -3285,11 +3297,14 @@ function tbPlayStop(){ clearInterval(tbPlayTimer); tbPlayTimer = 0; $('tbPlay').
   r.addEventListener('input', () => tbApply(false));
   $('tbPrev').addEventListener('click', () => { r.value = Math.max(0, +r.value - 1); tbApply(true); });
   $('tbNext').addEventListener('click', () => { r.value = Math.min(287, +r.value + 1); tbApply(true); });
+  $('tbClose').addEventListener('click', () => tbStop());
   $('tbPlay').addEventListener('click', () => {
     if (tbPlayTimer) return tbPlayStop();
+    // oggi: se si è già all'ultima immagine, l'animazione riparte da 3 ore prima
+    if (tbDay && !hist && histT && histT >= Date.now() - 6e5 - 3e5){ r.value = Math.max(0, +r.value - 36); tbApply(true); }
     $('tbPlay').textContent = '■ Ferma'; $('tbPlay').classList.add('on');
     tbPlayTimer = setInterval(() => {
-      if (!hist || +r.value >= 287 || (histT && histT >= Date.now() - 6e5)) return tbPlayStop();
+      if ((!hist && !tbDay) || +r.value >= 287 || (histT && histT >= Date.now() - 6e5)) return tbPlayStop();
       r.value = +r.value + 1; tbApply(true);
     }, 1600);
   });
@@ -3306,6 +3321,7 @@ function stopHist(){
   $('histGo').addEventListener('click', () => { if (inp.value && inp.value <= yest) loadHist(inp.value); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('histGo').click(); });
   $('histOff').addEventListener('click', () => { openFly(null); stopHist(); });
+  ['tbTodayBtn', 'tbTodayBtn2'].forEach(id => $(id).addEventListener('click', () => { openFly(null); tbToday(); }));
   HPARAMS.forEach(p => {
     const i = el('input', { type: 'radio', name: 'hparam', value: p.k, checked: p.k === hparam });
     i.addEventListener('change', () => { hparam = p.k; store.set('hparam', hparam); redraw(); drawLegend(); });
@@ -4537,13 +4553,16 @@ async function precRedraw(){
     const tw = c.Tw != null ? c.Tw : wetBulb(c.T, c.UR);
     const radarWet = echo != null && echo >= 30 && ((c.UR != null && c.UR >= 85) || (tw != null && tw <= 1 && c.UR != null && c.UR >= 70));
     const metarP = /(?:^|\s)[-+]?(?:VC)?(?:TS|SH|FZ|BL)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)/.test(c.metar) && !/(?:^|\s)VC(?:SH|TS)\b/.test(c.metar.replace(/(?:^|\s)[-+]?(?:TS|SH)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)\S*/g, ''));
-    const gauge = c.rr != null && c.rr > 0 && (c.UR == null || c.UR >= 65 || (echo != null && echo >= 30));
+    // pluviometro: vale con eco radar; senza eco (radar presente) solo con aria satura, cioè pioviggine o nebbia che il radar non vede
+    const gaugeRaw = c.rr != null && c.rr > 0;
+    const gauge = gaugeRaw && ((echo != null && echo >= 30) || (echo == null && (c.UR == null || c.UR >= 75)) || (c.UR != null && c.UR >= 92));
+    const gaugeOnly = gauge && !(echo != null && echo >= 30);
     if (!metarP && !gauge && !radarWet) continue;
     const p = precipKind({ rr: gauge ? c.rr : 0, T: c.T, DP: c.DP, UR: c.UR, Tw: c.Tw, metar: c.metar, metarRain: metarP, dbz: null, mmh: radarWet ? (echo >= 120 ? 5 : echo >= 70 ? 1.5 : 0.3) : null, storm: /(?:^|\s)[-+]?TS/.test(c.metar) });
     if (!p) continue;
     const src = [metarP ? 'METAR' : '', gauge ? 'pluviometro ' + fmtN(c.rr) + ' mm/h' : '', echo != null && echo >= 30 ? 'radar' : ''].filter(Boolean);
     const ts = /(?:^|\s)[-+]?TS/.test(c.metar);
-    out.push({ c, p, src, ts, prob: !metarP && !gauge });
+    out.push({ c, p, src, ts, prob: !metarP && (!gauge || (gaugeOnly && echo != null)) });
   }
   if (gen !== precGen) return;
   precLayer.clearLayers();
@@ -4555,7 +4574,7 @@ async function precRedraw(){
       .bindTooltip(`<b>${c.name}</b> · ${c.net}<br>${txt}<br><small>da: ${src.join(', ')}</small>`, { direction: 'top', offset: [0, -28] }).addTo(precLayer);
   });
   const nets = ['Meteo4', ...Object.keys(netOn).filter(k => netOn[k]).map(k => NETS[k].name)].join(', ');
-  const t = `${out.length} stazioni con precipitazioni in corso nella zona visibile, su ${cand.length} con dati recenti (${nets})` + (rvTime ? ` · radar delle ${hhmm(rvTime)}` : '') + '. Bordo tratteggiato: solo dal radar con aria quasi satura (probabile).';
+  const t = `${out.length} stazioni con precipitazioni in corso nella zona visibile, su ${cand.length} con dati recenti (${nets})` + (rvTime ? ` · radar delle ${hhmm(rvTime)}` : '') + '. Bordo tratteggiato: probabile (solo radar con aria quasi satura, o solo pluviometro con nebbia o pioviggine che il radar non vede).';
   $('precInfo').textContent = t; $('precInfo2').textContent = t;
 }
 function setPrec(on){
