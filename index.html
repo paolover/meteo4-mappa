@@ -4316,29 +4316,49 @@ const MA_TYPE = { 1: 'Vento', 2: 'Neve e ghiaccio', 3: 'Temporali', 4: 'Nebbia',
 const MA_GEO = 'https://gis.geosphere.at/maps/rest/services/Hosted/MeteoAlarm_Gap_Analysis_2026_WFL1/FeatureServer/3/query';
 const maFeeds = new Map(), maShapes = new Map();
 let maLayer = null, maTimer = 0, maGen = 0;
+// sagome delle zone MeteoAlarm: prima dalla cache del browser (non cambiano), poi da GeoSphere a gruppi di 80, 4 richieste alla volta
+const MA_CACHE = 'ma-shapes-v1';
 async function maShapesFor(codes){
-  const need = codes.filter(c => !maShapes.has(c));
-  for (let i = 0; i < need.length; i += 60){
-    const part = need.slice(i, i + 60);
-    part.forEach(c => maShapes.set(c, null));
+  let need = codes.filter(c => !maShapes.has(c));
+  if (!need.length) return;
+  let cache = null; try { cache = await caches.open(MA_CACHE); } catch(e){}
+  if (cache){
+    await Promise.all(need.map(async c => { try { const r = await cache.match('/ma/' + c); if (r) maShapes.set(c, await r.json()); } catch(e){} }));
+    need = need.filter(c => !maShapes.has(c));
+  }
+  const parts = []; for (let i = 0; i < need.length; i += 80) parts.push(need.slice(i, i + 80));
+  parts.forEach(p => p.forEach(c => maShapes.set(c, null)));
+  let k = 0;
+  const worker = async () => { while (k < parts.length){ const part = parts[k++];
     const where = 'code IN (' + part.map(c => "'" + c.replace(/[^A-Z0-9]/gi, '') + "'").join(',') + ')';
     try {
       const j = await (await fetchT(MA_GEO + '?where=' + encodeURIComponent(where) + '&outFields=code,name&returnGeometry=true&maxAllowableOffset=0.01&geometryPrecision=3&outSR=4326&f=geojson', 30000)).json();
-      (j.features || []).forEach(f => maShapes.set(f.properties.code, f));
+      (j.features || []).forEach(f => { maShapes.set(f.properties.code, f); if (cache) cache.put('/ma/' + f.properties.code, new Response(JSON.stringify(f), { headers: { 'Content-Type': 'application/json' } })).catch(() => {}); });
     } catch (e) { part.forEach(c => maShapes.delete(c)); }
-  }
+  } };
+  await Promise.all(Array.from({ length: Math.min(4, parts.length) }, worker));
 }
+// i Paesi arrivano uno alla volta: la mappa si ridisegna man mano (un feed lento non blocca gli altri)
 async function maLoad(){
   const gen = ++maGen, base = proxyBase(); if (!base) return;
-  const b = map.getBounds().pad(0.2), types = $('maType').value === 'all' ? null : $('maType').value.split(',').map(Number);
+  const b = map.getBounds().pad(0.2);
   const list = Object.entries(MA_C).filter(([, z]) => L.latLngBounds([z[0], z[1]], [z[2], z[3]]).intersects(b)).map(([c]) => c);
   if (!list.length){ $('maInfo').textContent = 'Nessun Paese di MeteoAlarm in vista: sposta la mappa sull\'Europa.'; if (maLayer){ map.removeLayer(maLayer); maLayer = null; } return; }
-  $('maInfo').textContent = 'Caricamento…';
-  await Promise.all(list.map(async c => {
-    const f = maFeeds.get(c); if (f && Date.now() - f.at < 10 * 60e3) return;
-    try { const j = await (await fetchT(base + 'meteoalarm?c=' + c, 30000)).json(); if (j.w) maFeeds.set(c, { at: Date.now(), w: j.w }); } catch (e) {}
-  }));
+  let pending = 0, rT = 0, failed = [];
+  const schedule = () => { clearTimeout(rT); rT = setTimeout(() => maRender(gen, list, pending, failed), 250); };
+  const todo = list.filter(c => { const f = maFeeds.get(c); return !(f && Date.now() - f.at < 10 * 60e3); });
+  pending = todo.length;
+  if (!todo.length){ maRender(gen, list, 0, failed); return; }
+  $('maInfo').textContent = `Caricamento delle allerte: ${list.length - pending} di ${list.length} Paesi…`;
+  if (todo.length < list.length) schedule();                   // i Paesi già in memoria si disegnano subito
+  todo.forEach(c => fetchT(base + 'meteoalarm?c=' + c, 20000).then(r => r.json()).then(j => { if (j.w) maFeeds.set(c, { at: Date.now(), w: j.w }); else failed.push(c); })
+    .catch(() => failed.push(c)).finally(() => { pending--; if (gen === maGen) schedule(); }));
+}
+let maRenderGen = 0;
+async function maRender(gen, list, pending, failed){
   if (gen !== maGen || !$('maOn').checked) return;
+  const rg = ++maRenderGen;
+  const types = $('maType').value === 'all' ? null : $('maType').value.split(',').map(Number);
   const now = Date.now(), soon = now + 24 * 3600e3, byCode = new Map();
   for (const c of list) for (const w of (maFeeds.get(c) || {}).w || []){
     if (w.l < 2 || (types && !types.includes(w.t))) continue;
@@ -4347,7 +4367,7 @@ async function maLoad(){
     for (const code of w.c){ if (!byCode.has(code)) byCode.set(code, []); byCode.get(code).push(w); }
   }
   await maShapesFor([...byCode.keys()]);
-  if (gen !== maGen || !$('maOn').checked) return;
+  if (gen !== maGen || rg !== maRenderGen || !$('maOn').checked) return;
   const g = L.layerGroup(), fmt = t => new Date(t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const lv = { 2: 0, 3: 0, 4: 0 };
   // prima i livelli bassi, sopra i più gravi
@@ -4365,7 +4385,9 @@ async function maLoad(){
   if (maLayer) map.removeLayer(maLayer);
   maLayer = g.addTo(map);
   const tot = lv[2] + lv[3] + lv[4];
-  $('maInfo').textContent = tot ? `Zone in allerta: ${lv[4] ? lv[4] + ' rosse · ' : ''}${lv[3] ? lv[3] + ' arancioni · ' : ''}${lv[2]} gialle (tratteggiate quelle che iniziano più tardi)` : 'Nessuna allerta di questo tipo nei Paesi in vista.';
+  const busy = pending > 0 ? ` · caricamento: ${list.length - pending} di ${list.length} Paesi…` : '';
+  const ko = failed.length ? ` · MeteoAlarm non risponde per: ${failed.join(', ')} (si riprova tra 10 minuti)` : '';
+  $('maInfo').textContent = (tot ? `Zone in allerta: ${lv[4] ? lv[4] + ' rosse · ' : ''}${lv[3] ? lv[3] + ' arancioni · ' : ''}${lv[2]} gialle (tratteggiate quelle che iniziano più tardi)` : pending > 0 ? 'Caricamento delle allerte…' : 'Nessuna allerta di questo tipo nei Paesi in vista.') + busy + ko;
   tsLbl();
 }
 function setMa(on){
