@@ -4599,7 +4599,7 @@ const mosaicAt = (m, lat, lon, r = 2) => { if (!m) return null; const [X, Y] = g
 // immagine WMS di EUMETSAT per la vista (EPSG:4326), letta pixel per pixel
 async function eumImg(layer, b, W){
   const H = Math.max(40, Math.round(W * (b.getNorth() - b.getSouth()) / (b.getEast() - b.getWest())));
-  const u = `https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=${layer}&styles=&format=image/png&transparent=true&srs=EPSG:4326&bbox=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&width=${W}&height=${H}`;
+  const u = `https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=${layer}&styles=&format=image/png&transparent=true&srs=EPSG:4326&bbox=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&width=${W}&height=${H}&_t=${Math.floor(Date.now() / 3e5)}`;   // _t: niente immagini vecchie dalla cache del browser
   try { const bmp = await createImageBitmap(await (await fetchT(u, 20000)).blob()); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     return { d: g.getImageData(0, 0, W, H).data, W, H, b }; } catch(e){ return null; }
 }
