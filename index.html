@@ -108,7 +108,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
-.nowmk{background:none;border:none}.nowmk div{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:rgba(255,255,255,.72);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.nowmk{background:none;border:none}.nowmk div{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:rgba(28,34,42,.86);border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.45);filter:drop-shadow(0 0 .6px rgba(0,0,0,.9))}
+.mapdark .nowmk div{background:rgba(255,255,255,.95);border-color:rgba(20,24,30,.85)}
 .nowmk div.lo{opacity:.7}.nowleg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin:4px 0}.nowleg span{white-space:nowrap}
 .nowbox:empty{display:none}.nowbox{margin-top:6px;border-top:1px solid var(--line,#e3e8eb);padding-top:6px;font-size:12.5px}.nowbox .nr{display:flex;gap:8px;align-items:flex-start;margin:3px 0}.nowbox .nr i{font-style:normal;font-size:20px;line-height:1.1;min-width:26px;text-align:center}.nowbox .nr b{display:block}.nowbox small{color:var(--muted)}
 .ytdmore{margin-top:6px}.ytdmore>summary{cursor:pointer;font-size:12px;color:var(--teal,#00796b);font-weight:600;padding:4px 0;list-style-position:inside}.ytdmore>summary::marker{color:var(--teal,#00796b)}
@@ -880,7 +881,10 @@ const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { .
 const baseLayers = { 'Stradale': stradale, 'Satellitare': L.layerGroup([satellite, etichette]), 'Topografica': topo };
 let baseName = baseLayers[store.get('base')] ? store.get('base') : 'Stradale';
 baseLayers[baseName].addTo(map);
-map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); });
+map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); mapTone(); });
+// tono della mappa per i simboli del nowcasting: scura con la base satellitare o con il satellite meteo acceso
+function mapTone(){ map.getContainer().classList.toggle('mapdark', baseName === 'Satellitare' || !!(typeof satKind !== 'undefined' && satKind)); }
+setTimeout(mapTone, 0);
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
 [['sat', 320], ['comuni', 330], ['mb', 337], ['wind', 340], ['iso', 345], ['radar', 350], ['light', 360], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
@@ -2220,7 +2224,7 @@ async function updateSat(){
   const oldSat = satLayer; satLayer = null;
   // toglie tutti i livelli precedenti (anche quelli di chiamate rimaste a metà), con un attimo di ritardo per non lasciare vuoti
   const dropOld = () => { const keep = satLayer; setTimeout(() => satAll.forEach(l => { if (l !== satLayer && l !== keep){ map.removeLayer(l); satAll.delete(l); } }), 1200); };
-  $('btnSat').setAttribute('aria-pressed', !!satKind); $('satLbl').textContent = SAT_NAMES[satKind] || 'spento';
+  $('btnSat').setAttribute('aria-pressed', !!satKind); $('satLbl').textContent = SAT_NAMES[satKind] || 'spento'; mapTone();
   if (!satKind){ satAll.forEach(l => map.removeLayer(l)); satAll.clear(); $('satTime').textContent = '—'; HIST_STATE.sat = ''; tbInfo(); return; }
   if (satKind.startsWith('noaa:')){
     // mosaico mondiale NOAA (nowCOAST): un'immagine ogni ora, sempre l'ultima (l'archivio è di poche ore)
