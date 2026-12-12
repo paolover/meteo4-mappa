@@ -108,6 +108,9 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
+.nowmk{background:none;border:none}.nowmk div{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:rgba(255,255,255,.72);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.nowmk div.lo{opacity:.7}.nowleg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin:4px 0}.nowleg span{white-space:nowrap}
+.nowbox:empty{display:none}.nowbox{margin-top:6px;border-top:1px solid var(--line,#e3e8eb);padding-top:6px;font-size:12.5px}.nowbox .nr{display:flex;gap:8px;align-items:flex-start;margin:3px 0}.nowbox .nr i{font-style:normal;font-size:20px;line-height:1.1;min-width:26px;text-align:center}.nowbox .nr b{display:block}.nowbox small{color:var(--muted)}
 .ytdmore{margin-top:6px}.ytdmore>summary{cursor:pointer;font-size:12px;color:var(--teal,#00796b);font-weight:600;padding:4px 0;list-style-position:inside}.ytdmore>summary::marker{color:var(--teal,#00796b)}
 .precmk{background:none;border:none}.precmk div{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-size:15px;line-height:1;background:rgba(255,255,255,.92);border:2px solid #1565c0;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .precmk div.snow{border-color:#7e57c2}.precmk div.hail{border-color:#c62828}.precmk div.ts{border-color:#f9a825}.precmk div.prob{border-style:dashed;opacity:.85}
@@ -427,6 +430,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
 
   <div class="sec">Previsioni e modelli</div>
+  <button class="sbtn" id="btnNow" type="button" data-fly="flyNow" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M3 12h2M19 12h2"/></svg></span><span class="lbl">Nowcasting<small id="nowLbl">previsione per le prossime 3 ore</small></span>
+  </button>
   <button class="sbtn" id="btnFr" type="button" data-fly="flyFr" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 18c3-1 5-4 7-8s5-6 11-6"/><path d="M6 16.5l1.5 2.5 1-2.9M10.5 12l2 2 .5-2.8M15 7.5l2.3 1.6.1-2.8"/></svg></span><span class="lbl">Fronti e isobare<small id="frLbl">ECMWF, ICON-EU e Servizio meteo tedesco</small></span>
   </button>
@@ -674,6 +680,15 @@ dialog .pri{background:var(--teal);color:#fff}
   <h3 class="frh">Fronti</h3>
   <button class="play wide" type="button" id="frOpen">🗺 Carta dei fronti<small>Servizio meteo tedesco (DWD)</small></button>
   <p class="note">Carta dei fronti: analisi al suolo ogni 6 ore e previsioni a 2-5 giorni del Deutscher Wetterdienst, con fronti caldi (rossi), freddi (blu) e occlusi (viola). Isobare: ECMWF, licenza CC BY 4.0.</p>
+</section>
+
+<section class="fly" id="flyNow" aria-label="Nowcasting">
+  <header><h2>Nowcasting – prossime 3 ore</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <label class="opt"><input type="checkbox" id="nowOn"> <span>Simboli sulla mappa<small>una previsione per ogni casella della griglia: più si ingrandisce la mappa, più le caselle sono piccole</small></span></label>
+  <div class="frtabs" id="nowH"><button type="button" data-h="1" class="on">tra 1 ora</button><button type="button" data-h="2">tra 2 ore</button><button type="button" data-h="3">tra 3 ore</button></div>
+  <p class="note" id="nowInfo"></p>
+  <div class="nowleg" id="nowLeg"></div>
+  <p class="note">Come si calcola: il radar (RainViewer) viene spostato in avanti con il moto delle precipitazioni dell'ultima ora; il satellite dice dove ci sono nubi adesso (maschera nuvolosa MSG) e dove crescono temporali (RDT, EUMETSAT); le stazioni danno nebbia, umidità e precipitazioni in corso; il modello (Open-Meteo, ICON e altri) pesa sempre di più con il passare delle ore. È una stima automatica: per le decisioni importanti valgono gli avvisi ufficiali. Previsione per un punto: pulsante «🔮 Nowcasting» nella scheda di ogni stazione.</p>
 </section>
 
 <section class="fly" id="flyTs" aria-label="Tempo estremo">
@@ -1437,13 +1452,14 @@ function actions(st, ll){
     } catch(e){ fc.textContent = ''; fc.append(el('div', { className: 'src' }, ['Previsione non disponibile. ', el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'Apri meteoblue ›' })])); }
     refreshPopup();
   };
-  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) })]);
+  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 3 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) })]);
+  const ncBox = el('div', { className: 'nowbox' }); ncBox.hidden = false;
   const id = parseInt(st.ID, 10);
   if (id > 0){
     const now = new Date();
     acts.append(el('a', { href: `https://www.meteo4.com/stazioni/rete/Month.php?IDStazione=${id}&Anno=${now.getFullYear()}&Mese=${now.getMonth() + 1}&Submit=OK`, target: '_blank', rel: 'noopener', textContent: '🗂 Storico dati', title: 'Dati giornalieri della stazione nel database Meteo4 (si può scegliere mese e anno)' }));
   }
-  box.append(acts, fc);
+  box.append(acts, ncBox, fc);
   return box;
 }
 // riserva: Open-Meteo direttamente dal telefono (gratuito, senza chiave, CORS aperto)
@@ -2993,6 +3009,9 @@ function netPopup(o, net){
     o.raw ? el('div', { className: 'foot' }, [el('code', { className: 'metar', textContent: o.raw })]) : '',
     el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
   ]);
+  { const nb = el('div', { className: 'nowbox' });
+    root.insertBefore(el('div', { className: 'acts' }, [el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 3 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) })]), root.lastChild);
+    root.insertBefore(nb, root.lastChild); }
   // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
   const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
   // i fulmini si cercano sempre (sono in tempo reale); pioggia e neve dal dato della stazione solo se è recente
@@ -4529,6 +4548,193 @@ function ensDraw(){
   g.strokeStyle = '#90a4ae'; g.lineWidth = 1; g.strokeRect(L0, T0, pw, ph);
 }
 $('ensClose').addEventListener('click', () => { $('ensBox').hidden = true; });
+
+/* ===== NOWCASTING: previsione per le prossime 3 ore =====
+   Ingredienti, per ogni punto (casella della griglia o stazione) e per ogni ora:
+   - radar RainViewer estrapolato: moto medio delle eco tra 60 minuti fa e adesso (confronto a blocchi su un mosaico a zoom 6),
+     poi l'eco "a monte" del punto (posizione - velocità × ore);
+   - satellite EUMETSAT: maschera nuvolosa MSG (bianco = nube) adesso e celle temporalesche in crescita (RDT);
+   - stazioni vicine (Meteo4 e altre reti accese): nebbia (umidità >= 97%, dew point a meno di 1 °C, vento debole, o FG/BR nel METAR),
+     precipitazioni in corso;
+   - modello Open-Meteo (best match: ICON-D2/ICON-EU in Europa): nuvolosità, probabilità e quantità di pioggia, CAPE, visibilità, codice del tempo.
+   Il peso delle osservazioni cala con le ore, quello del modello cresce. */
+const NOW_IC = { clear: ['☀️', '🌙', 'sereno'], fair: ['🌤️', '🌤️', 'poco nuvoloso'], part: ['⛅', '☁️', 'parzialmente nuvoloso'], cloudy: ['☁️', '☁️', 'nuvoloso'],
+  clearing: ['🌤️', '🌙', 'rasserenamenti'], increasing: ['🌥️', '☁️', 'nubi in aumento'], fog: ['🌫️', '🌫️', 'nebbia'], fogpos: ['🌫️', '🌫️', 'possibile nebbia'], fogend: ['🌤️', '🌤️', 'nebbia in dissolvimento'],
+  rainpos: ['🌦️', '🌧️', 'pioggia possibile'], rain: ['🌧️', '🌧️', 'pioggia probabile'], rainend: ['🌥️', '☁️', 'fine della pioggia'], snow: ['🌨️', '🌨️', 'neve probabile'], snowpos: ['🌨️', '🌨️', 'neve possibile'],
+  tspos: ['⛈️', '⛈️', 'temporali possibili'], ts: ['⛈️', '⛈️', 'temporali probabili'] };
+var nowOn = false, nowH = 1, nowLayer = L.layerGroup(), nowGen = 0, nowTimer = 0;
+const nowModel = new Map();               // "lat,lon" arrotondati -> { at, h: [ {cc, pp, pr, wc, vis, cape, t, td, ws, day} ×4 ] }
+let nowCtx = null;                        // radar, moto, satellite della vista (si rifà ogni 10 minuti o spostando la mappa fuori)
+const gpx = (lat, lon, z) => { const n = 256 * 2 ** z; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n]; };
+// mosaico RainViewer (canale alfa = intensità dell'eco) a zoom 6 per i limiti dati
+async function rvMosaic(path, b){
+  const z = 6, [x0, y1] = gpx(b.getSouth(), b.getWest(), z), [x1, y0] = gpx(b.getNorth(), b.getEast(), z);
+  const tx0 = Math.floor(x0 / 256), tx1 = Math.floor(x1 / 256), ty0 = Math.floor(y0 / 256), ty1 = Math.floor(y1 / 256);
+  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 36) return null;          // vista troppo grande
+  const W = (tx1 - tx0 + 1) * 256, H = (ty1 - ty0 + 1) * 256, a = new Uint8Array(W * H);
+  await Promise.all([...Array(tx1 - tx0 + 1).keys()].flatMap(i => [...Array(ty1 - ty0 + 1).keys()].map(async j => {
+    try { const bl = await (await fetchT(`${rvHost}${path}/256/${z}/${tx0 + i}/${ty0 + j}/2/0_0.png`, 15000)).blob(), bmp = await createImageBitmap(bl);
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+      const d = g.getImageData(0, 0, 256, 256).data;
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) a[(j * 256 + y) * W + i * 256 + x] = d[(y * 256 + x) * 4 + 3];
+    } catch(e){} })));
+  return { a, W, H, ox: tx0 * 256, oy: ty0 * 256, z };
+}
+// moto medio delle eco (pixel a zoom 6 all'ora) tra due mosaici a 60 minuti: confronto a blocchi su una griglia ridotta di 4
+function rvMotion(m0, m1, minutes){
+  const f = 4, W = m0.W / f | 0, H = m0.H / f | 0, A = new Float32Array(W * H), B = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ let s0 = 0, s1 = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++){ const k = (y * f + j) * m0.W + x * f + i; s0 += m0.a[k]; s1 += m1.a[k]; } A[y * W + x] = s0 / 16; B[y * W + x] = s1 / 16; }
+  let echo = 0; for (let k = 0; k < A.length; k++) if (B[k] > 25) echo++;
+  if (echo < 20) return null;                                        // poche eco: il moto non è affidabile
+  const R = 12; let best = null, bs = -Infinity;                      // fino a 12 celle (~115 km/h a 45° N con 60 minuti)
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++){
+    let s = 0, n = 0;
+    for (let y = Math.max(0, -dy); y < Math.min(H, H - dy); y += 1) for (let x = Math.max(0, -dx); x < Math.min(W, W - dx); x += 1){ const a = A[y * W + x], b = B[(y + dy) * W + x + dx]; if (a > 10 || b > 10){ s += a * b; n++; } }
+    const sc = n ? s / Math.sqrt(n) : 0; if (sc > bs){ bs = sc; best = [dx, dy]; }
+  }
+  return best ? { vx: best[0] * f * 60 / minutes, vy: best[1] * f * 60 / minutes } : null;    // pixel a zoom 6 per ora
+}
+const mosaicAt = (m, lat, lon, r = 2) => { if (!m) return null; const [X, Y] = gpx(lat, lon, m.z), x = Math.round(X - m.ox), y = Math.round(Y - m.oy); if (x < 0 || y < 0 || x >= m.W || y >= m.H) return null;
+  let v = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++){ const u = x + i, w = y + j; if (u >= 0 && w >= 0 && u < m.W && w < m.H) v = Math.max(v, m.a[w * m.W + u]); } return v; };
+// immagine WMS di EUMETSAT per la vista (EPSG:4326), letta pixel per pixel
+async function eumImg(layer, b, W){
+  const H = Math.max(40, Math.round(W * (b.getNorth() - b.getSouth()) / (b.getEast() - b.getWest())));
+  const u = `https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=${layer}&styles=&format=image/png&transparent=true&srs=EPSG:4326&bbox=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&width=${W}&height=${H}`;
+  try { const bmp = await createImageBitmap(await (await fetchT(u, 20000)).blob()); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    return { d: g.getImageData(0, 0, W, H).data, W, H, b }; } catch(e){ return null; }
+}
+const eumAt = (im, lat, lon, r, f) => { if (!im) return null; const x = Math.round((lon - im.b.getWest()) / (im.b.getEast() - im.b.getWest()) * im.W), y = Math.round((im.b.getNorth() - lat) / (im.b.getNorth() - im.b.getSouth()) * im.H);
+  let s = 0, n = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++){ const u = x + i, w = y + j; if (u < 0 || w < 0 || u >= im.W || w >= im.H) continue; const k = (w * im.W + u) * 4; s += f(im.d[k], im.d[k + 1], im.d[k + 2], im.d[k + 3]); n++; } return n ? s / n : null; };
+const cloudOf = (r, g, b, a) => a < 128 ? 0 : Math.min(r, g, b) > 200 ? 1 : Math.min(r, g, b) > 120 ? 0.5 : 0;   // maschera MSG: bianco nube, verde/blu sereno
+async function nowContext(b){
+  if (nowCtx && Date.now() - nowCtx.at < 10 * 60e3 && nowCtx.b.contains(b)) return nowCtx;
+  const B = b.pad(0.35);
+  const ctx = { at: Date.now(), b: B, m1: null, v: null, clm: null, rdt: null, t: null };
+  try {
+    const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 15000)).json();
+    rvHost = j.host; const p = j.radar.past, last = p[p.length - 1], prev = p.find(f => f.time >= last.time - 3600) || p[0];
+    ctx.t = last.time * 1000;
+    const [m0, m1] = await Promise.all([rvMosaic(prev.path, B), rvMosaic(last.path, B)]);
+    ctx.m1 = m1; if (m0 && m1) ctx.v = rvMotion(m0, m1, (last.time - prev.time) / 60);
+  } catch(e){}
+  [ctx.clm, ctx.rdt] = await Promise.all([eumImg('msg_fes:clm', B, 360), eumImg('msg_fes:rdt', B, 360)]);
+  nowCtx = ctx; return ctx;
+}
+// modello Open-Meteo per molti punti in una volta (fino a 100 per richiesta), tenuto 20 minuti
+async function nowModelFor(pts){
+  const key = p => p[0].toFixed(3) + ',' + p[1].toFixed(3);
+  const need = pts.filter(p => { const c = nowModel.get(key(p)); return !c || Date.now() - c.at > 20 * 60e3; });
+  for (let i = 0; i < need.length; i += 100){
+    const part = need.slice(i, i + 100);
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${part.map(p => p[0].toFixed(3)).join(',')}&longitude=${part.map(p => p[1].toFixed(3)).join(',')}`
+      + '&hourly=cloud_cover,precipitation_probability,precipitation,weather_code,visibility,cape,temperature_2m,dew_point_2m,wind_speed_10m,is_day&forecast_hours=4&timezone=GMT';
+    try { let j = await (await fetchT(u, 25000)).json(); if (!Array.isArray(j)) j = [j];
+      j.forEach((r, k) => { const h = r.hourly; if (!h) return; const now = Date.now(), tt = h.time.map(x => Date.parse(x + 'Z'));
+        const rows = tt.map((t, i) => ({ t, cc: h.cloud_cover[i], pp: h.precipitation_probability[i], pr: h.precipitation[i], wc: h.weather_code[i], vis: h.visibility[i], cape: h.cape[i], T: h.temperature_2m[i], td: h.dew_point_2m[i], ws: h.wind_speed_10m[i], day: h.is_day[i] }));
+        nowModel.set(key(part[k]), { at: now, rows }); });
+    } catch(e){}
+  }
+  return p => { const c = nowModel.get(key(p)); return c ? c.rows : null; };
+}
+// osservazioni delle stazioni vicine (entro r km): nebbia, precipitazione, umidità
+function nowObs(lat, lon, rKm){
+  const ll = L.latLng(lat, lon); let best = null, bd = Infinity; const out = { fog: false, mist: false, wet: false, n: 0 };
+  const look = (o, d) => { out.n++; if (d < bd){ bd = d; best = o; }
+    if (o.metar && /(?:^|\s)(?:MI|BC|PR|FZ)?FG\b/.test(o.metar)) out.fog = true;
+    if (o.UR != null && o.UR >= 97 && o.T != null && o.DP != null && o.T - o.DP <= 1 && (o.W == null || o.W <= 8)) out.fog = true;
+    if (o.UR != null && o.UR >= 92 && o.T != null && o.DP != null && o.T - o.DP <= 2) out.mist = true;
+    if ((o.rr || 0) > 0 || (o.metar && /(?:^|\s)[-+]?(?:SH|TS)?(?:RA|DZ|SN)/.test(o.metar))) out.wet = true; };
+  stations.forEach(x => { if (x.off) return; const d = map.distance(ll, x.ll) / 1000; if (d > rKm) return; const a = dataAgeH(x.st); if (a != null && a > 1) return;
+    look({ UR: num(x.st.UR), T: num(x.st.T), DP: num(x.st.DP), W: num(x.st.WIND), rr: num(x.st.RAINR) }, d); });
+  if (netOn.metar) for (const t of netData.metar.values()) (t.st || []).forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 90 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: null, metar: metarWx(o.raw) }, d); });
+  [['ch'], ['at']].forEach(([n]) => { if (netOn[n] && netData[n]) netData[n].st.forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 40 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: o.R10 != null ? o.R10 * 6 : null }, d); }); });
+  out.best = best; return out;
+}
+// previsione per un punto e un'ora (1-3): codice simbolo, testo, motivi
+function nowPoint(lat, lon, h, ctx, rows, obs){
+  const why = [], m = rows ? rows[Math.min(h, rows.length - 1)] : null, m0 = rows ? rows[0] : null;
+  const t = Date.now() + h * 3600e3, sun = sunAlt(lat, lon, new Date(t)), day = sun > 0;
+  // radar: eco adesso e a monte (spostata con il moto)
+  let rNow = mosaicAt(ctx.m1, lat, lon, 2), rAdv = null;
+  if (ctx.m1){ if (ctx.v){ const [X, Y] = gpx(lat, lon, 6), n = 256 * 64, xs = X - ctx.v.vx * h, ys = Y - ctx.v.vy * h;
+      const lon2 = xs / n * 360 - 180, lat2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; rAdv = mosaicAt(ctx.m1, lat2, lon2, 3); }
+    else rAdv = h === 1 ? rNow : null; }
+  const cl = eumAt(ctx.clm, lat, lon, 2, cloudOf);                    // nuvolosità da satellite adesso (0-1)
+  const rdt = eumAt(ctx.rdt, lat, lon, 4, (r, g, b, a) => a > 60 ? 1 : 0);
+  const Tm = m ? m.T : null, cold = (obs.best && obs.best.T != null && obs.best.T <= 1.5 && h === 1) || (Tm != null && Tm <= 1);
+  // 1. temporali
+  const ts = (rdt > 0 && h <= 2) || (rAdv != null && rAdv >= 150 && m && m.cape >= 150) || (m && m.wc >= 95 && m.pp >= 50);
+  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 120 && m && m.cape >= 50));
+  if (ts){ if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 150) why.push('eco radar forti in arrivo'); if (m && m.wc >= 95) why.push('il modello prevede temporali'); return { k: 'ts', why }; }
+  // 2. precipitazioni: radar estrapolato prima, poi modello
+  if (rAdv != null && rAdv >= 30){ why.push('precipitazioni radar in arrivo' + (ctx.v ? '' : ' (moto non stimato)')); if (tsPos) { why.push('instabilità (CAPE ' + Math.round(m.cape) + ')'); return { k: 'tspos', why }; } return { k: cold ? 'snow' : 'rain', why }; }
+  if (tsPos){ why.push('instabilità e temporali nel modello'); return { k: 'tspos', why }; }
+  const mRain = m && m.pr >= 0.2 && m.pp >= 40;
+  if (mRain && (h >= 2 || !ctx.m1 || (rNow || 0) > 0)){ why.push('il modello prevede ' + (Math.round(m.pr * 10) / 10) + ' mm (probabilità ' + m.pp + '%)'); return { k: m.pp >= 70 && h >= 2 ? (cold ? 'snow' : 'rain') : (cold ? 'snowpos' : 'rainpos'), why }; }
+  if (((rNow || 0) >= 30 || obs.wet) && (rAdv == null || rAdv < 30) && !mRain){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why }; }
+  // 3. nebbia
+  const calm = !m || m.ws <= 10, lowSun = sun < 8;
+  if (obs.fog){
+    if (calm && (lowSun || (m && m.vis != null && m.vis < 1000))){ why.push('nebbia osservata dalle stazioni, aria calma' + (lowSun ? ' e sole basso' : '')); return { k: 'fog', why }; }
+    why.push('nebbia ora, ma ' + (!calm ? 'il vento rinforza' : 'il sole la scalda')); return { k: 'fogend', why };
+  }
+  if ((m && m.vis != null && m.vis < 1000 && calm) || (obs.mist && calm && !day && (cl == null || cl < 0.5))){ why.push(m && m.vis < 1000 ? 'visibilità sotto 1 km nel modello' : 'aria quasi satura, calma e notte'); return { k: 'fogpos', why }; }
+  // 4. nubi: satellite adesso, modello dopo
+  const wSat = cl == null ? 0 : [0, 0.65, 0.4, 0.2][h], mc = m ? m.cc / 100 : (cl == null ? 0.5 : cl), c = cl == null ? mc : wSat * cl + (1 - wSat) * mc;
+  const c0 = cl != null ? cl : (m0 ? m0.cc / 100 : c);
+  if (c0 >= 0.6 && c <= 0.4){ why.push('le nubi si diradano (satellite e modello)'); return { k: 'clearing', why }; }
+  if (c0 <= 0.3 && c >= 0.65){ why.push('nubi in arrivo nel modello'); return { k: 'increasing', why }; }
+  why.push((cl != null ? 'satellite ' + Math.round(cl * 100) + '% di nubi, ' : '') + (m ? 'modello ' + m.cc + '%' : ''));
+  return { k: c >= 0.8 ? 'cloudy' : c >= 0.45 ? 'part' : c >= 0.2 ? 'fair' : 'clear', why };
+}
+const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.now() + h * 3600e3)) > -2; return NOW_IC[k][d ? 0 : 1]; };
+async function nowRedraw(){
+  const gen = ++nowGen;
+  $('btnNow').setAttribute('aria-pressed', String(nowOn));
+  if (!nowOn){ nowLayer.clearLayers(); map.removeLayer(nowLayer); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione per le prossime 3 ore'; return; }
+  nowLayer.addTo(map);
+  // passo della griglia: circa 80 pixel, arrotondato a un valore "tondo" in gradi
+  const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = 80 / pxDeg;
+  const step = [4, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.025, 0.0125].find(s => s <= want * 1.4) || 0.0125;
+  const pts = [];
+  for (let la = Math.floor(b.getSouth() / step) * step + step / 2; la < b.getNorth(); la += step)
+    for (let lo = Math.floor(b.getWest() / step) * step + step / 2; lo < b.getEast(); lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
+  if (pts.length > 400){ $('nowInfo').textContent = 'Ingrandisci un po\' la mappa per il nowcasting.'; nowLayer.clearLayers(); return; }
+  $('nowInfo').textContent = 'Calcolo del nowcasting…';
+  const [ctx, get] = await Promise.all([nowContext(b), nowModelFor(pts)]);
+  if (gen !== nowGen) return;
+  const rKm = Math.max(6, step * 111 * 0.6), cnt = {};
+  nowLayer.clearLayers();
+  pts.forEach(([la, lo]) => {
+    const f = nowPoint(la, lo, nowH, ctx, get([la, lo]), nowObs(la, lo, rKm)); cnt[f.k] = (cnt[f.k] || 0) + 1;
+    L.marker([la, lo], { pane: 'events', interactive: true, keyboard: false, icon: L.divIcon({ className: 'nowmk', html: `<div>${nowIcon(f.k, la, lo, nowH)}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }) })
+      .bindTooltip(`<b>Tra ${nowH} ${nowH === 1 ? 'ora' : 'ore'}: ${NOW_IC[f.k][2]}</b><br><small>${f.why.filter(Boolean).join(' · ')}</small>`, { direction: 'top' }).addTo(nowLayer);
+  });
+  const dir = v => { const a = (Math.atan2(v.vx, -v.vy) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(a / 45) % 8]; };
+  const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 64); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
+  $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : '~' + Math.round(step * 111) + ' km'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
+  $('nowLbl').textContent = 'tra ' + nowH + (nowH === 1 ? ' ora' : ' ore');
+  $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' })));
+}
+function setNow(on){ nowOn = on; $('nowOn').checked = on; clearInterval(nowTimer); nowTimer = on ? setInterval(() => { if (!document.hidden){ nowCtx = null; nowRedraw(); } }, 10 * 60e3) : 0; nowRedraw(); }
+$('nowOn').addEventListener('change', e => setNow(e.target.checked));
+$('btnNow').addEventListener('click', () => { if (!nowOn) setNow(true); });
+$('nowH').addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (!b) return; nowH = +b.dataset.h; [...$('nowH').children].forEach(x => x.classList.toggle('on', x === b)); nowRedraw(); });
+let nowMoveT = 0; map.on('moveend', () => { if (!nowOn) return; clearTimeout(nowMoveT); nowMoveT = setTimeout(nowRedraw, 500); });
+// nowcasting nella scheda di una stazione: 3 righe (tra 1, 2 e 3 ore) con simbolo, testo e motivi
+async function nowCard(box, ll, obsOverride){
+  box.textContent = ''; box.append(el('small', { textContent: 'Calcolo del nowcasting…' })); refreshPopup();
+  try {
+    const b = L.latLngBounds([ll.lat - 1.2, ll.lng - 1.6], [ll.lat + 1.2, ll.lng + 1.6]);
+    const [ctx, get] = await Promise.all([nowContext(b), nowModelFor([[ll.lat, ll.lng]])]);
+    const obs = nowObs(ll.lat, ll.lng, 8); if (obsOverride) Object.assign(obs, obsOverride);
+    box.textContent = ''; box.append(el('b', { textContent: '🔮 Nowcasting – prossime 3 ore' }));
+    [1, 2, 3].forEach(h => { const f = nowPoint(ll.lat, ll.lng, h, ctx, get([ll.lat, ll.lng]), obs);
+      box.append(el('div', { className: 'nr' }, [el('i', { textContent: nowIcon(f.k, ll.lat, ll.lng, h) }), el('div', {}, [el('b', { textContent: 'Tra ' + h + (h === 1 ? ' ora' : ' ore') + ' (' + hhmm(Date.now() + h * 3600e3) + '): ' + NOW_IC[f.k][2] }), el('small', { textContent: f.why.filter(Boolean).join(' · ') })])])); });
+    box.append(el('small', { textContent: 'Stima automatica da radar, satellite, stazioni vicine e modello: vedi il pannello Nowcasting.' }));
+  } catch(e){ box.textContent = 'Nowcasting non disponibile in questo momento.'; }
+  refreshPopup();
+}
 
 /* ===== STAZIONI CON PRECIPITAZIONI IN CORSO (Meteo4 e altre reti) =====
    Fonti, dalla più sicura: METAR (codici RA, SN, DZ, GR, TS…), intensità di pioggia del pluviometro, radar RainViewer nel punto.
