@@ -1366,14 +1366,33 @@ async function stationNormal(id){
   try { localStorage.setItem(k, JSON.stringify(r)); } catch(e){}
   return r.ok ? r : null;
 }
+// pioggia dal 1° gennaio: il totale è sempre visibile; "Più info" apre il confronto con la media (calcolo più lungo, solo a richiesta)
+const ytdQuick = new Map();
+const ytdUrl = (st, ll, id) => proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}` + (num(st.Altezza) != null ? '&alt=' + num(st.Altezza) : '');
+function ytdFetch(st, ll, id){
+  const k = id + ':' + new Date().toDateString();
+  if (!ytdQuick.has(k)) ytdQuick.set(k, fetchT(ytdUrl(st, ll, id), 45000).then(r => r.json()).catch(() => null));
+  return ytdQuick.get(k);
+}
 function ytdBox(st, ll){
-  const id = parseInt(st.ID, 10), box = el('div', { className: 'ytd' });
+  const id = parseInt(st.ID, 10);
   if (!(id > 0) || !ll || !proxyBase()) return '';
-  // il calcolo (archivio della stazione, fino a 20 anni) parte solo aprendo "Più info": la scheda si apre subito
-  const det = el('details', { className: 'ytdmore' }, [el('summary', { textContent: 'Più info: pioggia dal 1° gennaio e confronto con la media' }), box]);
+  const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: '…' })]);
+  const warn = el('div', { className: 'src' }); warn.hidden = true;
+  const box = el('div', {});
+  const det = el('details', { className: 'ytdmore' }, [el('summary', { textContent: 'Più info: confronto con la media' }), box]);
+  const wrap = el('div', { className: 'ytd' }, [head, warn, det]);
+  ytdFetch(st, ll, id).then(j => {
+    if (!j || j.error){ head.lastChild.textContent = 'non disponibile'; det.hidden = true; refreshPopup(); return; }
+    const tot = Math.round((j.rain + (num(st.RAIN) || 0)) * 10) / 10;
+    head.lastChild.textContent = tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm';
+    const miss = j.through - j.days;
+    if (miss > 3){ warn.textContent = `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.`; warn.hidden = false; }
+    refreshPopup();
+  });
   let started = false;
   det.addEventListener('toggle', () => { if (det.open && !started){ started = true; ytdRun(st, ll, id, box); } refreshPopup(); });
-  return det;
+  return wrap;
 }
 function ytdRun(st, ll, id, box){
   const key = id + ':' + new Date().toDateString();
@@ -1381,9 +1400,7 @@ function ytdRun(st, ll, id, box){
     box.textContent = '';
     if (!j || j.error){ box.append(el('div', { className: 'src', textContent: 'Pioggia dal 1° gennaio non disponibile' })); return; }
     const todayR = num(st.RAIN) || 0, tot = Math.round((j.rain + todayR) * 10) / 10, n = j.normal;
-    if (j.pending){ box.append(el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm' })]), el('div', { className: 'src', textContent: 'Calcolo della media della stazione…' })); return; }
-    const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: tot.toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' mm' })]);
-    box.append(head);
+    if (j.pending){ box.append(el('div', { className: 'src', textContent: 'Calcolo della media della stazione…' })); return; }
     if (n && n.toDate > 0){
       const pct = Math.round(tot / n.toDate * 100), diff = Math.round(tot - n.toDate);
       const scale = Math.max(n.annual, tot) * 1.05;
@@ -1398,18 +1415,16 @@ function ytdRun(st, ll, id, box){
       ]));
       box.append(el('div', { className: 'src', textContent: n.station ? (n.n >= 3 ? `Media della stazione: ${n.n} anni completi tra il ${n.y0} e il ${n.y1}, dall'archivio Meteo4.` : `Media della stazione su ${n.n === 1 ? 'un solo anno completo (' + n.y0 + ')' : 'soli ' + n.n + ' anni completi (' + n.y0 + '-' + n.y1 + ')'}, dall'archivio Meteo4: poco rappresentativa.`) : 'Media 1991-2020 stimata dalla rianalisi ' + (n.src && n.src.startsWith('CERRA') ? 'europea CERRA (griglia di circa 5 km)' : 'ERA5 (griglia di circa 25 km)') + ': la stazione non ha ancora un anno completo in archivio. Non è misurata dalla stazione: in montagna e con i temporali può differire.' }));
     } else box.append(el('div', { className: 'src', textContent: 'Media della pioggia non disponibile in questo momento' }));
-    const miss = j.through - j.days;
-    if (miss > 3) box.append(el('div', { className: 'src', textContent: `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.` }));
   };
   const c = ytdCache.get(key);
   if (c) draw(c);
   else {
-    box.append(el('div', { className: 'src', textContent: 'Calcolo della pioggia dal 1° gennaio…' }));
-    const base = proxyBase() + `ytd?id=${id}&lat=${ll.lat.toFixed(3)}&lon=${ll.lng.toFixed(3)}` + (num(st.Altezza) != null ? '&alt=' + num(st.Altezza) : '');
+    box.append(el('div', { className: 'src', textContent: 'Calcolo della media della stazione…' }));
+    const base = ytdUrl(st, ll, id);
     (async () => {
       try {
-        const j = await (await fetchT(base, 45000)).json();
-        if (j.error){ draw(j); refreshPopup(); return; }
+        const j0 = await ytdFetch(st, ll, id); if (!j0 || j0.error){ draw(j0); refreshPopup(); return; }
+        const j = { ...j0 };
         draw({ ...j, pending: true }); refreshPopup();
         // prima la media della stazione stessa, poi (se non basta l'archivio) la rianalisi
         let sn = null; try { sn = await stationNormal(id); } catch(e){}
@@ -1456,7 +1471,7 @@ function actions(st, ll){
     } catch(e){ fc.textContent = ''; fc.append(el('div', { className: 'src' }, ['Previsione non disponibile. ', el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'Apri meteoblue ›' })])); }
     refreshPopup();
   };
-  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 3 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) })]);
+  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per la prossima ora da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) })]);
   const ncBox = el('div', { className: 'nowbox' }); ncBox.hidden = false;
   const id = parseInt(st.ID, 10);
   if (id > 0){
@@ -3014,7 +3029,7 @@ function netPopup(o, net){
     el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
   ]);
   { const nb = el('div', { className: 'nowbox' });
-    root.insertBefore(el('div', { className: 'acts' }, [el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 3 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) })]), root.lastChild);
+    root.insertBefore(el('div', { className: 'acts' }, [el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per la prossima ora da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) })]), root.lastChild);
     root.insertBefore(nb, root.lastChild); }
   // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
   const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
@@ -4740,10 +4755,10 @@ async function nowCard(box, ll, obsOverride){
     const b = L.latLngBounds([ll.lat - 1.2, ll.lng - 1.6], [ll.lat + 1.2, ll.lng + 1.6]);
     const [ctx, get] = await Promise.all([nowContext(b), nowModelFor([[ll.lat, ll.lng]])]);
     const obs = nowObs(ll.lat, ll.lng, 8); if (obsOverride) Object.assign(obs, obsOverride);
-    box.textContent = ''; box.append(el('b', { textContent: '🔮 Nowcasting – prossime 3 ore' }));
-    [1, 2, 3].forEach(h => { const f = nowPoint(ll.lat, ll.lng, h, ctx, get([ll.lat, ll.lng]), obs);
+    box.textContent = ''; box.append(el('b', { textContent: '🔮 Nowcasting – prossima ora' }));
+    [1].forEach(h => { const f = nowPoint(ll.lat, ll.lng, h, ctx, get([ll.lat, ll.lng]), obs);
       box.append(el('div', { className: 'nr' }, [el('i', { textContent: nowIcon(f.k, ll.lat, ll.lng, h) }), el('div', {}, [el('b', { textContent: 'Tra ' + h + (h === 1 ? ' ora' : ' ore') + ' (' + hhmm(Date.now() + h * 3600e3) + '): ' + NOW_IC[f.k][2] }), el('small', { textContent: f.why.filter(Boolean).join(' · ') })])])); });
-    box.append(el('small', { textContent: 'Stima automatica da radar, satellite, stazioni vicine e modello: vedi il pannello Nowcasting.' }));
+    box.append(el('small', { textContent: 'Stima automatica da radar, satellite, stazioni vicine e modello. Per 2 e 3 ore: pannello Nowcasting sulla mappa.' }));
   } catch(e){ box.textContent = 'Nowcasting non disponibile in questo momento.'; }
   refreshPopup();
 }
