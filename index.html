@@ -4559,7 +4559,7 @@ $('ensClose').addEventListener('click', () => { $('ensBox').hidden = true; });
    - modello Open-Meteo (best match: ICON-D2/ICON-EU in Europa): nuvolosità, probabilità e quantità di pioggia, CAPE, visibilità, codice del tempo.
    Il peso delle osservazioni cala con le ore, quello del modello cresce. */
 const NOW_IC = { clear: ['☀️', '🌙', 'sereno'], fair: ['🌤️', '🌤️', 'poco nuvoloso'], part: ['⛅', '☁️', 'parzialmente nuvoloso'], cloudy: ['☁️', '☁️', 'nuvoloso'],
-  clearing: ['🌤️', '🌙', 'rasserenamenti'], increasing: ['🌥️', '☁️', 'nubi in aumento'], fog: ['🌫️', '🌫️', 'nebbia'], fogpos: ['🌫️', '🌫️', 'possibile nebbia'], fogend: ['🌤️', '🌤️', 'nebbia in dissolvimento'],
+  clearing: ['🌤️', '🌙', 'rasserenamenti'], increasing: ['🌥️', '☁️', 'nubi in aumento'], fog: ['🌫️', '🌫️', 'continua la nebbia'], fogpos: ['🌫️', '🌫️', 'possibile nebbia'], fogend: ['🌤️', '🌤️', 'nebbia in dissolvimento'],
   rainpos: ['🌦️', '🌧️', 'pioggia possibile'], rain: ['🌧️', '🌧️', 'pioggia probabile'], rainend: ['🌥️', '☁️', 'fine della pioggia'], snow: ['🌨️', '🌨️', 'neve probabile'], snowpos: ['🌨️', '🌨️', 'neve possibile'],
   tspos: ['⛈️', '⛈️', 'temporali possibili'], ts: ['⛈️', '⛈️', 'temporali probabili'] };
 var nowOn = false, nowH = 1, nowLayer = L.layerGroup(), nowGen = 0, nowTimer = 0;
@@ -4667,7 +4667,7 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   const Tm = m ? m.T : null, cold = (obs.best && obs.best.T != null && obs.best.T <= 1.5 && h === 1) || (Tm != null && Tm <= 1);
   // 1. temporali
   const ts = (rdt > 0 && h <= 2) || (rAdv != null && rAdv >= 150 && m && m.cape >= 150) || (m && m.wc >= 95 && m.pp >= 50);
-  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 120 && m && m.cape >= 50));
+  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 150 && m && m.cape >= 150));
   if (ts){ if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 150) why.push('eco radar forti in arrivo'); if (m && m.wc >= 95) why.push('il modello prevede temporali'); return { k: 'ts', why }; }
   // 2. precipitazioni: radar estrapolato prima, poi modello
   if (rAdv != null && rAdv >= 30){ why.push('precipitazioni radar in arrivo' + (ctx.v ? '' : ' (moto non stimato)')); if (tsPos) { why.push('instabilità (CAPE ' + Math.round(m.cape) + ')'); return { k: 'tspos', why }; } return { k: cold ? 'snow' : 'rain', why }; }
