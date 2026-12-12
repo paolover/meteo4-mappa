@@ -4614,8 +4614,8 @@ async function nowContext(b){
     const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 15000)).json();
     rvHost = j.host; const p = j.radar.past, last = p[p.length - 1], prev = p.find(f => f.time >= last.time - 3600) || p[0];
     ctx.t = last.time * 1000;
-    // zoom del mosaico: 6 (circa 2,4 km per pixel) se la vista è piccola, altrimenti 5 o 4 (al massimo 36 tessere)
-    let z = 6; while (z > 3){ const [a0, a1] = gpx(B.getNorth(), B.getWest(), z), [b0, b1] = gpx(B.getSouth(), B.getEast(), z);
+    // zoom del mosaico: 7 (circa 1,2 km per pixel, il massimo di RainViewer) se la vista è piccola, altrimenti 6, 5 o 4 (al massimo 36 tessere)
+    let z = 7; while (z > 3){ const [a0, a1] = gpx(B.getNorth(), B.getWest(), z), [b0, b1] = gpx(B.getSouth(), B.getEast(), z);
       if ((Math.floor(b0 / 256) - Math.floor(a0 / 256) + 1) * (Math.floor(b1 / 256) - Math.floor(a1 / 256) + 1) <= 36) break; z--; }
     const [m0, m1] = await Promise.all([rvMosaic(prev.path, B, z), rvMosaic(last.path, B, z)]);
     ctx.m1 = m1; if (m0 && m1) ctx.v = rvMotion(m0, m1, (last.time - prev.time) / 60);
@@ -4698,11 +4698,16 @@ async function nowRedraw(){
   nowLayer.addTo(map);
   // passo della griglia: circa 80 pixel, arrotondato a un valore "tondo" in gradi
   const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = 80 / pxDeg;
-  const step = [4, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.025, 0.0125].find(s => s <= want * 1.4) || 0.0125;
+  // passo "tondo" vicino a 80 pixel; se lo schermo è grande e le caselle sarebbero più di 300, si passa al passo più grande
+  const STEPS = [4, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.0125, 0.00625, 0.003125];
+  let si = STEPS.findIndex(s => s <= want * 1.4); if (si < 0) si = STEPS.length - 1;
+  const cells = st => Math.ceil((b.getNorth() - b.getSouth()) / st + 1) * Math.ceil((b.getEast() - b.getWest()) / st + 1);
+  while (si > 0 && cells(STEPS[si]) > 300) si--;
+  const step = STEPS[si];
   const pts = [];
   for (let la = Math.floor(b.getSouth() / step) * step + step / 2; la < b.getNorth(); la += step)
     for (let lo = Math.floor(b.getWest() / step) * step + step / 2; lo < b.getEast(); lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
-  if (pts.length > 400){ $('nowInfo').textContent = 'Ingrandisci un po\' la mappa per il nowcasting.'; nowLayer.clearLayers(); return; }
+
   $('nowInfo').textContent = 'Calcolo del nowcasting…';
   const [ctx, get] = await Promise.all([nowContext(b), nowModelFor(pts)]);
   if (gen !== nowGen) return;
@@ -4715,7 +4720,7 @@ async function nowRedraw(){
   });
   const dir = v => { const a = (Math.atan2(v.vx, -v.vy) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(a / 45) % 8]; };
   const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 2 ** (ctx.m1 ? ctx.m1.z : 6)); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
-  $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : '~' + Math.round(step * 111) + ' km'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
+  $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : step * 111 >= 1.5 ? '~' + Math.round(step * 111) + ' km' : '~' + Math.round(step * 111000 / 100) * 100 + ' m'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
   $('nowLbl').textContent = 'tra ' + nowH + (nowH === 1 ? ' ora' : ' ore');
   $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' })));
 }
