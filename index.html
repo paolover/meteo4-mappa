@@ -2125,13 +2125,20 @@ function radarHist(old){
 $('radarPlay').addEventListener('click', () => {
   if (animTimer){ stopAnim(); return; }
   if (!frames.length) return;
-  if (radarLayer) radarLayer.setOpacity(0);
-  animLayers = frames.map(f => frameLayer(f).setOpacity(0).addTo(map));
-  let i = 0; $('radarPlay').textContent = '■ Ferma';
+  // tutti i fotogrammi si caricano subito (invisibili); si passa a un fotogramma solo quando è caricato del tutto,
+  // altrimenti resta quello precedente: niente mappa vuota tra un'immagine e l'altra
+  animLayers = frames.map(f => { const l = frameLayer(f).setOpacity(0); l._ok = false;
+    l.on('loading', () => { l._ok = false; }); l.on('load', () => { l._ok = true; }); return l.addTo(map); });
+  let i = 0, cur = -1, wait = 0; const t0 = Date.now(); $('radarPlay').textContent = '■ Ferma';
+  const show = k => { animLayers[k].setOpacity(radarOpacity); if (cur >= 0 && cur !== k) animLayers[cur].setOpacity(0); cur = k;
+    if (radarLayer) radarLayer.setOpacity(0);
+    $('radarTime').textContent = 'Radar ore ' + hhmm(frames[k].t) + (k === frames.length - 1 ? ' (ultima)' : ''); };
   animTimer = setInterval(() => {
-    animLayers.forEach((l, k) => l.setOpacity(k === i ? radarOpacity : 0));
-    $('radarTime').textContent = 'Radar ore ' + hhmm(frames[i].t) + (i === frames.length - 1 ? ' (ultima)' : '');
-    i = (i + 1) % frames.length;
+    const ready = animLayers.filter(l => l._ok).length;
+    if (cur < 0 && ready < animLayers.length && Date.now() - t0 < 15000){ $('radarTime').textContent = `Caricamento dell'animazione: ${ready} di ${animLayers.length} immagini…`; return; }
+    // il fotogramma successivo non è ancora pronto: si resta su quello attuale fino a 3 secondi, poi si passa al primo pronto
+    if (animLayers[i]._ok || wait >= 4){ for (let n = 0; n < animLayers.length; n++){ const k = (i + n) % animLayers.length; if (animLayers[k]._ok){ show(k); i = (k + 1) % animLayers.length; break; } } wait = 0; }
+    else wait++;
   }, 700);
 });
 
