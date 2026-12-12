@@ -4697,7 +4697,7 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   // 3. nebbia
   const calm = !m || m.ws <= 10, lowSun = sun < 8;
   if (obs.fog){
-    if (calm && (lowSun || (m && m.vis != null && m.vis < 1000))){ why.push('nebbia osservata dalle stazioni, aria calma' + (lowSun ? ' e sole basso' : '')); return { k: 'fog', why }; }
+    if (calm && (lowSun || (m && m.vis != null && m.vis < 1000))){ why.push('nebbia osservata dalle stazioni, aria calma' + (sun < -2 ? ' e notte' : lowSun ? ' e sole basso' : '')); return { k: 'fog', why }; }
     why.push('nebbia ora, ma ' + (!calm ? 'il vento rinforza' : 'il sole la scalda')); return { k: 'fogend', why };
   }
   if ((m && m.vis != null && m.vis < 1000 && calm) || (obs.mist && calm && !day && (cl == null || cl < 0.5))){ why.push(m && m.vis < 1000 ? 'visibilità sotto 1 km nel modello' : 'aria quasi satura, calma e notte'); return { k: 'fogpos', why }; }
