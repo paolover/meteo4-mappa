@@ -108,6 +108,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
+.ytdmore{margin-top:6px}.ytdmore>summary{cursor:pointer;font-size:12px;color:var(--teal,#00796b);font-weight:600;padding:4px 0;list-style-position:inside}.ytdmore>summary::marker{color:var(--teal,#00796b)}
 .precmk{background:none;border:none}.precmk div{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-size:15px;line-height:1;background:rgba(255,255,255,.92);border:2px solid #1565c0;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .precmk div.snow{border-color:#7e57c2}.precmk div.hail{border-color:#c62828}.precmk div.ts{border-color:#f9a825}.precmk div.prob{border-style:dashed;opacity:.85}
 .profinfo{font-size:12px;flex:0 0 auto;max-height:24%;overflow:auto;margin-top:6px}
@@ -1349,6 +1350,13 @@ async function stationNormal(id){
 function ytdBox(st, ll){
   const id = parseInt(st.ID, 10), box = el('div', { className: 'ytd' });
   if (!(id > 0) || !ll || !proxyBase()) return '';
+  // il calcolo (archivio della stazione, fino a 20 anni) parte solo aprendo "Più info": la scheda si apre subito
+  const det = el('details', { className: 'ytdmore' }, [el('summary', { textContent: 'Più info: pioggia dal 1° gennaio e confronto con la media' }), box]);
+  let started = false;
+  det.addEventListener('toggle', () => { if (det.open && !started){ started = true; ytdRun(st, ll, id, box); } refreshPopup(); });
+  return det;
+}
+function ytdRun(st, ll, id, box){
   const key = id + ':' + new Date().toDateString();
   const draw = j => {
     box.textContent = '';
