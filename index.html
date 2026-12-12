@@ -4567,8 +4567,8 @@ const nowModel = new Map();               // "lat,lon" arrotondati -> { at, h: [
 let nowCtx = null;                        // radar, moto, satellite della vista (si rifà ogni 10 minuti o spostando la mappa fuori)
 const gpx = (lat, lon, z) => { const n = 256 * 2 ** z; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n]; };
 // mosaico RainViewer (canale alfa = intensità dell'eco) a zoom 6 per i limiti dati
-async function rvMosaic(path, b){
-  const z = 6, [x0, y1] = gpx(b.getSouth(), b.getWest(), z), [x1, y0] = gpx(b.getNorth(), b.getEast(), z);
+async function rvMosaic(path, b, z){
+  const [x0, y1] = gpx(b.getSouth(), b.getWest(), z), [x1, y0] = gpx(b.getNorth(), b.getEast(), z);
   const tx0 = Math.floor(x0 / 256), tx1 = Math.floor(x1 / 256), ty0 = Math.floor(y0 / 256), ty1 = Math.floor(y1 / 256);
   if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 36) return null;          // vista troppo grande
   const W = (tx1 - tx0 + 1) * 256, H = (ty1 - ty0 + 1) * 256, a = new Uint8Array(W * H);
@@ -4614,7 +4614,10 @@ async function nowContext(b){
     const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 15000)).json();
     rvHost = j.host; const p = j.radar.past, last = p[p.length - 1], prev = p.find(f => f.time >= last.time - 3600) || p[0];
     ctx.t = last.time * 1000;
-    const [m0, m1] = await Promise.all([rvMosaic(prev.path, B), rvMosaic(last.path, B)]);
+    // zoom del mosaico: 6 (circa 2,4 km per pixel) se la vista è piccola, altrimenti 5 o 4 (al massimo 36 tessere)
+    let z = 6; while (z > 3){ const [a0, a1] = gpx(B.getNorth(), B.getWest(), z), [b0, b1] = gpx(B.getSouth(), B.getEast(), z);
+      if ((Math.floor(b0 / 256) - Math.floor(a0 / 256) + 1) * (Math.floor(b1 / 256) - Math.floor(a1 / 256) + 1) <= 36) break; z--; }
+    const [m0, m1] = await Promise.all([rvMosaic(prev.path, B, z), rvMosaic(last.path, B, z)]);
     ctx.m1 = m1; if (m0 && m1) ctx.v = rvMotion(m0, m1, (last.time - prev.time) / 60);
   } catch(e){}
   [ctx.clm, ctx.rdt] = await Promise.all([eumImg('msg_fes:clm', B, 360), eumImg('msg_fes:rdt', B, 360)]);
@@ -4656,7 +4659,7 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   const t = Date.now() + h * 3600e3, sun = sunAlt(lat, lon, new Date(t)), day = sun > 0;
   // radar: eco adesso e a monte (spostata con il moto)
   let rNow = mosaicAt(ctx.m1, lat, lon, 2), rAdv = null;
-  if (ctx.m1){ if (ctx.v){ const [X, Y] = gpx(lat, lon, 6), n = 256 * 64, xs = X - ctx.v.vx * h, ys = Y - ctx.v.vy * h;
+  if (ctx.m1){ if (ctx.v){ const zz = ctx.m1.z, [X, Y] = gpx(lat, lon, zz), n = 256 * 2 ** zz, xs = X - ctx.v.vx * h, ys = Y - ctx.v.vy * h;
       const lon2 = xs / n * 360 - 180, lat2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; rAdv = mosaicAt(ctx.m1, lat2, lon2, 3); }
     else rAdv = h === 1 ? rNow : null; }
   const cl = eumAt(ctx.clm, lat, lon, 2, cloudOf);                    // nuvolosità da satellite adesso (0-1)
@@ -4711,7 +4714,7 @@ async function nowRedraw(){
       .bindTooltip(`<b>Tra ${nowH} ${nowH === 1 ? 'ora' : 'ore'}: ${NOW_IC[f.k][2]}</b><br><small>${f.why.filter(Boolean).join(' · ')}</small>`, { direction: 'top' }).addTo(nowLayer);
   });
   const dir = v => { const a = (Math.atan2(v.vx, -v.vy) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(a / 45) % 8]; };
-  const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 64); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
+  const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 2 ** (ctx.m1 ? ctx.m1.z : 6)); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
   $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : '~' + Math.round(step * 111) + ' km'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
   $('nowLbl').textContent = 'tra ' + nowH + (nowH === 1 ? ' ora' : ' ore');
   $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' })));
