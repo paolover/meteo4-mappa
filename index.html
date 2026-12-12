@@ -108,6 +108,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
+.precmk{background:none;border:none}.precmk div{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-size:15px;line-height:1;background:rgba(255,255,255,.92);border:2px solid #1565c0;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.precmk div.snow{border-color:#7e57c2}.precmk div.hail{border-color:#c62828}.precmk div.ts{border-color:#f9a825}.precmk div.prob{border-style:dashed;opacity:.85}
 .profinfo{font-size:12px;flex:0 0 auto;max-height:24%;overflow:auto;margin-top:6px}
 #profBox{height:min(760px,calc(100vh - var(--top) - 20px))}#profWrap{flex:1 1 auto;min-height:300px;overflow:hidden}
 .profinfo details summary{cursor:pointer;color:var(--muted);margin:2px 0}
@@ -468,6 +470,8 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2>Valore nei cerchietti</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div id="paramList" role="radiogroup"></div>
   <hr>
+  <label class="opt"><input type="checkbox" class="precchk"> <span>🌧 Stazioni con precipitazioni in corso<small>pioggia, neve, nevischio o grandine adesso: dal pluviometro (intensità), dal METAR, dal radar e da umidità e temperatura. Vale per tutte le reti accese</small></span></label>
+  <p class="note" id="precInfo"></p>
   <label class="opt"><input type="checkbox" id="showOff"> <span>Stazioni non attive<small>in grigio, con l'ultimo dato ricevuto</small></span></label>
 </section>
 
@@ -551,6 +555,8 @@ dialog .pri{background:var(--teal);color:#fff}
   <label class="opt"><input type="checkbox" class="netchk" value="ch"> <span><i class="netsw" style="border-color:#c62828"></i>MeteoSvizzera<small>Svizzera, ~160 stazioni, ogni 10 minuti</small></span></label>
   <label class="opt"><input type="checkbox" class="netchk" value="at"> <span><i class="netsw" style="border-color:#6a1b9a"></i>GeoSphere Austria<small>Austria, ~280 stazioni, ogni 10 minuti</small></span></label>
   <p class="note" id="netInfo"></p>
+  <label class="opt"><input type="checkbox" class="precchk"> <span>🌧 Stazioni con precipitazioni in corso<small>anche per le stazioni Meteo4: pluviometro, METAR, radar, umidità e temperatura</small></span></label>
+  <p class="note" id="precInfo2"></p>
   <p class="note">Non inserite: Netatmo e Weather Underground (dati non liberi), openSenseMap (sensori amatoriali di qualità molto variabile). Queste stazioni non entrano in isolinee, controllo qualità e statistiche.</p>
 </section>
 
@@ -1529,7 +1535,7 @@ function setStations(data){
     list.push({ st, off, ll: L.latLng(lat, lon), q: isQuality(st), k: st._k });
   });
   add(data.reteoff, true); add(data.rete, false);   // le attive disegnate sopra
-  stations = list; computeQc(); redraw();
+  stations = list; computeQc(); redraw(); if (precOn) setTimeout(precRedraw, 0);
 }
 
 /* ===== MODALITÀ: STAZIONI oppure WEBCAM ===== */
@@ -3010,6 +3016,7 @@ function netRedraw(){
   if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => { if (inZone(o.lat, o.lon)) add(o, 'metar'); });
   if (netOn.ch && netData.ch) netData.ch.st.forEach(o => add(o, 'ch'));
   if (netOn.at && netData.at) netData.at.st.forEach(o => add(o, 'at'));
+  if (precOn){ clearTimeout(precNetT); precNetT = setTimeout(precRedraw, 500); }   // stazioni con precipitazioni: anche le altre reti
   $('netInfo').textContent = netLayer.getLayers().length + ' stazioni di altre reti in vista' + (netOn.metar && map.getZoom() < 4 ? ' · avvicina la mappa per gli aeroporti' : netOn.metar && metarZone !== 'all' && !inZone(map.getCenter().lat, map.getCenter().lng) ? ' · aeroporti solo nella zona scelta' : '');
 }
 async function netLoad(){
@@ -4475,6 +4482,89 @@ function ensDraw(){
   g.strokeStyle = '#90a4ae'; g.lineWidth = 1; g.strokeRect(L0, T0, pw, ph);
 }
 $('ensClose').addEventListener('click', () => { $('ensBox').hidden = true; });
+
+/* ===== STAZIONI CON PRECIPITAZIONI IN CORSO (Meteo4 e altre reti) =====
+   Fonti, dalla più sicura: METAR (codici RA, SN, DZ, GR, TS…), intensità di pioggia del pluviometro, radar RainViewer nel punto.
+   Il radar da solo conta solo con aria quasi satura (umidità >= 85%, o bulbo umido <= 1 °C per la neve): con aria secca l'eco
+   non arriva al suolo (virga). Il tipo (pioggia, neve, nevischio, grandine) viene da precipKind, come nella scheda della stazione. */
+var precOn = false, precLayer = L.layerGroup(), precT = 0, precGen = 0, precNetT = 0;
+const rvTiles = new Map();                    // tessere radar RainViewer (z 7) già lette: path/x/y -> ImageData
+let rvPath = null, rvHost = null, rvAt = 0;
+async function rvLatest(){
+  if (rvPath && Date.now() - rvAt < 5 * 60e3) return rvPath;
+  try { const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 15000)).json(); const p = j.radar.past[j.radar.past.length - 1];
+    if (p.path !== rvPath) rvTiles.clear(); rvPath = p.path; rvHost = j.host; rvAt = Date.now(); rvTime = p.time * 1000; } catch(e){}
+  return rvPath;
+}
+let rvTime = null;
+async function rvTile(x, y){
+  const k = x + '/' + y; if (rvTiles.has(k)) return rvTiles.get(k);
+  const pr = (async () => { try {
+    const b = await (await fetchT(`${rvHost}${rvPath}/256/7/${x}/${y}/2/0_0.png`, 15000)).blob(), bmp = await createImageBitmap(b);
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    return g.getImageData(0, 0, 256, 256).data; } catch(e){ return null; } })();
+  rvTiles.set(k, pr); return pr;
+}
+// eco radar nel punto: massimo dell'opacità nei 3x3 pixel attorno (circa 3 km), 0 = nessuna eco
+async function rvAt3(lat, lon){
+  const n = 128, fx = (lon + 180) / 360 * n, fy = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+  const x = Math.floor(fx), y = Math.floor(fy), d = await rvTile(x, y); if (!d) return null;
+  const px = Math.floor((fx - x) * 256), py = Math.floor((fy - y) * 256); let a = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++){ const u = px + i, v = py + j; if (u < 0 || v < 0 || u > 255 || v > 255) continue; a = Math.max(a, d[(v * 256 + u) * 4 + 3]); }
+  return a;
+}
+const metarWx = raw => (raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ');
+async function precRedraw(){
+  const gen = ++precGen;
+  if (!precOn){ precLayer.clearLayers(); map.removeLayer(precLayer); ['precInfo', 'precInfo2'].forEach(i => $(i).textContent = ''); return; }
+  precLayer.addTo(map);
+  const b = map.getBounds().pad(0.05), now = Date.now();
+  const cand = [];
+  // stazioni Meteo4
+  stations.forEach(x => { if (x.off || !b.contains(x.ll)) return; const st = x.st, a = dataAgeH(st); if (a != null && a > 0.75) return;
+    cand.push({ ll: x.ll, name: decode(st.Paese || st._name || ''), net: 'Meteo4', rr: num(st.RAINR), T: num(st.T), DP: num(st.DP), UR: num(st.UR), Tw: num(st.WET_BULB), metar: '' }); });
+  // altre reti caricate (METAR, MeteoSvizzera, GeoSphere Austria)
+  const addNet = (o, net) => { if (!b.contains([o.lat, o.lon])) return; const fresh = now - o.ts < (net === 'metar' ? 90 : 40) * 60e3; if (!fresh) return;
+    cand.push({ ll: L.latLng(o.lat, o.lon), name: o.n, net: NETS[net].name, rr: o.R10 != null ? Math.round(o.R10 * 60) / 10 : null, T: o.T, DP: o.DP, UR: o.UR, metar: net === 'metar' ? metarWx(o.raw) : '' }); };
+  if (netOn.metar) for (const tile of netData.metar.values()) (tile.st || []).forEach(o => addNet(o, 'metar'));
+  if (netOn.ch && netData.ch) netData.ch.st.forEach(o => addNet(o, 'ch'));
+  if (netOn.at && netData.at) netData.at.st.forEach(o => addNet(o, 'at'));
+  await rvLatest();
+  const out = [];
+  for (const c of cand){
+    const echo = rvPath ? await rvAt3(c.ll.lat, c.ll.lng) : null;
+    if (gen !== precGen) return;
+    const tw = c.Tw != null ? c.Tw : wetBulb(c.T, c.UR);
+    const radarWet = echo != null && echo >= 30 && ((c.UR != null && c.UR >= 85) || (tw != null && tw <= 1 && c.UR != null && c.UR >= 70));
+    const metarP = /(?:^|\s)[-+]?(?:VC)?(?:TS|SH|FZ|BL)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)/.test(c.metar) && !/(?:^|\s)VC(?:SH|TS)\b/.test(c.metar.replace(/(?:^|\s)[-+]?(?:TS|SH)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)\S*/g, ''));
+    const gauge = c.rr != null && c.rr > 0 && (c.UR == null || c.UR >= 65 || (echo != null && echo >= 30));
+    if (!metarP && !gauge && !radarWet) continue;
+    const p = precipKind({ rr: gauge ? c.rr : 0, T: c.T, DP: c.DP, UR: c.UR, Tw: c.Tw, metar: c.metar, metarRain: metarP, dbz: null, mmh: radarWet ? (echo >= 120 ? 5 : echo >= 70 ? 1.5 : 0.3) : null, storm: /(?:^|\s)[-+]?TS/.test(c.metar) });
+    if (!p) continue;
+    const src = [metarP ? 'METAR' : '', gauge ? 'pluviometro ' + fmtN(c.rr) + ' mm/h' : '', echo != null && echo >= 30 ? 'radar' : ''].filter(Boolean);
+    const ts = /(?:^|\s)[-+]?TS/.test(c.metar);
+    out.push({ c, p, src, ts, prob: !metarP && !gauge });
+  }
+  if (gen !== precGen) return;
+  precLayer.clearLayers();
+  const ICON = { rain: '🌧', fzra: '🧊', sleet: '🌨', snow: '❄️', hail: '🧊' };
+  out.forEach(({ c, p, src, ts, prob }) => {
+    const cls = (ts ? 'ts' : p.k === 'snow' || p.k === 'sleet' ? 'snow' : p.k === 'hail' ? 'hail' : '') + (prob ? ' prob' : '');
+    const txt = PRECIP_TXT[p.k](p).replace(' in corso', '') + (prob ? ' (probabile)' : '');
+    L.marker(c.ll, { pane: 'events', icon: L.divIcon({ className: 'precmk', html: `<div class="${cls}">${ts ? '⛈️' : ICON[p.k]}</div>`, iconSize: [24, 24], iconAnchor: [12, 30] }), keyboard: false })
+      .bindTooltip(`<b>${c.name}</b> · ${c.net}<br>${txt}<br><small>da: ${src.join(', ')}</small>`, { direction: 'top', offset: [0, -28] }).addTo(precLayer);
+  });
+  const nets = ['Meteo4', ...Object.keys(netOn).filter(k => netOn[k]).map(k => NETS[k].name)].join(', ');
+  const t = `${out.length} stazioni con precipitazioni in corso nella zona visibile, su ${cand.length} con dati recenti (${nets})` + (rvTime ? ` · radar delle ${hhmm(rvTime)}` : '') + '. Bordo tratteggiato: solo dal radar con aria quasi satura (probabile).';
+  $('precInfo').textContent = t; $('precInfo2').textContent = t;
+}
+function setPrec(on){
+  precOn = on; document.querySelectorAll('.precchk').forEach(c => c.checked = on);
+  clearInterval(precT); precT = on ? setInterval(() => { if (!document.hidden) precRedraw(); }, 3 * 60e3) : 0;
+  precRedraw();
+}
+document.querySelectorAll('.precchk').forEach(c => c.addEventListener('change', () => setPrec(c.checked)));
+let precMoveT = 0; map.on('moveend', () => { if (!precOn) return; clearTimeout(precMoveT); precMoveT = setTimeout(precRedraw, 400); });
 
 /* ===== PROFILO VERTICALE: pseudo-radiosondaggio con le stazioni vicine a quote diverse ===== */
 const PROF_LEV = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100];
