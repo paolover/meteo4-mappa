@@ -733,6 +733,44 @@ export default {
       return withCors(res);
     }
 
+    // radiosondaggio ufficiale (Università del Wyoming, archivio mondiale WMO): livelli standard in JSON
+    // /raob?id=16080&t=2026-12-13T12  (t: data e ora UTC del lancio, 00 o 12)
+    if (p === '/raob') {
+      const id = (url.searchParams.get('id') || '').replace(/\D/g, '').slice(0, 5), t = (url.searchParams.get('t') || '').slice(0, 13);
+      if (id.length !== 5 || !/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(t)) return json({ error: 'parametri non validi' }, 400, 0);
+      const res = await cached(ctx, `raob1:${id}:${t}`, 6 * 3600, async () => {
+        const u = `https://weather.uwyo.edu/wsgi/sounding?datetime=${t.replace('T', '%20')}:00:00&id=${id}&src=UNKNOWN&type=TEXT:LIST`;
+        const up = await fetch(u, { headers: UA, signal: AbortSignal.timeout(25000) });
+        const txt = await up.text();
+        const pre = (txt.match(/<pre>([\s\S]*?)<\/pre>/i) || [, txt])[1];
+        const lv = [];
+        for (const line of pre.split('\n')){
+          const c = line.trim().split(/\s+/).map(Number);
+          if (c.length >= 8 && c.every(x => isFinite(x)) && c[0] > 50 && c[0] < 1100) lv.push({ p: c[0], z: c[1], t: c[2], td: c[3], rh: c[4], dir: c[6], kn: c[7] });
+        }
+        return { id, t, ok: up.ok, n: lv.length, lv, raw: lv.length ? undefined : txt.slice(0, 600) };
+      });
+      return json(res, 200, 3600);
+    }
+
+    // METAR dell'Italia e delle zone di confine: ultima osservazione completa e QNH delle ultime ore (tendenza della pressione)
+    // /metarh?h=4   (riquadro 35,5-47,8 N, 5,5-19,5 E)
+    if (p === '/metarh') {
+      const h = Math.min(6, Math.max(1, +(url.searchParams.get('h') || 4)));
+      const res = await cached(ctx, `metarh2:${h}:${Math.floor(Date.now() / 6e5)}`, 900, async () => {
+        const up = await fetch(`https://aviationweather.gov/api/data/metar?bbox=35.5,5.5,47.8,19.5&hours=${h}&format=json`, { headers: UA, signal: AbortSignal.timeout(25000) });
+        const j = await up.json(), by = {};
+        (Array.isArray(j) ? j : []).forEach(m => {
+          const s2 = by[m.icaoId] = by[m.icaoId] || { id: m.icaoId, n: m.name, lat: m.lat, lon: m.lon, el: m.elev, q: [] };
+          if (m.altim != null) s2.q.push([m.obsTime * 1000, m.altim]);
+          if (!s2.ts || m.obsTime * 1000 > s2.ts) Object.assign(s2, { ts: m.obsTime * 1000, T: m.temp, DP: m.dewp, wd: m.wdir, ws: m.wspd, wg: m.wgst, vis: m.visib, wx: m.wxString || '', cl: (m.clouds || []).map(c => c.cover + (c.base != null ? c.base : '')).join(' '), raw: m.rawOb });
+        });
+        Object.values(by).forEach(s2 => s2.q.sort((x, y) => x[0] - y[0]));
+        return { at: Date.now(), st: Object.values(by) };
+      });
+      return json(res, 200, 600);
+    }
+
     if (p === '/gdacs') {
       const t = url.searchParams.get('t') || '';
       if (!['fl', 'tc', 'eq', 'vo', 'dr', 'wf'].includes(t)) return json({ error: 'tipo non previsto' }, 400, 0);
