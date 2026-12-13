@@ -749,16 +749,22 @@ export default {
       const id = (url.searchParams.get('id') || '').replace(/\D/g, '').slice(0, 5), t = (url.searchParams.get('t') || '').slice(0, 13);
       if (id.length !== 5 || !/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(t)) return json({ error: 'parametri non validi' }, 400, 0);
       const res = await cachedJson(ctx, `raob2:${id}:${t}`, 12 * 3600, async () => {
-        const u = `https://weather.uwyo.edu/wsgi/sounding?datetime=${t.replace('T', '%20')}:00:00&id=${id}&src=UNKNOWN&type=TEXT:LIST`;
-        const up = await fetch(u, { headers: UA, signal: AbortSignal.timeout(25000) });
-        const txt = await up.text();
+        // prima l'interfaccia nuova del Wyoming, poi quella vecchia (cgi-bin)
+        const [d, hh] = t.split('T'), [Y, M, D] = d.split('-');
+        const urls = [`https://weather.uwyo.edu/wsgi/sounding?datetime=${d}%20${hh}:00:00&id=${id}&src=UNKNOWN&type=TEXT:LIST`,
+          `https://weather.uwyo.edu/cgi-bin/sounding?region=europe&TYPE=TEXT%3ALIST&YEAR=${Y}&MONTH=${M}&FROM=${D}${hh}&TO=${D}${hh}&STNM=${id}`];
+        let txt = '', dbg = [];
+        for (const u of urls){
+          try { const up = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meteo4-Mappa)', 'Accept': 'text/html,text/plain,*/*' }, signal: AbortSignal.timeout(25000) });
+            const tx = await up.text(); dbg.push(up.status + ':' + tx.length); if (/\n\s*\d{3,4}\.\d\s+\d+/.test(tx)){ txt = tx; break; } if (!txt) txt = tx; } catch(e){ dbg.push('err'); }
+        }
         const pre = (txt.match(/<pre>([\s\S]*?)<\/pre>/i) || [, txt])[1];
         const lv = [];
         for (const line of pre.split('\n')){
           const c = line.trim().split(/\s+/).map(Number);
           if (c.length >= 8 && c.every(x => isFinite(x)) && c[0] > 50 && c[0] < 1100) lv.push({ p: c[0], z: c[1], t: c[2], td: c[3], rh: c[4], dir: c[6], kn: c[7] });
         }
-        return { id, t, n: lv.length, lv, raw: lv.length ? undefined : txt.slice(0, 300), nocache: !lv.length || undefined };
+        return { id, t, n: lv.length, lv, raw: lv.length ? undefined : txt.slice(0, 300), dbg: lv.length ? undefined : dbg.join(' '), nocache: !lv.length || undefined };
       });
       return json(res, 200, 3600);
     }
