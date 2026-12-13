@@ -1622,9 +1622,10 @@ const QC_TEXT = {
   wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
   wdir: 'direzione del vento bloccata da oltre 48 ore',
+  wbuddy: 'vento molto più forte di tutte le stazioni vicine', wdirb: 'direzione del vento opposta a quella delle stazioni vicine',
   PR: 'pressione fuori scala o molto diversa dalle stazioni vicine'
 };
-const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir'];
+const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir', 'wbuddy', 'wdirb'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP', 'DPbuddy'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
   T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy'], RAINR: []
@@ -1658,7 +1659,7 @@ function computeQc(){
   const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
   for (const x of act){
     const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
-    const U = num(x.st.UR), Dp = num(x.st.DP), Rn = num(x.st.RAIN), tExp = [], pN = [], uN = [], dN = [], rN = [];
+    const U = num(x.st.UR), Dp = num(x.st.DP), Rn = num(x.st.RAIN), Wx = num(x.st.WIND), tExp = [], pN = [], uN = [], dN = [], rN = [], wN = [];
     for (const y of act){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
@@ -1670,6 +1671,9 @@ function computeQc(){
       if (d <= 25 && U != null && Uy != null && Uy >= 1 && Uy <= 100 && dataAgeH(y.st) < 3) uN.push(Uy);
       const Ry = num(y.st.RAIN);
       if (d <= 30 && Rn != null && Ry != null && Ry >= 0 && Ry < 600 && dataAgeH(y.st) < 3) rN.push(Ry);
+      // vento delle vicine entro 30 km e con meno di 400 m di dislivello (le creste hanno venti diversi dalle valli)
+      const Wy = num(y.st.WIND);
+      if (d <= 30 && Wx != null && Wy != null && Wy >= 0 && Wy < 150 && dataAgeH(y.st) < 3 && !(y.qc.has('wrange')) && (z == null || zy == null || Math.abs(z - zy) < 400)) wN.push([Wy, dirDeg(y.st.WIND_DIR)]);
       const Dy = num(y.st.DP);
       if (d <= 25 && Dp != null && Dy != null && Dy > -40 && Dy < 35 && dataAgeH(y.st) < 3) dN.push(Dy);
     }
@@ -1692,6 +1696,18 @@ function computeQc(){
     // di quella quantità e la loro mediana è sotto 5 mm (es. 775,7 mm a Valenza con le vicine asciutte)
     if (Rn != null && Rn > 600) x.qc.add('RAINrange');
     else if (Rn != null && Rn >= 30 && rN.length >= 3 && Math.max(...rN) < Rn * 0.25 && median(rN) < 5) x.qc.add('RAINbuddy');
+    // vento: velocità molto più alta di tutte le vicine (es. anemometro con disturbi), oppure direzione opposta a un vento
+    // ben organizzato attorno (le vicine soffiano tutte dalla stessa parte e la stazione dalla parte contraria)
+    if (Wx != null && wN.length >= 3){
+      const sp = wN.map(v => v[0]);
+      if (Wx >= 20 && Wx > Math.max(...sp) * 1.8 + 8) x.qc.add('wbuddy');
+      const dx = dirDeg(x.st.WIND_DIR), dirs = wN.filter(v => v[0] >= 5 && v[1] != null);
+      if (Wx >= 6 && dx != null && dirs.length >= 3){
+        const su = dirs.reduce((s2, v) => s2 + Math.sin(v[1] * Math.PI / 180), 0) / dirs.length, cu = dirs.reduce((s2, v) => s2 + Math.cos(v[1] * Math.PI / 180), 0) / dirs.length;
+        const Rm = Math.hypot(su, cu), md = Math.atan2(su, cu) * 180 / Math.PI, diff = Math.abs(((dx - md) % 360 + 540) % 360 - 180);
+        if (Rm >= 0.6 && diff > 110) x.qc.add('wdirb');
+      }
+    }
     // dew point: escluso se oltre 12 °C dalla mediana delle vicine e oltre 8 °C fuori dal loro intervallo (es. -22,5 °C con le vicine attorno a 0)
     if (Dp != null && (Dp < -40 || Dp > 35)) x.qc.add('DPbuddy');
     else if (Dp != null && dN.length >= 4){
@@ -4647,22 +4663,6 @@ async function nowContext(b){
   nowCtx = ctx; return ctx;
 }
 // modello Open-Meteo per molti punti in una volta (fino a 100 per richiesta), tenuto 20 minuti
-async function nowModelFor(pts){
-  const key = p => p[0].toFixed(3) + ',' + p[1].toFixed(3);
-  const need = pts.filter(p => { const c = nowModel.get(key(p)); return !c || Date.now() - c.at > 20 * 60e3; });
-  for (let i = 0; i < need.length; i += 100){
-    const part = need.slice(i, i + 100);
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${part.map(p => p[0].toFixed(3)).join(',')}&longitude=${part.map(p => p[1].toFixed(3)).join(',')}`
-      + '&hourly=cloud_cover,precipitation_probability,precipitation,weather_code,visibility,cape,temperature_2m,dew_point_2m,wind_speed_10m,is_day&forecast_hours=25&timezone=GMT';
-    try { let j = await (await fetchT(u, 25000)).json(); if (!Array.isArray(j)) j = [j];
-      j.forEach((r, k) => { const h = r.hourly; if (!h) return; const now = Date.now(), tt = h.time.map(x => Date.parse(x + 'Z'));
-        const rows = tt.map((t, i) => ({ t, cc: h.cloud_cover[i], pp: h.precipitation_probability[i], pr: h.precipitation[i], wc: h.weather_code[i], vis: h.visibility[i], cape: h.cape[i], T: h.temperature_2m[i], td: h.dew_point_2m[i], ws: h.wind_speed_10m[i], day: h.is_day[i] }));
-        nowModel.set(key(part[k]), { at: now, rows }); });
-    } catch(e){}
-  }
-  return p => { const c = nowModel.get(key(p)); return c ? c.rows : null; };
-}
-// osservazioni delle stazioni vicine (entro r km): nebbia, precipitazione, umidità
 function nowObs(lat, lon, rKm){
   const ll = L.latLng(lat, lon); let best = null, bd = Infinity; const out = { fog: false, mist: false, wet: false, n: 0 };
   const look = (o, d) => { out.n++; if (d < bd){ bd = d; best = o; }
@@ -4675,45 +4675,6 @@ function nowObs(lat, lon, rKm){
   if (netOn.metar) for (const t of netData.metar.values()) (t.st || []).forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 90 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: null, metar: metarWx(o.raw) }, d); });
   [['ch'], ['at']].forEach(([n]) => { if (netOn[n] && netData[n]) netData[n].st.forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 40 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: o.R10 != null ? o.R10 * 6 : null }, d); }); });
   out.best = best; return out;
-}
-// previsione per un punto e un'ora (1-3): codice simbolo, testo, motivi
-function nowPoint(lat, lon, h, ctx, rows, obs){
-  const why = [], m = rows ? rows[Math.min(h, rows.length - 1)] : null, m0 = rows ? rows[0] : null;
-  const t = Date.now() + h * 3600e3, sun = sunAlt(lat, lon, new Date(t)), day = sun > 0;
-  // radar: eco adesso e a monte (spostata con il moto)
-  let rNow = mosaicAt(ctx.m1, lat, lon, 2), rAdv = null;
-  // il radar estrapolato vale al massimo 3 ore
-  if (ctx.m1 && h <= 3){ if (ctx.v){ const zz = ctx.m1.z, [X, Y] = gpx(lat, lon, zz), n = 256 * 2 ** zz, xs = X - ctx.v.vx * h, ys = Y - ctx.v.vy * h;
-      const lon2 = xs / n * 360 - 180, lat2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; rAdv = mosaicAt(ctx.m1, lat2, lon2, 3); }
-    else rAdv = h === 1 ? rNow : null; }
-  const cl = eumAt(ctx.clm, lat, lon, 2, cloudOf);                    // nuvolosità da satellite adesso (0-1)
-  const rdt = eumAt(ctx.rdt, lat, lon, 4, (r, g, b, a) => a > 60 ? 1 : 0);
-  const Tm = m ? m.T : null, cold = (obs.best && obs.best.T != null && obs.best.T <= 1.5 && h === 1) || (Tm != null && Tm <= 1);
-  if (h > 6) obs = { ...obs, fog: false, mist: false, wet: false };   // oltre 6 ore le osservazioni di adesso non contano più
-  // 1. temporali
-  const ts = (rdt > 0 && h <= 2) || (rAdv != null && rAdv >= 45 && m && m.cape >= 150) || (m && m.wc >= 95 && m.pp >= 50);
-  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 40 && m && m.cape >= 150));
-  if (ts){ if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 45) why.push('eco radar forti in arrivo (' + rAdv + ' dBZ)'); if (m && m.wc >= 95) why.push('il modello prevede temporali'); return { k: 'ts', why }; }
-  // 2. precipitazioni: radar estrapolato prima, poi modello
-  if (rAdv != null && rAdv >= 15){ why.push('precipitazioni radar in arrivo (' + rAdv + ' dBZ, circa ' + fmtN(dbzRate(rAdv)) + ' mm/h)' + (ctx.v ? '' : ' (moto non stimato)')); if (tsPos) { why.push('instabilità (CAPE ' + Math.round(m.cape) + ')'); return { k: 'tspos', why }; } return { k: cold ? 'snow' : 'rain', why }; }
-  if (tsPos){ why.push('instabilità e temporali nel modello'); return { k: 'tspos', why }; }
-  const mRain = m && m.pr >= 0.2 && m.pp >= 40;
-  if (mRain && (h >= 2 || !ctx.m1 || (rNow || 0) > 0)){ why.push('il modello prevede ' + (Math.round(m.pr * 10) / 10) + ' mm (probabilità ' + m.pp + '%)'); return { k: m.pp >= 70 && h >= 2 ? (cold ? 'snow' : 'rain') : (cold ? 'snowpos' : 'rainpos'), why }; }
-  if (h <= 3 && ((rNow || 0) >= 15 || obs.wet) && (rAdv == null || rAdv < 15) && !mRain){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why }; }
-  // 3. nebbia
-  const calm = !m || m.ws <= 10, lowSun = sun < 8;
-  if (obs.fog){
-    if (calm && (lowSun || (m && m.vis != null && m.vis < 1000))){ why.push('nebbia osservata dalle stazioni, aria calma' + (sun < -2 ? ' e notte' : lowSun ? ' e sole basso' : '')); return { k: 'fog', why }; }
-    why.push('nebbia ora, ma ' + (!calm ? 'il vento rinforza' : 'il sole la scalda')); return { k: 'fogend', why };
-  }
-  if ((m && m.vis != null && m.vis < 1000 && calm) || (obs.mist && calm && !day && (cl == null || cl < 0.5))){ why.push(m && m.vis < 1000 ? 'visibilità sotto 1 km nel modello' : 'aria quasi satura, calma e notte'); return { k: 'fogpos', why }; }
-  // 4. nubi: satellite adesso, modello dopo
-  const wSat = cl == null || h > 3 ? 0 : [0, 0.65, 0.4, 0.2][h], mc = m ? m.cc / 100 : (cl == null ? 0.5 : cl), c = cl == null ? mc : wSat * cl + (1 - wSat) * mc;
-  const c0 = h > 3 ? (rows && rows[h - 3] ? rows[h - 3].cc / 100 : c) : cl != null ? cl : (m0 ? m0.cc / 100 : c);
-  if (c0 >= 0.6 && c <= 0.4){ why.push(h > 3 ? 'le nubi si diradano nel modello' : 'le nubi si diradano (satellite e modello)'); return { k: 'clearing', why }; }
-  if (c0 <= 0.3 && c >= 0.65){ why.push('nubi in arrivo nel modello'); return { k: 'increasing', why }; }
-  why.push((cl != null && h <= 3 ? 'satellite ' + Math.round(cl * 100) + '% di nubi, ' : '') + (m ? (h > 3 ? 'nuvolosità del modello ' : 'modello ') + m.cc + '%' : ''));
-  return { k: c >= 0.8 ? 'cloudy' : c >= 0.45 ? 'part' : c >= 0.2 ? 'fair' : 'clear', why };
 }
 const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.now() + h * 3600e3)) > -2; return NOW_IC[k][d ? 0 : 1]; };
 
@@ -4736,57 +4697,259 @@ function nowLegend(){
     el('span', {}, [el('i', { style: 'background:#3c69dd radial-gradient(circle,#fff 1.2px,transparent 1.6px) 0 0/5px 5px' }), 'neve']),
     el('span', {}, ['⚡ temporali'])]));
 }
-function nowField(b, step, pts, ctx, get, rk){
+/* ===== PREVISIONE ITALIANA SENZA MODELLO (fino a 24 ore) =====
+   Solo osservazioni, aggiornate a ogni apertura:
+   - radar RainViewer (moto delle precipitazioni dell'ultima ora) e satellite EUMETSAT (nubi, temporali in crescita);
+   - pressione al suolo e sua variazione in 3 ore: stazioni Meteo4 (archivio breve del proxy, come per le isallobare)
+     e METAR degli aeroporti italiani e di confine (storia delle ultime ore);
+   - radiosondaggi ufficiali (Università del Wyoming): altezza e temperatura a 850, 700 e 500 hPa, venti in quota,
+     instabilità (indice K), zero termico e variazione dei 500 hPa tra due lanci (saccature in arrivo, promontori);
+   - profilo verticale ricavato dalle stazioni Meteo4 a quote diverse (gradiente termico, inversioni, zero termico locale);
+   - regole sul clima locale e sull'orografia: sbarramento sui versanti esposti, föhn sottovento, bora, nebbia in pianura,
+     brezze catabatiche, effetto Venturi nello Stretto di Messina e alle Bocche di Bonifacio.
+   Oltre le 6 ore la previsione è sempre meno affidabile: lo dicono la barra e la scheda. */
+const IT_BOX = L.latLngBounds([35.3, 6.3], [47.3, 18.9]);
+const inItaly = (lat, lon) => IT_BOX.contains([lat, lon]);
+const RAOB = [['16080', 'Milano', 45.43, 9.28], ['16044', 'Udine', 46.03, 13.18], ['16144', 'S. Pietro Capofiume', 44.65, 11.62], ['16113', 'Cuneo', 44.55, 7.62],
+  ['16245', 'Pratica di Mare', 41.65, 12.43], ['16320', 'Brindisi', 40.65, 17.95], ['16560', 'Cagliari', 39.25, 9.05], ['16429', 'Trapani', 37.92, 12.5],
+  ['06610', 'Payerne', 46.82, 6.95], ['10868', 'Monaco di Baviera', 48.25, 11.55], ['11035', 'Vienna', 48.25, 16.37], ['14240', 'Zagabria', 45.82, 16.03], ['07761', 'Ajaccio', 41.92, 8.8]];
+const isoSyn = ms => new Date(ms).toISOString().slice(0, 13);
+const COMPASS = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSO: 202.5, SSW: 202.5, SO: 225, SW: 225, OSO: 247.5, WSW: 247.5, O: 270, W: 270, ONO: 292.5, WNW: 292.5, NO: 315, NW: 315, NNO: 337.5, NNW: 337.5 };
+const dirName = d => ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
+const kmBetween = (a, b, c, d) => { const R = 6371, p = Math.PI / 180, x = (d - b) * p * Math.cos((a + c) / 2 * p), y = (c - a) * p; return R * Math.hypot(x, y); };
+// media pesata con l'inverso della distanza al quadrato (solo punti entro maxKm)
+function idw(list, lat, lon, f, maxKm = 150){
+  let s = 0, w = 0, near = Infinity;
+  for (const o of list){ const v = f(o); if (v == null || !isFinite(v)) continue; const d = kmBetween(lat, lon, o.lat, o.lon); if (d > maxKm) continue; near = Math.min(near, d); const q = 1 / Math.max(1, d) ** 2; s += v * q; w += q; }
+  return w ? s / w : null;
+}
+// --- orografia semplificata ---
+const APP_AXIS = [[44.45, 8.9], [44.35, 9.9], [44.15, 10.6], [43.8, 11.6], [43.4, 12.3], [42.9, 13.0], [42.4, 13.5], [41.9, 14.0], [41.4, 14.6], [40.8, 15.3], [40.3, 15.8], [39.7, 16.1], [39.0, 16.4], [38.5, 16.2]];
+function appAxisLon(lat){ for (let i = 1; i < APP_AXIS.length; i++){ const [a0, o0] = APP_AXIS[i - 1], [a1, o1] = APP_AXIS[i]; if (lat <= a0 && lat >= a1) return o0 + (o1 - o0) * (lat - a0) / (a1 - a0); } return null; }
+function appDist(lat, lon){ let m = Infinity; for (const [a, o] of APP_AXIS) m = Math.min(m, kmBetween(lat, lon, a, o)); return m; }
+const isAlps = (la, lo) => (la >= 45.75 && lo >= 6.6 && lo <= 13.9) || (lo < 7.7 && la >= 44.1 && la <= 46.5) || (la >= 46.0 && lo > 13.0 && lo < 14.2);
+const isPrealps = (la, lo) => la >= 45.55 && la < 46.3 && lo >= 8.3 && lo <= 13.6;
+const isPoPlain = (la, lo) => !isAlps(la, lo) && !isPrealps(la, lo) && ((la >= 44.55 && la <= 45.7 && lo >= 7.6 && lo <= 12.4) || (la >= 45.15 && la <= 46.0 && lo > 11.4 && lo <= 13.5));
+const isLiguria = (la, lo) => la >= 43.8 && la <= 44.55 && lo >= 7.5 && lo <= 10.1;
+const isSicilyIn = (la, lo) => la >= 37.3 && la <= 38.1 && lo >= 13.0 && lo <= 15.1;
+const isSardIn = (la, lo) => la >= 39.2 && la <= 40.9 && lo >= 8.7 && lo <= 9.6;
+const isMountain = (la, lo) => isAlps(la, lo) || isPrealps(la, lo) || appDist(la, lo) < 35 || isSicilyIn(la, lo) || isSardIn(la, lo);
+// fattore orografico per la precipitazione con il flusso da "from" gradi (direzione di provenienza del vento in quota)
+function orogFactor(la, lo, from){
+  if (from == null) return 1;
+  const f = ((from % 360) + 360) % 360, inR = (a, b) => a <= b ? f >= a && f <= b : f >= a || f <= b;
+  const ax = appAxisLon(la), east = ax != null && lo > ax + 0.15, west = ax != null && lo < ax - 0.15, nearApp = appDist(la, lo) < 70;
+  if (inR(120, 240)){                         // da sud: sbarramento sulle Prealpi, sulle Alpi e sulla Liguria di levante
+    if (isPrealps(la, lo) || (isAlps(la, lo) && la < 46.6)) return 1.5;
+    if (isLiguria(la, lo) && lo > 8.7) return 1.5;
+    if (nearApp && east && inR(150, 240)) return 0.7;
+    return 1;
+  }
+  if (inR(300, 60)){                          // da nord: föhn a sud delle Alpi, sbarramento sul versante nord
+    if (isAlps(la, lo) && la >= 46.6) return 1.3;
+    if (isPoPlain(la, lo) || isPrealps(la, lo)) return 0.3;
+    if (nearApp && east && inR(0, 60)) return 1.2;
+    return 0.8;
+  }
+  if (inR(60, 120)){                          // da est: sbarramento sul versante adriatico e sulle Alpi occidentali
+    if (nearApp && east) return 1.4;
+    if (nearApp && west) return 0.6;
+    if (isAlps(la, lo) && lo < 8) return 1.3;
+    return 1;
+  }
+  // da ovest: versante tirrenico e coste occidentali, ombra sul versante adriatico
+  if (nearApp && west) return 1.3;
+  if (nearApp && east) return 0.6;
+  if (isSardIn(la, lo) && lo < 9.0) return 1.2;
+  return 1;
+}
+// --- raccolta dei dati ---
+var itA = null, itALoading = null;
+async function raobGet(id, t){ try { const j = await (await fetchT(proxyBase() + `raob?id=${id}&t=${t}`, 35000)).json(); return j && j.n ? j : null; } catch(e){ return null; } }
+function raobDerive(j){
+  const L = p => j.lv.find(l => l.p === p), a = L(850), b = L(700), c = L(500);
+  if (!a || !c) return null;
+  const toUV = (dir, kn) => dir == null || kn == null ? null : [-kn * Math.sin(dir * Math.PI / 180), -kn * Math.cos(dir * Math.PI / 180)];
+  let fz = null; for (let i = 1; i < j.lv.length; i++){ const u = j.lv[i - 1], v = j.lv[i]; if (u.t > 0 && v.t <= 0){ fz = u.z + (v.z - u.z) * u.t / (u.t - v.t); break; } }
+  if (fz == null && j.lv[0] && j.lv[0].t <= 0) fz = j.lv[0].z;
+  return { z850: a.z, t850: a.t, td850: a.td, t700: b ? b.t : null, td700: b ? b.td : null, z500: c.z, t500: c.t,
+    w700: b ? toUV(b.dir, b.kn) : toUV(a.dir, a.kn), w500: toUV(c.dir, c.kn), dir700: b ? b.dir : a.dir, kn700: b ? b.kn : a.kn, dir500: c.dir, kn500: c.kn,
+    K: b ? a.t - c.t + a.td - (b.t - b.td) : null, LR: (a.t - c.t) / ((c.z - a.z) / 1000), fz };
+}
+async function raobAll(){
+  const base = Math.floor((Date.now() - 2.5 * 3600e3) / 43200e3) * 43200e3, out = [];
+  const q = RAOB.slice(); const work = async () => { while (q.length){ const [id, n, lat, lon] = q.shift();
+    let cur = null, ct = 0; for (let k = 0; k < 3 && !cur; k++){ ct = base - k * 43200e3; cur = await raobGet(id, isoSyn(ct)); }
+    if (!cur) continue; const D = raobDerive(cur); if (!D) continue;
+    let prev = null, dk = 0; for (const h of [12, 24]){ prev = await raobGet(id, isoSyn(ct - h * 3600e3)); if (prev){ dk = h; break; } }
+    const P = prev ? raobDerive(prev) : null;
+    out.push({ id, n, lat, lon, t: ct, ...D, dz500: P ? (D.z500 - P.z500) * 12 / dk : null, dt850: P ? (D.t850 - P.t850) * 12 / dk : null }); } };
+  await Promise.all([work(), work(), work()]);
+  return out;
+}
+async function itAnalysis(force){
+  if (!force && itA && Date.now() - itA.at < 10 * 60e3) return itA;
+  if (itALoading) return itALoading;
+  itALoading = (async () => {
+    const b = proxyBase(), A = { at: Date.now(), m4: [], met: [], raob: [], notes: [] };
+    const [pt, mh, rb] = await Promise.all([
+      fetchT(b + 'ptend', 15000).then(r => r.json()).then(j => j.p || {}).catch(() => ({})),
+      fetchT(b + 'metarh?h=4', 25000).then(r => r.json()).then(j => j.st || []).catch(() => []),
+      raobAll().catch(() => [])]);
+    stations.forEach(x => { if (x.off) return; const s = x.st, a = dataAgeH(s); if (a != null && a > 1) return;
+      const p = num(s.PR), h = num(s.Altezza), o = pt[String(s.ID)];
+      const okP = p != null && p > 950 && p < 1060 && !(x.qc && x.qc.has('PR'));
+      A.m4.push({ lat: x.ll.lat, lon: x.ll.lng, alt: h, T: num(s.T), DP: num(s.DP), UR: num(s.UR), ws: num(s.WIND), wd: COMPASS[(s.WIND_DIR || '').toUpperCase()] ?? null, rr: num(s.RAINR),
+        P: okP && (h == null || h <= 800) ? p : null, dp3: okP && o && o[0] >= 100 && Math.abs((p - o[1]) * 180 / o[0]) <= 12 ? (p - o[1]) * 180 / o[0] : null }); });
+    mh.forEach(m => { if (m.lat == null) return; const q = m.q || [], last = q[q.length - 1];
+      let dq = null; if (last){ const old = q.find(v => last[0] - v[0] >= 2.5 * 3600e3) || (q.length > 2 ? q[0] : null); if (old && last[0] - old[0] >= 1.5 * 3600e3) dq = (last[1] - old[1]) * 3 * 3600e3 / (last[0] - old[0]); }
+      const vis = typeof m.vis === 'string' ? (m.vis.includes('+') ? 10 : +m.vis) : m.vis;
+      A.met.push({ id: m.id, n: m.n, lat: m.lat, lon: m.lon, alt: m.el, P: last ? last[1] : null, dp3: dq, T: m.T, DP: m.DP, ws: m.ws != null ? m.ws * 1.852 : null, wd: typeof m.wd === 'number' ? m.wd : null,
+        vis: vis != null ? vis * 1.609 : null, wx: m.wx || '', fog: /(^|\s)(MI|BC|PR|FZ)?FG\b/.test(m.wx || '') || (vis != null && vis * 1.609 < 1 && !/RA|SN|DZ/.test(m.wx || '')) }); });
+    A.raob = rb;
+    A.surf = [...A.m4, ...A.met];
+    // vento che guida le perturbazioni: media dei venti a 700 hPa dei radiosondaggi in Italia
+    const it = rb.filter(r => inItaly(r.lat, r.lon) && r.w700);
+    if (it.length){ const u = it.reduce((s, r) => s + r.w700[0], 0) / it.length, v = it.reduce((s, r) => s + r.w700[1], 0) / it.length;
+      A.steer = { u, v, kn: Math.hypot(u, v), from: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 }; }
+    // quadro sinottico in parole
+    const W = rb.filter(r => r.dz500 != null && r.lon < 11), E = rb.filter(r => r.dz500 != null && r.lon >= 11);
+    const avg = (a, f) => a.length ? a.reduce((s, r) => s + f(r), 0) / a.length : null;
+    A.dzW = avg(W, r => r.dz500); A.dzE = avg(E, r => r.dz500);
+    const dzAll = avg(rb.filter(r => r.dz500 != null && inItaly(r.lat, r.lon)), r => r.dz500);
+    if (dzAll != null){
+      if (A.dzW != null && A.dzW < -30) A.notes.push(`Saccatura in avvicinamento da ovest: i 500 hPa calano di ${Math.round(-A.dzW)} m in 12 ore sui radiosondaggi occidentali`);
+      else if (dzAll < -30) A.notes.push(`Geopotenziale a 500 hPa in calo (${Math.round(dzAll)} m in 12 ore): tempo in peggioramento`);
+      else if (dzAll > 30) A.notes.push(`Promontorio in rinforzo: i 500 hPa salgono di ${Math.round(dzAll)} m in 12 ore, tempo più stabile`);
+      else A.notes.push('Geopotenziale a 500 hPa quasi stazionario');
+    }
+    if (A.steer) A.notes.push(`Flusso a 700 hPa da ${dirName(A.steer.from)} a circa ${Math.round(A.steer.kn)} nodi`);
+    const fall = A.surf.filter(s => s.dp3 != null && inItaly(s.lat, s.lon)).sort((a, b) => a.dp3 - b.dp3)[0];
+    if (fall && fall.dp3 <= -1.5) A.notes.push(`Pressione in calo fino a ${fmtN(fall.dp3)} hPa in 3 ore (${fall.n || 'stazioni Meteo4'})`);
+    const Kmax = Math.max(...rb.filter(r => r.K != null && inItaly(r.lat, r.lon)).map(r => r.K), -99);
+    if (Kmax >= 28) A.notes.push(`Aria instabile (indice K fino a ${Math.round(Kmax)})`);
+    itA = A; itALoading = null; return A;
+  })();
+  return itALoading;
+}
+// pressione al livello del mare dove serve (per bora, föhn, Venturi)
+const pSea = (A, la, lo, km = 120) => idw(A.surf, la, lo, s => s.P, km);
+// note locali dovute a vento e orografia
+function itWindNotes(A, la, lo, h){
+  const out = [], night = sunAlt(la, lo, new Date(Date.now() + h * 3600e3)) < -3;
+  const pTs = pSea(A, 46.0, 14.2, 150), pAn = pSea(A, 44.6, 12.4, 150);
+  if (pTs != null && pAn != null && pTs - pAn >= 3 && la > 44.8 && lo > 12.8 && lo < 14.5) out.push(`Bora: ${pTs - pAn >= 6 ? 'raffiche molto forti' : 'raffiche forti'} sul golfo di Trieste (pressione ${fmtN(pTs - pAn)} hPa più alta a nord-est)`);
+  const pN = pSea(A, 47.3, 9.5, 120), pS = pSea(A, 45.5, 9.8, 120);
+  if (pN != null && pS != null && pN - pS >= 4 && (isAlps(la, lo) || isPrealps(la, lo) || isPoPlain(la, lo))) out.push(`Föhn: vento secco da nord nelle valli alpine e fino in pianura, con rasserenamenti (pressione ${fmtN(pN - pS)} hPa più alta a nord delle Alpi)`);
+  const pMn = pSea(A, 38.7, 15.2, 90), pMs = pSea(A, 37.7, 15.9, 90);
+  if (pMn != null && pMs != null && Math.abs(pMn - pMs) >= 2 && kmBetween(la, lo, 38.2, 15.6) < 45) out.push('Effetto Venturi: vento rinforzato nello Stretto di Messina');
+  const pBn = pSea(A, 43.0, 9.0, 120), pBs = pSea(A, 40.0, 9.0, 120);
+  if (pBn != null && pBs != null && Math.abs(pBn - pBs) >= 3 && kmBetween(la, lo, 41.3, 9.2) < 60) out.push('Effetto Venturi: vento forte alle Bocche di Bonifacio');
+  const ws = idw(A.surf, la, lo, s => s.ws, 40);
+  if (night && isMountain(la, lo) && (ws == null || ws < 8)) out.push('Notte calma: brezze catabatiche, l\'aria fredda scende verso il fondovalle (inversione)');
+  return out;
+}
+// previsione per un punto e un'ora: simbolo, motivi, intensità (mm/h) e neve
+function itPoint(la, lo, h, ctx, A, obs){
+  const why = [], t = Date.now() + h * 3600e3, sun = sunAlt(la, lo, new Date(t)), day = sun > 0;
+  const P = idw(A.surf, la, lo, s => s.P, 150), dp3 = idw(A.surf, la, lo, s => s.dp3, 120);
+  const R = A.raob.length ? A.raob : null;
+  const dz = R ? idw(R, la, lo, r => r.dz500, 900) : null, K = R ? idw(R, la, lo, r => r.K, 700) : null, LR = R ? idw(R, la, lo, r => r.LR, 700) : null;
+  const sp850 = R ? idw(R, la, lo, r => r.t850 - r.td850, 700) : null, fzR = R ? idw(R, la, lo, r => r.fz, 500) : null;
+  const Ts = idw(A.surf, la, lo, s => s.T, 30), alt = (A.surf.filter(s => s.alt != null).sort((a, b) => kmBetween(la, lo, a.lat, a.lon) - kmBetween(la, lo, b.lat, b.lon))[0] || {}).alt || 0;
+  const ws = idw(A.surf, la, lo, s => s.ws, 40), DPs = idw(A.surf, la, lo, s => s.DP, 30);
+  const from = A.steer ? A.steer.from : null, O = orogFactor(la, lo, from);
+  // tendenza del sistema: saccatura o pressione in calo allungano la vita delle precipitazioni, il promontorio la accorcia
+  let tau = 3; const worse = (dz != null && dz < -30) || (dp3 != null && dp3 < -1), better = (dz != null && dz > 30) || (dp3 != null && dp3 > 1);
+  if (worse) tau *= 2; if (better) tau *= 0.5;
+  // radar spostato con il moto osservato (o con il vento a 700 hPa)
+  let rAdv = null, rNow = ctx.m1 ? mosaicMed(ctx.m1, la, lo) : null;
+  if (ctx.m1 && h <= 12){
+    let vx = ctx.v ? ctx.v.vx : null, vy = ctx.v ? ctx.v.vy : null; const zz = ctx.m1.z, n = 256 * 2 ** zz;
+    if (vx == null && A.steer){ const mpp = 40075016 * Math.cos(la * Math.PI / 180) / n, k = A.steer.kn * 1852 / mpp * 0.8; vx = A.steer.u / A.steer.kn * k; vy = -A.steer.v / A.steer.kn * k; }
+    let la2 = la, lo2 = lo; if (vx != null){ const [X, Y] = gpx(la, lo, zz), xs = X - vx * h, ys = Y - vy * h; lo2 = xs / n * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; }
+    rAdv = mosaicMed(ctx.m1, la2, lo2);
+  }
+  const rateR = rAdv != null ? dbzRate(rAdv) * Math.exp(-(h - 0.5) / tau) * O : 0;
+  // nuovi rovesci e temporali: aria instabile, ore calde, rilievi
+  const warmHour = sun > 20, convSure = K != null && K >= 32, convPos = K != null && (K >= 26 || (LR != null && LR >= 6.8 && sp850 != null && sp850 <= 4));
+  let rateC = 0; if ((convSure || convPos) && (warmHour || convSure) && (isMountain(la, lo) || convSure)) rateC = convSure ? 2 : 0.6;
+  // peggioramento in arrivo con saccatura, aria umida in quota e pressione in calo (anche senza eco radar)
+  let rateS = 0; if (worse && dz != null && dz < -40 && sp850 != null && sp850 <= 3 && dp3 != null && dp3 < -1) rateS = 0.4 * O * Math.min(1, h / 6);
+  const rate = rateR + rateC + rateS;
+  const snow = rate > 0 && ((Ts != null && Ts <= 1.2) || (fzR != null && fzR < alt + 300));
+  const rdt = h <= 2 ? eumAt(ctx.rdt, la, lo, 4, (r, g, b, a) => a > 60 ? 1 : 0) : 0;
+  // 1. temporali
+  if (rdt > 0 || (rAdv != null && rAdv >= 45 && h <= 3) || (rateC >= 2)){
+    if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 45) why.push(`eco radar forti in arrivo (${rAdv} dBZ)`); if (rateC >= 2) why.push(`aria instabile (indice K ${Math.round(K)})`);
+    return { k: 'ts', why, rate: Math.max(rate, 3), snow: false };
+  }
+  if (rateC > 0 && rate < 1){ why.push(`rovesci possibili sui rilievi nelle ore calde (indice K ${Math.round(K)})`); return { k: 'tspos', why, rate, snow: false }; }
+  // 2. precipitazioni
+  if (rate >= 0.2){
+    if (rateR > 0) why.push(`precipitazioni radar in arrivo (${rAdv} dBZ)` + (O > 1.15 ? ', rinforzate dallo sbarramento dei rilievi' : O < 0.75 ? ', indebolite sottovento' : ''));
+    if (rateS > 0) why.push('saccatura in arrivo con aria umida in quota e pressione in calo');
+    if (snow) why.push(fzR != null ? `zero termico a circa ${Math.round(fzR / 50) * 50} m` : 'temperatura vicina a 0 °C');
+    return { k: snow ? (rate >= 1 ? 'snow' : 'snowpos') : (rate >= 1 || h <= 2 ? 'rain' : 'rainpos'), why, rate, snow };
+  }
+  if (((rNow || 0) >= 15 || obs.wet) && h <= 3){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why, rate, snow: false }; }
+  // 3. nebbia: osservata e persistente con alta pressione, aria calma, notte o inverno in pianura
+  const calm = ws == null || ws < 10, high = P != null && P >= 1018 && (dp3 == null || dp3 > -0.7), plain = isPoPlain(la, lo) || (!isMountain(la, lo) && la > 43.5);
+  const winter = [10, 11, 0, 1].includes(new Date(t).getMonth()), fogNow = obs.fog && h <= 18;
+  if (fogNow){
+    if (calm && (sun < 6 || (high && plain && winter && sun < 18))){ why.push('nebbia osservata dalle stazioni, aria calma' + (high ? ' e alta pressione' : '') + (sun < -2 ? ', di notte' : sun < 6 ? ', sole basso' : ', inversione invernale')); return { k: 'fog', why, rate: 0, snow: false, fog: 1 }; }
+    why.push('nebbia ora, ma ' + (!calm ? 'il vento rinforza' : 'il sole la dissolve')); return { k: 'fogend', why, rate: 0, snow: false, fog: 0.35 };
+  }
+  const spreadS = Ts != null && DPs != null ? Ts - DPs : null;
+  const clNow = eumAt(ctx.clm, la, lo, 2, cloudOf);
+  if (plain && calm && high && sun < 2 && h >= 2 && spreadS != null && spreadS <= 2.5 && (clNow == null || clNow < 0.5)){ why.push('notte serena e calma con alta pressione e aria quasi satura'); return { k: 'fogpos', why, rate: 0, snow: false, fog: 0.65 }; }
+  // 4. nubi: satellite spostato con il flusso, più nubi con la saccatura, meno con il promontorio e il föhn
+  let cl = clNow;
+  if (h <= 8 && ctx.clm && A.steer){ const kmh = A.steer.kn * 1.852 * 0.8, d = kmh * h / 111, rad = A.steer.from * Math.PI / 180; const cu = eumAt(ctx.clm, la + Math.cos(rad) * d, lo + Math.sin(rad) * d / Math.cos(la * Math.PI / 180), 2, cloudOf); if (cu != null) cl = cu; }
+  if (cl == null) cl = 0.5;
+  let c = cl; if (worse) c += 0.15 * Math.min(1, h / 6); if (better) c -= 0.2 * Math.min(1, h / 6); if (O < 0.5) c -= 0.3;
+  c = Math.max(0, Math.min(1, c));
+  why.push(h <= 8 ? `nubi dal satellite (${Math.round(cl * 100)}%) spostate con il vento in quota` : 'tendenza da pressione e quota');
+  if (worse) why.push('tempo in peggioramento'); if (better) why.push('tempo in miglioramento'); if (O < 0.5) why.push('föhn sottovento');
+  const c0 = clNow != null ? clNow : c;
+  if (c0 >= 0.6 && c <= 0.4) return { k: 'clearing', why, rate: 0, snow: false };
+  if (c0 <= 0.3 && c >= 0.65) return { k: 'increasing', why, rate: 0, snow: false };
+  return { k: c >= 0.8 ? 'cloudy' : c >= 0.45 ? 'part' : c >= 0.2 ? 'fair' : 'clear', why, rate: 0, snow: false };
+}
+// mappa a colori
+function nowField(b, step, pts, ctx, A, rk){
   const H = nowH, size = map.getSize(), W = size.x, Hh = size.y, f = 4, w = Math.ceil(W / f), h = Math.ceil(Hh / f);
-  // griglia del modello e delle osservazioni (punti regolari ogni "step" gradi)
   const lats = [...new Set(pts.map(p => p[0]))].sort((a, c) => a - c), lons = [...new Set(pts.map(p => p[1]))].sort((a, c) => a - c);
   const G = new Map(), ts = [];
   pts.forEach(([la, lo]) => {
-    const rows = get([la, lo]), obs = nowObs(la, lo, rk), pt = nowPoint(la, lo, H, ctx, rows, obs);
-    const pr = k => rows && rows[k] ? (rows[k].pr || 0) : 0;
-    const mr = [1, 2, 3].map(pr);
-    let rest = 0, tot = 0, sn = 0;                                   // modello: ore oltre la terza, e quota di neve (temperatura <= 1 °C)
-    for (let k = 1; k <= H; k++){ const p = pr(k); if (k > 3) rest += p; tot += p; if (rows && rows[k] && rows[k].T != null && rows[k].T <= 1) sn += p; }
-    const fog = pt.k === 'fog' ? 1 : pt.k === 'fogpos' ? 0.65 : pt.k === 'fogend' ? 0.35 : 0;
-    G.set(la + ',' + lo, { mr, rest, snow: tot > 0 ? sn / tot : (rows && rows[1] && rows[1].T <= 1 ? 1 : 0), fog });
-    // temporali in una qualsiasi ora del periodo
-    let tk = null; for (let k = 1; k <= H && tk !== 'ts'; k++){ const q = k === H ? pt : nowPoint(la, lo, k, ctx, rows, obs); if (q.k === 'ts') tk = 'ts'; else if (q.k === 'tspos') tk = 'tspos'; }
+    if (!inItaly(la, lo)) return;
+    const obs = nowObs(la, lo, rk);
+    let acc = 0, sn = 0, tk = null, fog = 0;
+    for (let k = 1; k <= H; k++){ const q = itPoint(la, lo, k, ctx, A, obs); acc += q.rate; if (q.snow) sn += q.rate; if (q.k === 'ts') tk = 'ts'; else if (q.k === 'tspos' && tk !== 'ts') tk = 'tspos'; if (k === H) fog = q.fog || 0; }
+    G.set(la + ',' + lo, { acc, snow: acc > 0 ? sn / acc : 0, fog });
     if (tk) ts.push([la, lo, tk === 'ts']);
   });
   const li = v => { let i = lats.findIndex(x => x > v); if (i <= 0) i = i === 0 ? 1 : lats.length - 1; return i; };
   const lj = v => { let j = lons.findIndex(x => x > v); if (j <= 0) j = j === 0 ? 1 : lons.length - 1; return j; };
   const interp = (la, lo, fn) => {
-    if (lats.length < 2 || lons.length < 2){ const g = G.values().next().value; return g ? fn(g) : null; }
+    if (lats.length < 2 || lons.length < 2) return null;
     const i = li(la), j = lj(lo), a0 = lats[i - 1], a1 = lats[i], o0 = lons[j - 1], o1 = lons[j];
     const ty = Math.max(0, Math.min(1, (la - a0) / (a1 - a0))), tx = Math.max(0, Math.min(1, (lo - o0) / (o1 - o0)));
-    const v = (A, O) => { const g = G.get(A + ',' + O); const r = g ? fn(g) : null; return r == null ? null : r; };
+    const v = (A2, O2) => { const g = G.get(A2 + ',' + O2); return g ? fn(g) : null; };
     const q = [[v(a0, o0), (1 - ty) * (1 - tx)], [v(a0, o1), (1 - ty) * tx], [v(a1, o0), ty * (1 - tx)], [v(a1, o1), ty * tx]].filter(x => x[0] != null);
-    const ws = q.reduce((s2, x) => s2 + x[1], 0); return ws ? q.reduce((s2, x) => s2 + x[0] * x[1], 0) / ws : null;
+    const ws = q.reduce((s2, x) => s2 + x[1], 0); return ws > 0.25 ? q.reduce((s2, x) => s2 + x[0] * x[1], 0) / ws : null;
   };
   const lo = document.createElement('canvas'); lo.width = w; lo.height = h; const lg = lo.getContext('2d'), id = lg.createImageData(w, h);
   const snowM = document.createElement('canvas'); snowM.width = w; snowM.height = h; const sg = snowM.getContext('2d'), sd = sg.createImageData(w, h);
   const fogM = document.createElement('canvas'); fogM.width = w; fogM.height = h; const fg = fogM.getContext('2d'), fd = fg.createImageData(w, h);
-  const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
-  const COL = NOW_COL.map(hex), WOBS = [0.85, 0.55, 0.3];
-  const zz = ctx.m1 ? ctx.m1.z : 6, nZ = 256 * 2 ** zz;
+  const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)], COL = NOW_COL.map(hex);
   let maxAcc = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
     const ll = map.containerPointToLatLng([x * f + f / 2, y * f + f / 2]);
-    let acc = interp(ll.lat, ll.lng, g => g.rest) || 0;            // dalla 4ª ora in poi solo modello
-    for (let k = 1; k <= Math.min(H, 3); k++){
-      const mRate = interp(ll.lat, ll.lng, g => g.mr[k - 1]) || 0;
-      let rRate = null;
-      if (ctx.m1){
-        let la2 = ll.lat, lo2 = ll.lng;
-        if (ctx.v){ const [X, Y] = gpx(ll.lat, ll.lng, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / nZ * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / nZ))) * 180 / Math.PI; }
-        const a = mosaicMed(ctx.m1, la2, lo2); rRate = a == null ? null : rvRate(a);
-      }
-      const wo = rRate == null ? 0 : WOBS[k - 1];
-      acc += wo * (rRate || 0) + (1 - wo) * mRate;
-    }
+    if (!inItaly(ll.lat, ll.lng)) continue;
+    const acc = interp(ll.lat, ll.lng, g => g.acc); if (acc == null) continue;
     maxAcc = Math.max(maxAcc, acc);
-    const p = (y * w + x) * 4;
-    let lv = -1; for (let i = 0; i < NOW_LV.length; i++) if (acc >= NOW_LV[i]) lv = i;
+    const p = (y * w + x) * 4; let lv = -1; for (let i = 0; i < NOW_LV.length; i++) if (acc >= NOW_LV[i]) lv = i;
     if (lv >= 0){ const c = COL[lv]; id.data[p] = c[0]; id.data[p + 1] = c[1]; id.data[p + 2] = c[2]; id.data[p + 3] = 210;
       const sf = interp(ll.lat, ll.lng, g => g.snow); if (sf != null && sf >= 0.5){ sd.data[p] = sd.data[p + 1] = sd.data[p + 2] = 255; sd.data[p + 3] = 255; } }
     else { const fo = interp(ll.lat, ll.lng, g => g.fog); if (fo != null && fo >= 0.5){ fd.data[p] = fd.data[p + 1] = fd.data[p + 2] = 255; fd.data[p + 3] = Math.round(Math.min(1, fo) * 255); } }
@@ -4794,61 +4957,44 @@ function nowField(b, step, pts, ctx, get, rk){
   lg.putImageData(id, 0, 0); sg.putImageData(sd, 0, 0); fg.putImageData(fd, 0, 0);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; const g = cv.getContext('2d');
   g.imageSmoothingEnabled = true; g.drawImage(lo, 0, 0, W, Hh);
-  // motivi: puntini bianchi per la neve, tratteggio grigio per la nebbia
   const pattern = draw => { const p = document.createElement('canvas'); p.width = p.height = 8; draw(p.getContext('2d')); return g.createPattern(p, 'repeat'); };
   const overlay = (mask, pat) => { const t = document.createElement('canvas'); t.width = W; t.height = Hh; const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.drawImage(mask, 0, 0, W, Hh);
     tg.globalCompositeOperation = 'source-in'; tg.fillStyle = pat; tg.fillRect(0, 0, W, Hh); g.drawImage(t, 0, 0); };
   overlay(snowM, pattern(p => { p.fillStyle = '#fff'; p.beginPath(); p.arc(4, 4, 1.4, 0, 7); p.fill(); }));
   overlay(fogM, pattern(p => { p.fillStyle = 'rgba(205,210,215,.45)'; p.fillRect(0, 0, 8, 8); p.strokeStyle = 'rgba(95,105,115,.9)'; p.lineWidth = 1.6; p.beginPath(); p.moveTo(-2, 10); p.lineTo(10, -2); p.moveTo(6, 10); p.lineTo(10, 6); p.moveTo(-2, 2); p.lineTo(2, -2); p.stroke(); }));
-  // temporali
   g.font = '18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   ts.forEach(([la, lo2, sure]) => { const p = map.latLngToContainerPoint([la, lo2]); g.globalAlpha = sure ? 1 : 0.7; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText('⚡', p.x, p.y); g.fillText('⚡', p.x, p.y); });
   g.globalAlpha = 1;
   const img = L.imageOverlay(cv.toDataURL('image/png'), map.getBounds(), { opacity: 0.85, interactive: false });
-  if (nowImg) nowLayer.removeLayer(nowImg);
   nowLayer.clearLayers(); nowImg = img; nowLayer.addLayer(img);
   return maxAcc;
 }
-
 async function nowRedraw(){
   const gen = ++nowGen;
   $('btnNow').setAttribute('aria-pressed', String(nowOn));
-  if (!nowOn){ nowLayer.clearLayers(); nowImg = null; map.removeLayer(nowLayer); nowLegend(); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione fino a 24 ore'; return; }
-  nowLayer.addTo(map);
-  // passo della griglia: circa 80 pixel, arrotondato a un valore "tondo" in gradi
-  const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = (nowMode === 'field' ? 50 : 80) / pxDeg;   // la mappa a colori usa una griglia più fitta
-  // passo "tondo" vicino a 80 pixel; se lo schermo è grande e le caselle sarebbero più di 300, si passa al passo più grande
-  const STEPS = [4, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.0125, 0.00625, 0.003125];
+  if (!nowOn){ nowLayer.clearLayers(); nowImg = null; map.removeLayer(nowLayer); nowLegend(); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione per l\'Italia fino a 24 ore'; return; }
+  nowLayer.addTo(map); nowLegend();
+  const b = map.getBounds();
+  if (!b.intersects(IT_BOX)){ nowLayer.clearLayers(); $('nowInfo').textContent = 'Il nowcasting copre solo l\'Italia: sposta la mappa sull\'Italia.'; $('nowLeg').textContent = ''; return; }
+  const z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = 50 / pxDeg;
+  const STEPS = [2, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.0125, 0.00625, 0.003125];
   let si = STEPS.findIndex(s => s <= want * 1.4); if (si < 0) si = STEPS.length - 1;
-  const cells = st => Math.ceil((b.getNorth() - b.getSouth()) / st + 1) * Math.ceil((b.getEast() - b.getWest()) / st + 1);
-  while (si > 0 && cells(STEPS[si]) > (nowMode === 'field' ? 500 : 300)) si--;
-  const step = STEPS[si];
-  const pts = [];
-  const pad = nowMode === 'field' ? step : 0;     // nella mappa a colori la griglia esce di una casella, per interpolare fino ai bordi
-  for (let la = Math.floor((b.getSouth() - pad) / step) * step + step / 2; la < b.getNorth() + pad; la += step)
-    for (let lo = Math.floor((b.getWest() - pad) / step) * step + step / 2; lo < b.getEast() + pad; lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
-
-  $('nowInfo').textContent = 'Calcolo del nowcasting…';
-  const [ctx, get] = await Promise.all([nowContext(b), nowModelFor(pts)]);
+  const bb = L.latLngBounds([Math.max(b.getSouth(), 35.3), Math.max(b.getWest(), 6.3)], [Math.min(b.getNorth(), 47.3), Math.min(b.getEast(), 18.9)]);
+  const cells = st => Math.ceil((bb.getNorth() - bb.getSouth()) / st + 3) * Math.ceil((bb.getEast() - bb.getWest()) / st + 3);
+  const budget = nowH > 12 ? 220 : nowH > 6 ? 320 : 450;            // con molte ore i calcoli crescono: griglia un po' più larga
+  while (si > 0 && cells(STEPS[si]) > budget) si--;
+  const step = STEPS[si], pts = [];
+  for (let la = Math.floor((bb.getSouth() - step) / step) * step + step / 2; la < bb.getNorth() + step; la += step)
+    for (let lo = Math.floor((bb.getWest() - step) / step) * step + step / 2; lo < bb.getEast() + step; lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
+  if (!itA) $('nowInfo').textContent = 'Raccolta di radar, satellite, stazioni, METAR e radiosondaggi…';
+  const [ctx, A] = await Promise.all([nowContext(b), itAnalysis()]);
   if (gen !== nowGen) return;
-  const rKm = Math.max(6, step * 111 * 0.6), cnt = {};
-  nowLegend();
-  if (nowMode === 'field'){
-    const mx = nowField(b, step, pts, ctx, get, rKm);
-    $('nowLeg').textContent = mx >= 0.2 ? `Massimo nella zona visibile: ${fmtN(mx)} mm` : 'Nessuna precipitazione significativa prevista nella zona visibile.';
-  } else {
-  nowLayer.clearLayers(); nowImg = null;
-  pts.forEach(([la, lo]) => {
-    const f = nowPoint(la, lo, nowH, ctx, get([la, lo]), nowObs(la, lo, rKm)); cnt[f.k] = (cnt[f.k] || 0) + 1;
-    L.marker([la, lo], { pane: 'events', interactive: true, keyboard: false, icon: L.divIcon({ className: 'nowmk', html: `<div>${nowIcon(f.k, la, lo, nowH)}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }) })
-      .bindTooltip(`<b>Tra ${nowH} ${nowH === 1 ? 'ora' : 'ore'}: ${NOW_IC[f.k][2]}</b><br><small>${f.why.filter(Boolean).join(' · ')}</small>`, { direction: 'top' }).addTo(nowLayer);
-  });
-  }
-  const dir = v => { const a = (Math.atan2(v.vx, -v.vy) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(a / 45) % 8]; };
-  const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 2 ** (ctx.m1 ? ctx.m1.z : 6)); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
-  $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : step * 111 >= 1.5 ? '~' + Math.round(step * 111) + ' km' : '~' + Math.round(step * 111000 / 100) * 100 + ' m'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
+  const rKm = Math.max(8, step * 111 * 0.6);
+  const mx = nowField(b, step, pts, ctx, A, rKm);
+  $('nowLeg').textContent = (mx >= 0.2 ? `massimo ${fmtN(mx)} mm` : 'nessuna precipitazione significativa') + (nowH > 6 ? ' · oltre 6 ore affidabilità bassa' : '');
+  const nr = A.raob.length;
+  $('nowInfo').textContent = `${A.notes.slice(0, 2).join(' · ') || 'Analisi delle osservazioni'} · ${nr} radiosondaggi, ${A.met.length} METAR, ${A.m4.length} stazioni Meteo4` + (ctx.t ? ` · radar delle ${hhmm(ctx.t)}` : '');
   $('nowLbl').textContent = 'prossim' + (nowH === 1 ? 'a ora' : 'e ' + nowH + ' ore');
-  if (nowMode !== 'field'){ $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' }))); }
 }
 function setNow(on){ nowOn = on; $('nowBar').hidden = !on; if (!on) nowPlayStop(); else setNowH(nowH); clearInterval(nowTimer); nowTimer = on ? setInterval(() => { if (!document.hidden){ nowCtx = null; nowRedraw(); } }, 10 * 60e3) : 0; nowRedraw(); }
 $('btnNow').addEventListener('click', () => setNow(!nowOn));     // un tocco accende, un altro spegne
@@ -4870,31 +5016,22 @@ $('nowPlay').addEventListener('click', async () => {
 function setNowH(h){ nowH = h; $('nowHr').value = h; $('nowHv').textContent = (h === 1 ? '+1 ora' : '+' + h + ' ore') + ' · ' + hhmm(Date.now() + h * 3600e3); }
 let nowHrT = 0; $('nowHr').addEventListener('input', e => { nowPlayStop(); setNowH(+e.target.value); clearTimeout(nowHrT); nowHrT = setTimeout(nowRedraw, 300); });
 let nowMoveT = 0; map.on('moveend', () => { if (!nowOn) return; clearTimeout(nowMoveT); nowMoveT = setTimeout(nowRedraw, 500); });
-// precipitazione accumulata in un punto nelle prossime H ore: radar estrapolato e modello nelle prime 3 ore, poi solo modello
-function nowAccPoint(lat, lon, H, ctx, rows){
-  const WOBS = [0.85, 0.55, 0.3], pr = k => rows && rows[k] ? (rows[k].pr || 0) : 0; let acc = 0;
-  for (let k = 1; k <= H; k++){
-    let r = null;
-    if (k <= 3 && ctx.m1){ let la2 = lat, lo2 = lon; if (ctx.v){ const zz = ctx.m1.z, n = 256 * 2 ** zz, [X, Y] = gpx(lat, lon, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / n * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; }
-      const a = mosaicMed(ctx.m1, la2, lo2); r = a == null ? null : dbzRate(a); }
-    const w = r == null || k > 3 ? 0 : WOBS[k - 1]; acc += w * (r || 0) + (1 - w) * pr(k);
-  }
-  return acc;
-}
-// nowcasting nella scheda di una stazione: le prossime 24 ore (ogni ora fino a 3, poi ogni 3 ore) con simbolo, testo e motivi
+// nowcasting nella scheda di una stazione: 24 ore senza modello (ogni ora fino a 3, poi ogni 3 ore)
 async function nowCard(box, ll, obsOverride){
   box.textContent = ''; box.append(el('small', { textContent: 'Calcolo del nowcasting…' })); refreshPopup();
   try {
+    if (!inItaly(ll.lat, ll.lng)){ box.textContent = 'Il nowcasting copre solo l\'Italia.'; refreshPopup(); return; }
     const b = L.latLngBounds([ll.lat - 1.2, ll.lng - 1.6], [ll.lat + 1.2, ll.lng + 1.6]);
-    const [ctx, get] = await Promise.all([nowContext(b), nowModelFor([[ll.lat, ll.lng]])]);
+    const [ctx, A] = await Promise.all([nowContext(b), itAnalysis()]);
     const obs = nowObs(ll.lat, ll.lng, 8); if (obsOverride) Object.assign(obs, obsOverride);
-    const rows = get([ll.lat, ll.lng]);
     box.textContent = ''; box.append(el('b', { textContent: '🔮 Nowcasting – prossime 24 ore' }));
-    const a3 = nowAccPoint(ll.lat, ll.lng, 3, ctx, rows), a24 = nowAccPoint(ll.lat, ll.lng, 24, ctx, rows);
+    let a3 = 0, a24 = 0; for (let k = 1; k <= 24; k++){ const q = itPoint(ll.lat, ll.lng, k, ctx, A, obs); a24 += q.rate; if (k <= 3) a3 += q.rate; }
     box.append(el('div', { className: 'src', textContent: `Precipitazione prevista: ${fmtN(a3)} mm nelle prossime 3 ore, ${fmtN(a24)} mm nelle 24 ore` }));
-    [1, 2, 3, 6, 9, 12, 15, 18, 21, 24].forEach(h => { const f = nowPoint(ll.lat, ll.lng, h, ctx, rows, obs);
-      box.append(el('div', { className: 'nr' }, [el('i', { textContent: nowIcon(f.k, ll.lat, ll.lng, h) }), el('div', {}, [el('b', { textContent: 'Ore ' + hhmm(Date.now() + h * 3600e3) + ' (tra ' + h + (h === 1 ? ' ora' : ' ore') + '): ' + NOW_IC[f.k][2] }), el('small', { textContent: f.why.filter(Boolean).join(' · ') })])])); });
-    box.append(el('small', { textContent: 'Prime 3 ore: radar, satellite, stazioni vicine e modello; poi soprattutto modello (Open-Meteo).' }));
+    if (A.notes.length) box.append(el('div', { className: 'src', textContent: A.notes.join(' · ') }));
+    itWindNotes(A, ll.lat, ll.lng, 1).forEach(t => box.append(el('div', { className: 'src', textContent: '💨 ' + t })));
+    [1, 2, 3, 6, 9, 12, 15, 18, 21, 24].forEach(h => { const f = itPoint(ll.lat, ll.lng, h, ctx, A, obs);
+      box.append(el('div', { className: 'nr' + (h > 6 ? ' lo' : '') }, [el('i', { textContent: nowIcon(f.k, ll.lat, ll.lng, h) }), el('div', {}, [el('b', { textContent: 'Ore ' + hhmm(Date.now() + h * 3600e3) + ' (tra ' + h + (h === 1 ? ' ora' : ' ore') + '): ' + NOW_IC[f.k][2] }), el('small', { textContent: f.why.filter(Boolean).join(' · ') })])])); });
+    box.append(el('small', { textContent: 'Previsione dalle sole osservazioni (radar, satellite, stazioni, METAR, radiosondaggi) con regole sull\'orografia e sul clima locale, senza modelli numerici. Oltre 6 ore l\'affidabilità è bassa.' }));
   } catch(e){ box.textContent = 'Nowcasting non disponibile in questo momento.'; }
   refreshPopup();
 }
