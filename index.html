@@ -4614,6 +4614,9 @@ function rvMotion(m0, m1, minutes){
   }
   return best ? { vx: best[0] * f * 60 / minutes, vy: best[1] * f * 60 / minutes } : null;    // pixel a zoom 6 per ora
 }
+// mediana dei 3x3 pixel: toglie i pixel isolati (disturbi del radar) quando si stimano i millimetri
+const mosaicMed = (m, lat, lon) => { if (!m) return null; const [X, Y] = gpx(lat, lon, m.z), x = Math.round(X - m.ox), y = Math.round(Y - m.oy); if (x < 1 || y < 1 || x >= m.W - 1 || y >= m.H - 1) return null;
+  const v = []; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) v.push(m.a[(y + j) * m.W + x + i]); v.sort((a, b) => a - b); return v[4]; };
 const mosaicAt = (m, lat, lon, r = 2) => { if (!m) return null; const [X, Y] = gpx(lat, lon, m.z), x = Math.round(X - m.ox), y = Math.round(Y - m.oy); if (x < 0 || y < 0 || x >= m.W || y >= m.H) return null;
   let v = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++){ const u = x + i, w = y + j; if (u >= 0 && w >= 0 && u < m.W && w < m.H) v = Math.max(v, m.a[w * m.W + u]); } return v; };
 // immagine WMS di EUMETSAT per la vista (EPSG:4326), letta pixel per pixel
@@ -4724,7 +4727,7 @@ const rvRate = z => z == null ? 0 : dbzRate(z);   // dBZ -> mm/h (Marshall-Palme
 function nowLegend(){
   const on = nowOn && nowMode === 'field';
   $('legNow').hidden = !on; if (!on) return;
-  $('legNowT').textContent = `Nowcasting: precipitazione prevista ${nowH === 1 ? 'nella prossima ora' : 'nelle prossime ' + nowH + ' ore'} (mm)` + (nowH > 1 ? ` · nebbia alle ${hhmm(Date.now() + nowH * 3600e3)}` : '');
+  $('legNowT').textContent = `Nowcasting: precipitazione prevista ${nowH === 1 ? 'nella prossima ora' : 'nelle prossime ' + nowH + ' ore'} (mm)` + (nowH > 1 ? ` · nebbia alle ${hhmm(Date.now() + nowH * 3600e3)}` + (new Date(Date.now() + nowH * 3600e3).getDate() !== new Date().getDate() ? ' di domani' : '') : '');
   const sc = $('nowScale'); sc.textContent = '';
   NOW_LV.forEach((v, i) => sc.append(el('span', {}, [el('i', { style: 'background:' + NOW_COL[i] }), el('em', { textContent: String(v).replace('.', ',') })])));
   $('legNow').querySelector('.nowx')?.remove();
@@ -4776,7 +4779,7 @@ function nowField(b, step, pts, ctx, get, rk){
       if (ctx.m1){
         let la2 = ll.lat, lo2 = ll.lng;
         if (ctx.v){ const [X, Y] = gpx(ll.lat, ll.lng, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / nZ * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / nZ))) * 180 / Math.PI; }
-        const a = mosaicAt(ctx.m1, la2, lo2, 0); rRate = a == null ? null : rvRate(a);
+        const a = mosaicMed(ctx.m1, la2, lo2); rRate = a == null ? null : rvRate(a);
       }
       const wo = rRate == null ? 0 : WOBS[k - 1];
       acc += wo * (rRate || 0) + (1 - wo) * mRate;
@@ -4873,7 +4876,7 @@ function nowAccPoint(lat, lon, H, ctx, rows){
   for (let k = 1; k <= H; k++){
     let r = null;
     if (k <= 3 && ctx.m1){ let la2 = lat, lo2 = lon; if (ctx.v){ const zz = ctx.m1.z, n = 256 * 2 ** zz, [X, Y] = gpx(lat, lon, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / n * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / n))) * 180 / Math.PI; }
-      const a = mosaicAt(ctx.m1, la2, lo2, 0); r = a == null ? null : dbzRate(a); }
+      const a = mosaicMed(ctx.m1, la2, lo2); r = a == null ? null : dbzRate(a); }
     const w = r == null || k > 3 ? 0 : WOBS[k - 1]; acc += w * (r || 0) + (1 - w) * pr(k);
   }
   return acc;
