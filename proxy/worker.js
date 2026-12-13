@@ -46,6 +46,16 @@ async function cached(ctx, key, ttl, make) {
   return res;
 }
 
+// cache per dati già in JSON: si salva solo se make() non segna nocache (per esempio un radiosondaggio non ancora disponibile)
+async function cachedJson(ctx, key, ttl, make) {
+  const k = new Request('https://cache.meteo4/' + encodeURIComponent(key));
+  const hit = await caches.default.match(k);
+  if (hit) return hit.json();
+  const o = await make();
+  if (o && !o.nocache) ctx.waitUntil(caches.default.put(k, new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + ttl } })));
+  return o;
+}
+
 const getData = ctx => cached(ctx, 'meteo4', 120, async () => {
   const up = await fetch(SOURCE, { headers: UA });
   if (!up.ok) return new Response('Meteo4 ha risposto ' + up.status, { status: 502 });
@@ -738,7 +748,7 @@ export default {
     if (p === '/raob') {
       const id = (url.searchParams.get('id') || '').replace(/\D/g, '').slice(0, 5), t = (url.searchParams.get('t') || '').slice(0, 13);
       if (id.length !== 5 || !/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(t)) return json({ error: 'parametri non validi' }, 400, 0);
-      const res = await cached(ctx, `raob1:${id}:${t}`, 6 * 3600, async () => {
+      const res = await cachedJson(ctx, `raob2:${id}:${t}`, 12 * 3600, async () => {
         const u = `https://weather.uwyo.edu/wsgi/sounding?datetime=${t.replace('T', '%20')}:00:00&id=${id}&src=UNKNOWN&type=TEXT:LIST`;
         const up = await fetch(u, { headers: UA, signal: AbortSignal.timeout(25000) });
         const txt = await up.text();
@@ -748,7 +758,7 @@ export default {
           const c = line.trim().split(/\s+/).map(Number);
           if (c.length >= 8 && c.every(x => isFinite(x)) && c[0] > 50 && c[0] < 1100) lv.push({ p: c[0], z: c[1], t: c[2], td: c[3], rh: c[4], dir: c[6], kn: c[7] });
         }
-        return { id, t, ok: up.ok, n: lv.length, lv, raw: lv.length ? undefined : txt.slice(0, 600) };
+        return { id, t, n: lv.length, lv, raw: lv.length ? undefined : txt.slice(0, 300), nocache: !lv.length || undefined };
       });
       return json(res, 200, 3600);
     }
@@ -757,7 +767,7 @@ export default {
     // /metarh?h=4   (riquadro 35,5-47,8 N, 5,5-19,5 E)
     if (p === '/metarh') {
       const h = Math.min(6, Math.max(1, +(url.searchParams.get('h') || 4)));
-      const res = await cached(ctx, `metarh2:${h}:${Math.floor(Date.now() / 6e5)}`, 900, async () => {
+      const res = await cachedJson(ctx, `metarh3:${h}:${Math.floor(Date.now() / 6e5)}`, 900, async () => {
         const up = await fetch(`https://aviationweather.gov/api/data/metar?bbox=35.5,5.5,47.8,19.5&hours=${h}&format=json`, { headers: UA, signal: AbortSignal.timeout(25000) });
         const j = await up.json(), by = {};
         (Array.isArray(j) ? j : []).forEach(m => {
@@ -766,7 +776,7 @@ export default {
           if (!s2.ts || m.obsTime * 1000 > s2.ts) Object.assign(s2, { ts: m.obsTime * 1000, T: m.temp, DP: m.dewp, wd: m.wdir, ws: m.wspd, wg: m.wgst, vis: m.visib, wx: m.wxString || '', cl: (m.clouds || []).map(c => c.cover + (c.base != null ? c.base : '')).join(' '), raw: m.rawOb });
         });
         Object.values(by).forEach(s2 => s2.q.sort((x, y) => x[0] - y[0]));
-        return { at: Date.now(), st: Object.values(by) };
+        const st = Object.values(by); return { at: Date.now(), st, nocache: !st.length || undefined };
       });
       return json(res, 200, 600);
     }
