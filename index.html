@@ -4712,7 +4712,7 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   const c0 = h > 3 ? (rows && rows[h - 3] ? rows[h - 3].cc / 100 : c) : cl != null ? cl : (m0 ? m0.cc / 100 : c);
   if (c0 >= 0.6 && c <= 0.4){ why.push(h > 3 ? 'le nubi si diradano nel modello' : 'le nubi si diradano (satellite e modello)'); return { k: 'clearing', why }; }
   if (c0 <= 0.3 && c >= 0.65){ why.push('nubi in arrivo nel modello'); return { k: 'increasing', why }; }
-  why.push((cl != null ? 'satellite ' + Math.round(cl * 100) + '% di nubi, ' : '') + (m ? 'modello ' + m.cc + '%' : ''));
+  why.push((cl != null && h <= 3 ? 'satellite ' + Math.round(cl * 100) + '% di nubi, ' : '') + (m ? (h > 3 ? 'nuvolosità del modello ' : 'modello ') + m.cc + '%' : ''));
   return { k: c >= 0.8 ? 'cloudy' : c >= 0.45 ? 'part' : c >= 0.2 ? 'fair' : 'clear', why };
 }
 const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.now() + h * 3600e3)) > -2; return NOW_IC[k][d ? 0 : 1]; };
