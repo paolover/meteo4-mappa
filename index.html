@@ -4649,7 +4649,7 @@ const eumAt = (im, lat, lon, r, f) => { if (!im) return null; const x = Math.rou
 const cloudOf = (r, g, b, a) => a < 128 ? 0 : Math.min(r, g, b) > 200 ? 1 : Math.min(r, g, b) > 120 ? 0.5 : 0;   // maschera MSG: bianco nube, verde/blu sereno
 async function nowContext(b){
   if (nowCtx && Date.now() - nowCtx.at < 10 * 60e3 && nowCtx.b.contains(b)) return nowCtx;
-  const B = b.pad(0.35);
+  const B = b === IT_BOX ? IT_BOX : b.pad(0.35);   // per l'Italia un solo contesto, uguale per la mappa e per le schede
   const ctx = { at: Date.now(), b: B, m1: null, v: null, clm: null, rdt: null, t: null };
   try {
     const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 15000)).json();
@@ -4711,6 +4711,7 @@ function nowLegend(){
      brezze catabatiche, effetto Venturi nello Stretto di Messina e alle Bocche di Bonifacio.
    Oltre le 6 ore la previsione è sempre meno affidabile: lo dicono la barra e la scheda. */
 const IT_BOX = L.latLngBounds([35.3, 6.3], [47.3, 18.9]);
+const NOW_RK = 12;          // raggio (km) delle stazioni vicine per nebbia e precipitazioni in corso: uguale per mappa e schede
 const inItaly = (lat, lon) => IT_BOX.contains([lat, lon]);
 const RAOB = [['16080', 'Milano', 45.43, 9.28], ['16044', 'Udine', 46.03, 13.18], ['16144', 'S. Pietro Capofiume', 44.65, 11.62], ['16113', 'Cuneo', 44.55, 7.62],
   ['16245', 'Pratica di Mare', 41.65, 12.43], ['16320', 'Brindisi', 40.65, 17.95], ['16560', 'Cagliari', 39.25, 9.05], ['16429', 'Trapani', 37.92, 12.5],
@@ -5004,9 +5005,9 @@ async function nowRedraw(){
   for (let la = Math.floor((bb.getSouth() - step) / step) * step + step / 2; la < bb.getNorth() + step; la += step)
     for (let lo = Math.floor((bb.getWest() - step) / step) * step + step / 2; lo < bb.getEast() + step; lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
   if (!itA) $('nowInfo').textContent = 'Raccolta di radar, satellite, stazioni, METAR e radiosondaggi…';
-  const [ctx, A] = await Promise.all([nowContext(b), itAnalysis()]);
+  const [ctx, A] = await Promise.all([nowContext(IT_BOX), itAnalysis()]);
   if (gen !== nowGen) return;
-  const rKm = Math.max(8, step * 111 * 0.6);
+  const rKm = NOW_RK;
   const mx = nowField(b, step, pts, ctx, A, rKm);
   $('nowLeg').textContent = (mx >= 0.2 ? `massimo ${fmtN(mx)} mm` : 'nessuna precipitazione significativa') + (nowH > 6 ? ' · oltre 6 ore affidabilità bassa' : '');
   const nr = A.raob.length;
@@ -5038,9 +5039,8 @@ async function nowCard(box, ll, obsOverride){
   box.textContent = ''; box.append(el('small', { textContent: 'Calcolo del nowcasting…' })); refreshPopup();
   try {
     if (!inItaly(ll.lat, ll.lng)){ box.textContent = 'Il nowcasting copre solo l\'Italia.'; refreshPopup(); return; }
-    const b = L.latLngBounds([ll.lat - 1.2, ll.lng - 1.6], [ll.lat + 1.2, ll.lng + 1.6]);
-    const [ctx, A] = await Promise.all([nowContext(b), itAnalysis()]);
-    const obs = nowObs(ll.lat, ll.lng, 8); if (obsOverride) Object.assign(obs, obsOverride);
+    const [ctx, A] = await Promise.all([nowContext(IT_BOX), itAnalysis()]);
+    const obs = nowObs(ll.lat, ll.lng, NOW_RK); if (obsOverride) Object.assign(obs, obsOverride);
     box.textContent = ''; box.append(el('b', { textContent: '🔮 Nowcasting – prossime 24 ore' }));
     let a3 = 0, a24 = 0; for (let k = 1; k <= 24; k++){ const q = itPoint(ll.lat, ll.lng, k, ctx, A, obs); a24 += q.rate; if (k <= 3) a3 += q.rate; }
     box.append(el('div', { className: 'src', textContent: `Precipitazione prevista: ${fmtN(a3)} mm nelle prossime 3 ore, ${fmtN(a24)} mm nelle 24 ore` }));
