@@ -109,7 +109,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
 .nowscale{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0;font-size:10px;margin-top:3px}.nowscale span{display:flex;flex-direction:column;align-items:flex-start;min-width:20px}.nowscale i{display:block;width:100%;height:10px}.nowscale em{font-style:normal;margin-left:-2px}
-.nowscale .x{min-width:auto;flex-direction:row;align-items:center;gap:3px;margin-left:8px}.nowscale .x i{width:16px;height:11px;border:1px solid #9aa}
+.nowx{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10.5px;margin-top:4px}.nowx span{display:flex;align-items:center;gap:4px;white-space:nowrap}.nowx i{display:inline-block;width:18px;height:11px;border:1px solid #9aa}
 .nowmk{background:none;border:none}.nowmk div{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:rgba(28,34,42,.86);border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.45);filter:drop-shadow(0 0 .6px rgba(0,0,0,.9))}
 .mapdark .nowmk div{background:rgba(255,255,255,.95);border-color:rgba(20,24,30,.85)}
 .nowmk div.lo{opacity:.7}.nowleg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin:4px 0}.nowleg span{white-space:nowrap}
@@ -4728,9 +4728,11 @@ function nowLegend(){
   $('legNowT').textContent = `Nowcasting: precipitazione prevista ${nowH === 1 ? 'nella prossima ora' : 'nelle prossime ' + nowH + ' ore'} (mm)`;
   const sc = $('nowScale'); sc.textContent = '';
   NOW_LV.forEach((v, i) => sc.append(el('span', {}, [el('i', { style: 'background:' + NOW_COL[i] }), el('em', { textContent: String(v).replace('.', ',') })])));
-  sc.append(el('span', { className: 'x' }, [el('i', { style: 'background:repeating-linear-gradient(135deg,rgba(110,120,130,.85) 0 2px,rgba(210,215,220,.5) 2px 5px)' }), 'nebbia']),
-    el('span', { className: 'x' }, [el('i', { style: 'background:#3c69dd radial-gradient(circle,#fff 1.2px,transparent 1.6px) 0 0/5px 5px' }), 'neve']),
-    el('span', { className: 'x' }, ['⚡ temporali']));
+  $('legNow').querySelector('.nowx')?.remove();
+  $('legNow').append(el('div', { className: 'nowx' }, [
+    el('span', {}, [el('i', { style: 'background:repeating-linear-gradient(135deg,rgba(95,105,115,.9) 0 1.6px,rgba(205,210,215,.5) 1.6px 5px)' }), 'nebbia']),
+    el('span', {}, [el('i', { style: 'background:#3c69dd radial-gradient(circle,#fff 1.2px,transparent 1.6px) 0 0/5px 5px' }), 'neve']),
+    el('span', {}, ['⚡ temporali'])]));
 }
 function nowField(b, step, pts, ctx, get, rk){
   const H = nowH, size = map.getSize(), W = size.x, Hh = size.y, f = 4, w = Math.ceil(W / f), h = Math.ceil(Hh / f);
@@ -4807,12 +4809,12 @@ async function nowRedraw(){
   if (!nowOn){ nowLayer.clearLayers(); nowImg = null; map.removeLayer(nowLayer); nowLegend(); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione per le prossime 3 ore'; return; }
   nowLayer.addTo(map);
   // passo della griglia: circa 80 pixel, arrotondato a un valore "tondo" in gradi
-  const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = 80 / pxDeg;
+  const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = (nowMode === 'field' ? 50 : 80) / pxDeg;   // la mappa a colori usa una griglia più fitta
   // passo "tondo" vicino a 80 pixel; se lo schermo è grande e le caselle sarebbero più di 300, si passa al passo più grande
   const STEPS = [4, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.0125, 0.00625, 0.003125];
   let si = STEPS.findIndex(s => s <= want * 1.4); if (si < 0) si = STEPS.length - 1;
   const cells = st => Math.ceil((b.getNorth() - b.getSouth()) / st + 1) * Math.ceil((b.getEast() - b.getWest()) / st + 1);
-  while (si > 0 && cells(STEPS[si]) > 300) si--;
+  while (si > 0 && cells(STEPS[si]) > (nowMode === 'field' ? 500 : 300)) si--;
   const step = STEPS[si];
   const pts = [];
   const pad = nowMode === 'field' ? step : 0;     // nella mappa a colori la griglia esce di una casella, per interpolare fino ai bordi
@@ -4887,7 +4889,7 @@ function rvDbz(r, g, b, a){
   return best;
 }
 // Marshall-Palmer: Z = 200 R^1.6
-const dbzRate = z => z < 10 ? 0 : Math.min(150, Math.pow(Math.pow(10, z / 10) / 200, 0.625));
+const dbzRate = z => z < 10 ? 0 : Math.min(60, Math.pow(Math.pow(10, Math.min(z, 55) / 10) / 200, 0.625));   // oltre 55 dBZ (bianco: spesso disturbi) si conta come 55
 async function rvTile(x, y){
   const k = x + '/' + y; if (rvTiles.has(k)) return rvTiles.get(k);
   const pr = (async () => { try {
