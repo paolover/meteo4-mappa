@@ -4599,7 +4599,7 @@ async function rvMosaic(path, b, z){
     try { const bl = await (await fetchT(`${rvHost}${path}/256/${z}/${tx0 + i}/${ty0 + j}/2/0_0.png`, 15000)).blob(), bmp = await createImageBitmap(bl);
       const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
       const d = g.getImageData(0, 0, 256, 256).data;
-      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) a[(j * 256 + y) * W + i * 256 + x] = d[(y * 256 + x) * 4 + 3];
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++){ const k = (y * 256 + x) * 4; a[(j * 256 + y) * W + i * 256 + x] = rvDbz(d[k], d[k + 1], d[k + 2], d[k + 3]); }   // dBZ
     } catch(e){} })));
   return { a, W, H, ox: tx0 * 256, oy: ty0 * 256, z };
 }
@@ -4607,12 +4607,12 @@ async function rvMosaic(path, b, z){
 function rvMotion(m0, m1, minutes){
   const f = 4, W = m0.W / f | 0, H = m0.H / f | 0, A = new Float32Array(W * H), B = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ let s0 = 0, s1 = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++){ const k = (y * f + j) * m0.W + x * f + i; s0 += m0.a[k]; s1 += m1.a[k]; } A[y * W + x] = s0 / 16; B[y * W + x] = s1 / 16; }
-  let echo = 0; for (let k = 0; k < A.length; k++) if (B[k] > 25) echo++;
+  let echo = 0; for (let k = 0; k < A.length; k++) if (B[k] > 12) echo++;
   if (echo < 20) return null;                                        // poche eco: il moto non è affidabile
   const R = 12; let best = null, bs = -Infinity;                      // fino a 12 celle (~115 km/h a 45° N con 60 minuti)
   for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++){
     let s = 0, n = 0;
-    for (let y = Math.max(0, -dy); y < Math.min(H, H - dy); y += 1) for (let x = Math.max(0, -dx); x < Math.min(W, W - dx); x += 1){ const a = A[y * W + x], b = B[(y + dy) * W + x + dx]; if (a > 10 || b > 10){ s += a * b; n++; } }
+    for (let y = Math.max(0, -dy); y < Math.min(H, H - dy); y += 1) for (let x = Math.max(0, -dx); x < Math.min(W, W - dx); x += 1){ const a = A[y * W + x], b = B[(y + dy) * W + x + dx]; if (a > 5 || b > 5){ s += a * b; n++; } }
     const sc = n ? s / Math.sqrt(n) : 0; if (sc > bs){ bs = sc; best = [dx, dy]; }
   }
   return best ? { vx: best[0] * f * 60 / minutes, vy: best[1] * f * 60 / minutes } : null;    // pixel a zoom 6 per ora
@@ -4689,15 +4689,15 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   const rdt = eumAt(ctx.rdt, lat, lon, 4, (r, g, b, a) => a > 60 ? 1 : 0);
   const Tm = m ? m.T : null, cold = (obs.best && obs.best.T != null && obs.best.T <= 1.5 && h === 1) || (Tm != null && Tm <= 1);
   // 1. temporali
-  const ts = (rdt > 0 && h <= 2) || (rAdv != null && rAdv >= 150 && m && m.cape >= 150) || (m && m.wc >= 95 && m.pp >= 50);
-  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 150 && m && m.cape >= 150));
-  if (ts){ if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 150) why.push('eco radar forti in arrivo'); if (m && m.wc >= 95) why.push('il modello prevede temporali'); return { k: 'ts', why }; }
+  const ts = (rdt > 0 && h <= 2) || (rAdv != null && rAdv >= 45 && m && m.cape >= 150) || (m && m.wc >= 95 && m.pp >= 50);
+  const tsPos = !ts && ((m && m.wc >= 95) || (m && m.cape >= 800 && m.pp >= 30) || (rAdv >= 40 && m && m.cape >= 150));
+  if (ts){ if (rdt > 0) why.push('celle temporalesche in crescita dal satellite'); if (rAdv >= 45) why.push('eco radar forti in arrivo (' + rAdv + ' dBZ)'); if (m && m.wc >= 95) why.push('il modello prevede temporali'); return { k: 'ts', why }; }
   // 2. precipitazioni: radar estrapolato prima, poi modello
-  if (rAdv != null && rAdv >= 30){ why.push('precipitazioni radar in arrivo' + (ctx.v ? '' : ' (moto non stimato)')); if (tsPos) { why.push('instabilità (CAPE ' + Math.round(m.cape) + ')'); return { k: 'tspos', why }; } return { k: cold ? 'snow' : 'rain', why }; }
+  if (rAdv != null && rAdv >= 15){ why.push('precipitazioni radar in arrivo (' + rAdv + ' dBZ, circa ' + fmtN(dbzRate(rAdv)) + ' mm/h)' + (ctx.v ? '' : ' (moto non stimato)')); if (tsPos) { why.push('instabilità (CAPE ' + Math.round(m.cape) + ')'); return { k: 'tspos', why }; } return { k: cold ? 'snow' : 'rain', why }; }
   if (tsPos){ why.push('instabilità e temporali nel modello'); return { k: 'tspos', why }; }
   const mRain = m && m.pr >= 0.2 && m.pp >= 40;
   if (mRain && (h >= 2 || !ctx.m1 || (rNow || 0) > 0)){ why.push('il modello prevede ' + (Math.round(m.pr * 10) / 10) + ' mm (probabilità ' + m.pp + '%)'); return { k: m.pp >= 70 && h >= 2 ? (cold ? 'snow' : 'rain') : (cold ? 'snowpos' : 'rainpos'), why }; }
-  if (((rNow || 0) >= 30 || obs.wet) && (rAdv == null || rAdv < 30) && !mRain){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why }; }
+  if (((rNow || 0) >= 15 || obs.wet) && (rAdv == null || rAdv < 15) && !mRain){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why }; }
   // 3. nebbia
   const calm = !m || m.ws <= 10, lowSun = sun < 8;
   if (obs.fog){
@@ -4720,8 +4720,8 @@ const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.n
 var nowMode = store.get('nowMode') || 'field', nowImg = null;
 const NOW_LV = [0.2, 0.5, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 70];
 const NOW_COL = ['#b3f3fb', '#7fe0f5', '#4fc3ee', '#3a95e6', '#3c69dd', '#3232c0', '#2fae3a', '#8ccf2b', '#d2e52a', '#f6e22a', '#f6bb29', '#f5871f', '#e42519', '#ad0f1f', '#d43ad4'];
-// intensità della pioggia dall'opacità dell'eco RainViewer (taratura approssimata: 25 → 0,15 mm/h, 100 → 3 mm/h, 150 → 22 mm/h)
-const rvRate = a => a == null || a < 25 ? 0 : Math.min(80, 0.15 * Math.exp((a - 25) / 25));
+// intensità della pioggia dal colore dell'eco RainViewer: dBZ, poi mm/h con Marshall-Palmer (20 dBZ ≈ 0,6 mm/h, 35 ≈ 5,6 mm/h, 45 ≈ 24 mm/h)
+const rvRate = z => z == null ? 0 : dbzRate(z);   // dBZ -> mm/h (Marshall-Palmer)
 function nowLegend(){
   const on = nowOn && nowMode === 'field';
   $('legNow').hidden = !on; if (!on) return;
@@ -4770,7 +4770,7 @@ function nowField(b, step, pts, ctx, get, rk){
       if (ctx.m1){
         let la2 = ll.lat, lo2 = ll.lng;
         if (ctx.v){ const [X, Y] = gpx(ll.lat, ll.lng, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / nZ * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / nZ))) * 180 / Math.PI; }
-        const a = mosaicAt(ctx.m1, la2, lo2, 1); rRate = a == null ? null : rvRate(a);
+        const a = mosaicAt(ctx.m1, la2, lo2, 0); rRate = a == null ? null : rvRate(a);
       }
       const wo = rRate == null ? 0 : WOBS[k - 1];
       acc += wo * (rRate || 0) + (1 - wo) * mRate;
@@ -4877,6 +4877,17 @@ async function rvLatest(){
   return rvPath;
 }
 let rvTime = null;
+// colore RainViewer "Universal Blue" -> dBZ (tabella ufficiale rainviewer_api_colors_table.csv, a passi di 5 dBZ)
+const RV_PAL = [[5, 146, 136, 113], [10, 206, 192, 135], [15, 136, 221, 238], [20, 0, 163, 224], [25, 0, 119, 170], [30, 0, 85, 136], [35, 255, 238, 0],
+  [40, 255, 170, 0], [45, 255, 68, 0], [50, 193, 0, 0], [55, 255, 170, 255], [60, 255, 119, 255], [65, 255, 255, 255]];
+function rvDbz(r, g, b, a){
+  if (a < 40) return 0;
+  if (a < 200) return a < 125 ? 5 : 10;                          // le eco deboli (5-10 dBZ) sono semitrasparenti
+  let best = 0, bd = Infinity; for (const [z, R2, G2, B2] of RV_PAL){ const d = (r - R2) ** 2 + (g - G2) ** 2 + (b - B2) ** 2; if (d < bd){ bd = d; best = z; } }
+  return best;
+}
+// Marshall-Palmer: Z = 200 R^1.6
+const dbzRate = z => z < 10 ? 0 : Math.min(150, Math.pow(Math.pow(10, z / 10) / 200, 0.625));
 async function rvTile(x, y){
   const k = x + '/' + y; if (rvTiles.has(k)) return rvTiles.get(k);
   const pr = (async () => { try {
@@ -4890,8 +4901,8 @@ async function rvAt3(lat, lon){
   const n = 128, fx = (lon + 180) / 360 * n, fy = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
   const x = Math.floor(fx), y = Math.floor(fy), d = await rvTile(x, y); if (!d) return null;
   const px = Math.floor((fx - x) * 256), py = Math.floor((fy - y) * 256); let a = 0;
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++){ const u = px + i, v = py + j; if (u < 0 || v < 0 || u > 255 || v > 255) continue; a = Math.max(a, d[(v * 256 + u) * 4 + 3]); }
-  return a;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++){ const u = px + i, v = py + j; if (u < 0 || v < 0 || u > 255 || v > 255) continue; const k = (v * 256 + u) * 4; a = Math.max(a, rvDbz(d[k], d[k + 1], d[k + 2], d[k + 3])); }
+  return a;                                                       // dBZ
 }
 const metarWx = raw => (raw || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0].split(/\s+/).slice(2).join(' ');
 async function precRedraw(){
@@ -4915,16 +4926,16 @@ async function precRedraw(){
     const echo = rvPath ? await rvAt3(c.ll.lat, c.ll.lng) : null;
     if (gen !== precGen) return;
     const tw = c.Tw != null ? c.Tw : wetBulb(c.T, c.UR);
-    const radarWet = echo != null && echo >= 30 && ((c.UR != null && c.UR >= 85) || (tw != null && tw <= 1 && c.UR != null && c.UR >= 70));
+    const radarWet = echo != null && echo >= 15 && ((c.UR != null && c.UR >= 85) || (tw != null && tw <= 1 && c.UR != null && c.UR >= 70));
     const metarP = /(?:^|\s)[-+]?(?:VC)?(?:TS|SH|FZ|BL)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)/.test(c.metar) && !/(?:^|\s)VC(?:SH|TS)\b/.test(c.metar.replace(/(?:^|\s)[-+]?(?:TS|SH)?(?:RA|DZ|SN|SG|PL|GR|GS|UP)\S*/g, ''));
     // pluviometro: vale con eco radar; senza eco (radar presente) solo con aria satura, cioè pioviggine o nebbia che il radar non vede
     const gaugeRaw = c.rr != null && c.rr > 0;
-    const gauge = gaugeRaw && ((echo != null && echo >= 30) || (echo == null && (c.UR == null || c.UR >= 75)) || (c.UR != null && c.UR >= 92));
-    const gaugeOnly = gauge && !(echo != null && echo >= 30);
+    const gauge = gaugeRaw && ((echo != null && echo >= 15) || (echo == null && (c.UR == null || c.UR >= 75)) || (c.UR != null && c.UR >= 92));
+    const gaugeOnly = gauge && !(echo != null && echo >= 15);
     if (!metarP && !gauge && !radarWet) continue;
-    const p = precipKind({ rr: gauge ? c.rr : 0, T: c.T, DP: c.DP, UR: c.UR, Tw: c.Tw, metar: c.metar, metarRain: metarP, dbz: null, mmh: radarWet ? (echo >= 120 ? 5 : echo >= 70 ? 1.5 : 0.3) : null, storm: /(?:^|\s)[-+]?TS/.test(c.metar) });
+    const p = precipKind({ rr: gauge ? c.rr : 0, T: c.T, DP: c.DP, UR: c.UR, Tw: c.Tw, metar: c.metar, metarRain: metarP, dbz: null, mmh: radarWet ? Math.max(0.2, dbzRate(echo)) : null, storm: /(?:^|\s)[-+]?TS/.test(c.metar) });
     if (!p) continue;
-    const src = [metarP ? 'METAR' : '', gauge ? 'pluviometro ' + fmtN(c.rr) + ' mm/h' : '', echo != null && echo >= 30 ? 'radar' : ''].filter(Boolean);
+    const src = [metarP ? 'METAR' : '', gauge ? 'pluviometro ' + fmtN(c.rr) + ' mm/h' : '', echo != null && echo >= 15 ? 'radar ' + echo + ' dBZ' : ''].filter(Boolean);
     const ts = /(?:^|\s)[-+]?TS/.test(c.metar);
     out.push({ c, p, src, ts, prob: !metarP && (!gauge || (gaugeOnly && echo != null)) });
   }
