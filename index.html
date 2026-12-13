@@ -1633,6 +1633,8 @@ const PARAM_QC = {
 // conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
 const FROST_HOLLOW = /dolina|campoluzzo|marcesina|cansiglio|busa|buse |torbiera|malga malera|pian del cansiglio/i;
 const qcBad = (x, keys) => qcOn && !hist && x.qc && (keys || []).some(k => x.qc.has(k));
+// per i campi calcolati (flusso del vento, isolinee, nowcasting) il controllo qualità vale sempre, anche con la voce spenta
+const qcBadF = (x, keys) => !hist && x.qc && (keys || []).some(k => x.qc.has(k));
 const dataAgeH = st => { const [d, m, y] = String(st.Giorno || '').split('/').map(Number), [h, mi] = String(st.Ora || '').split(/[.:]/).map(Number); if (!d || !m) return null; return (Date.now() - new Date(2000 + (y % 100), m - 1, d, h || 0, mi || 0)) / 36e5; };
 const median = a => { const b = [...a].sort((p, q) => p - q), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
 function computeQc(){
@@ -3464,7 +3466,7 @@ const WindLayer = L.Layer.extend({
     for (const x of stations){
       let sp, dir;
       if (hist){ const a = hist.vals.get(x.k); if (!a) continue; sp = a[4]; dir = a[6]; }
-      else { if (x.off || qcBad(x, QC_WIND)) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
+      else { if (x.off || qcBadF(x, QC_WIND)) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
       if (sp == null || isNaN(sp) || !b.contains(x.ll)) continue;
       const deg = dirDeg(dir), rad = deg == null ? 0 : (deg + 180) * Math.PI / 180;
       pts.push({ lat: x.ll.lat, lon: x.ll.lng, s: sp, u: deg == null ? 0 : Math.sin(rad) * sp, v: deg == null ? 0 : Math.cos(rad) * sp, alt: num(x.st.Altezza) });
@@ -3661,10 +3663,10 @@ function isoVal(x){
   }
   if (x.off) return null;
   const s = x.st;
-  if (isoKind === 'T') return qcBad(x, PARAM_QC.T) ? null : num(s.T);
-  if (isoKind === 'RAIN') return qcBad(x, PARAM_QC.RAIN) ? null : num(s.RAIN);
+  if (isoKind === 'T') return qcBadF(x, PARAM_QC.T) ? null : num(s.T);
+  if (isoKind === 'RAIN') return qcBadF(x, PARAM_QC.RAIN) ? null : num(s.RAIN);
   const p = num(s.PR);
-  if (p == null || p < 950 || p > 1060 || qcBad(x, PARAM_QC.PR)) return null;
+  if (p == null || p < 950 || p > 1060 || qcBadF(x, PARAM_QC.PR)) return null;
   // isobare: le stazioni oltre 800 m danno una pressione ridotta al mare poco affidabile (la riduzione dipende dalla
   // temperatura dell'aria "immaginaria" sotto la stazione): in montagna creavano isobare fittissime, quindi si escludono
   if (isoKind === 'PR'){ const h = num(s.Altezza); return h != null && h > 800 ? null : p; }
@@ -4764,7 +4766,11 @@ function orogFactor(la, lo, from){
   return 1;
 }
 // --- raccolta dei dati ---
-var itA = null, itALoading = null;
+var itA = null, itALoading = null, itRaob = null, itRaobBusy = false;
+function itRaobLoad(){
+  if (itRaobBusy) return; itRaobBusy = true;
+  raobAll().then(list => { itRaob = { at: Date.now(), list }; itRaobBusy = false; if (itA){ itA = null; nowGrid.clear(); if (nowOn) nowRedraw(); } }).catch(() => { itRaobBusy = false; });
+}
 async function raobGet(id, t){ try { const j = await (await fetchT(proxyBase() + `raob?id=${id}&t=${t}`, 35000)).json(); return j && j.n ? j : null; } catch(e){ return null; } }
 function raobDerive(j){
   const L = p => j.lv.find(l => l.p === p), a = L(850), b = L(700), c = L(500);
@@ -4784,7 +4790,7 @@ async function raobAll(){
     let prev = null, dk = 0; for (const h of [12, 24]){ prev = await raobGet(id, isoSyn(ct - h * 3600e3)); if (prev){ dk = h; break; } }
     const P = prev ? raobDerive(prev) : null;
     out.push({ id, n, lat, lon, t: ct, ...D, dz500: P ? (D.z500 - P.z500) * 12 / dk : null, dt850: P ? (D.t850 - P.t850) * 12 / dk : null }); } };
-  await Promise.all([work(), work(), work()]);
+  await Promise.all([work(), work(), work(), work()]);
   return out;
 }
 async function itAnalysis(force){
@@ -4792,14 +4798,17 @@ async function itAnalysis(force){
   if (itALoading) return itALoading;
   itALoading = (async () => {
     const b = proxyBase(), A = { at: Date.now(), m4: [], met: [], raob: [], notes: [] };
-    const [pt, mh, rb] = await Promise.all([
+    const [pt, mh] = await Promise.all([
       fetchT(b + 'ptend', 15000).then(r => r.json()).then(j => j.p || {}).catch(() => ({})),
-      fetchT(b + 'metarh?h=4', 25000).then(r => r.json()).then(j => j.st || []).catch(() => []),
-      raobAll().catch(() => [])]);
+      fetchT(b + 'metarh?h=4', 25000).then(r => r.json()).then(j => j.st || []).catch(() => [])]);
+    // i radiosondaggi (più lenti) arrivano dopo: la mappa si ridisegna quando ci sono
+    const rb = itRaob && Date.now() - itRaob.at < 3 * 3600e3 ? itRaob.list : [];
+    if (!itRaob || Date.now() - itRaob.at >= 3 * 3600e3) itRaobLoad();
     stations.forEach(x => { if (x.off) return; const s = x.st, a = dataAgeH(s); if (a != null && a > 1) return;
       const p = num(s.PR), h = num(s.Altezza), o = pt[String(s.ID)];
-      const okP = p != null && p > 950 && p < 1060 && !(x.qc && x.qc.has('PR'));
-      A.m4.push({ lat: x.ll.lat, lon: x.ll.lng, alt: h, T: num(s.T), DP: num(s.DP), UR: num(s.UR), ws: num(s.WIND), wd: COMPASS[(s.WIND_DIR || '').toUpperCase()] ?? null, rr: num(s.RAINR),
+      const okP = p != null && p > 950 && p < 1060 && !qcBadF(x, PARAM_QC.PR);
+      const bad = k => qcBadF(x, PARAM_QC[k]);
+      A.m4.push({ lat: x.ll.lat, lon: x.ll.lng, alt: h, T: bad('T') ? null : num(s.T), DP: bad('DP') ? null : num(s.DP), UR: bad('UR') ? null : num(s.UR), ws: bad('WIND') ? null : num(s.WIND), wd: bad('WIND') ? null : COMPASS[(s.WIND_DIR || '').toUpperCase()] ?? null, rr: num(s.RAINR),
         P: okP && (h == null || h <= 800) ? p : null, dp3: okP && o && o[0] >= 100 && Math.abs((p - o[1]) * 180 / o[0]) <= 12 ? (p - o[1]) * 180 / o[0] : null }); });
     mh.forEach(m => { if (m.lat == null) return; const q = m.q || [], last = q[q.length - 1];
       let dq = null; if (last){ const old = q.find(v => last[0] - v[0] >= 2.5 * 3600e3) || (q.length > 2 ? q[0] : null); if (old && last[0] - old[0] >= 1.5 * 3600e3) dq = (last[1] - old[1]) * 3 * 3600e3 / (last[0] - old[0]); }
@@ -4828,7 +4837,7 @@ async function itAnalysis(force){
     if (fall && fall.dp3 <= -1.5) A.notes.push(`Pressione in calo fino a ${fmtN(fall.dp3)} hPa in 3 ore (${fall.n || 'stazioni Meteo4'})`);
     const Kmax = Math.max(...rb.filter(r => r.K != null && inItaly(r.lat, r.lon)).map(r => r.K), -99);
     if (Kmax >= 28) A.notes.push(`Aria instabile (indice K fino a ${Math.round(Kmax)})`);
-    itA = A; itALoading = null; return A;
+    itA = A; itALoading = null; nowGrid.clear(); return A;
   })();
   return itALoading;
 }
@@ -4850,15 +4859,23 @@ function itWindNotes(A, la, lo, h){
   return out;
 }
 // previsione per un punto e un'ora: simbolo, motivi, intensità (mm/h) e neve
+// parte della previsione che non dipende dall'ora (si calcola una volta per punto e si tiene in memoria)
+const nowGrid = new Map();
+function itPrep(la, lo, A){
+  const key = la.toFixed(4) + ',' + lo.toFixed(4); let F = nowGrid.get(key); if (F && F.A === A) return F;
+  const R = A.raob.length ? A.raob : null;
+  let alt = 0, bd = Infinity; for (const s of A.surf){ if (s.alt == null) continue; const d = kmBetween(la, lo, s.lat, s.lon); if (d < bd){ bd = d; alt = s.alt; } }
+  F = { A, P: idw(A.surf, la, lo, s => s.P, 150), dp3: idw(A.surf, la, lo, s => s.dp3, 120),
+    dz: R ? idw(R, la, lo, r => r.dz500, 900) : null, K: R ? idw(R, la, lo, r => r.K, 700) : null, LR: R ? idw(R, la, lo, r => r.LR, 700) : null,
+    sp850: R ? idw(R, la, lo, r => r.t850 - r.td850, 700) : null, fzR: R ? idw(R, la, lo, r => r.fz, 500) : null,
+    Ts: idw(A.surf, la, lo, s => s.T, 30), alt, ws: idw(A.surf, la, lo, s => s.ws, 40), DPs: idw(A.surf, la, lo, s => s.DP, 30),
+    O: orogFactor(la, lo, A.steer ? A.steer.from : null), mtn: isMountain(la, lo), plain: isPoPlain(la, lo) || (!isMountain(la, lo) && la > 43.5) };
+  if (nowGrid.size > 20000) nowGrid.clear();
+  nowGrid.set(key, F); return F;
+}
 function itPoint(la, lo, h, ctx, A, obs){
   const why = [], t = Date.now() + h * 3600e3, sun = sunAlt(la, lo, new Date(t)), day = sun > 0;
-  const P = idw(A.surf, la, lo, s => s.P, 150), dp3 = idw(A.surf, la, lo, s => s.dp3, 120);
-  const R = A.raob.length ? A.raob : null;
-  const dz = R ? idw(R, la, lo, r => r.dz500, 900) : null, K = R ? idw(R, la, lo, r => r.K, 700) : null, LR = R ? idw(R, la, lo, r => r.LR, 700) : null;
-  const sp850 = R ? idw(R, la, lo, r => r.t850 - r.td850, 700) : null, fzR = R ? idw(R, la, lo, r => r.fz, 500) : null;
-  const Ts = idw(A.surf, la, lo, s => s.T, 30), alt = (A.surf.filter(s => s.alt != null).sort((a, b) => kmBetween(la, lo, a.lat, a.lon) - kmBetween(la, lo, b.lat, b.lon))[0] || {}).alt || 0;
-  const ws = idw(A.surf, la, lo, s => s.ws, 40), DPs = idw(A.surf, la, lo, s => s.DP, 30);
-  const from = A.steer ? A.steer.from : null, O = orogFactor(la, lo, from);
+  const F = itPrep(la, lo, A), { P, dp3, dz, K, LR, sp850, fzR, Ts, alt, ws, DPs, O } = F;
   // tendenza del sistema: saccatura o pressione in calo allungano la vita delle precipitazioni, il promontorio la accorcia
   let tau = 3; const worse = (dz != null && dz < -30) || (dp3 != null && dp3 < -1), better = (dz != null && dz > 30) || (dp3 != null && dp3 > 1);
   if (worse) tau *= 2; if (better) tau *= 0.5;
@@ -4873,7 +4890,7 @@ function itPoint(la, lo, h, ctx, A, obs){
   const rateR = rAdv != null ? dbzRate(rAdv) * Math.exp(-(h - 0.5) / tau) * O : 0;
   // nuovi rovesci e temporali: aria instabile, ore calde, rilievi
   const warmHour = sun > 20, convSure = K != null && K >= 32, convPos = K != null && (K >= 26 || (LR != null && LR >= 6.8 && sp850 != null && sp850 <= 4));
-  let rateC = 0; if ((convSure || convPos) && (warmHour || convSure) && (isMountain(la, lo) || convSure)) rateC = convSure ? 2 : 0.6;
+  let rateC = 0; if ((convSure || convPos) && (warmHour || convSure) && (F.mtn || convSure)) rateC = convSure ? 2 : 0.6;
   // peggioramento in arrivo con saccatura, aria umida in quota e pressione in calo (anche senza eco radar)
   let rateS = 0; if (worse && dz != null && dz < -40 && sp850 != null && sp850 <= 3 && dp3 != null && dp3 < -1) rateS = 0.4 * O * Math.min(1, h / 6);
   const rate = rateR + rateC + rateS;
@@ -4894,7 +4911,7 @@ function itPoint(la, lo, h, ctx, A, obs){
   }
   if (((rNow || 0) >= 15 || obs.wet) && h <= 3){ why.push('le precipitazioni si allontanano'); return { k: 'rainend', why, rate, snow: false }; }
   // 3. nebbia: osservata e persistente con alta pressione, aria calma, notte o inverno in pianura
-  const calm = ws == null || ws < 10, high = P != null && P >= 1018 && (dp3 == null || dp3 > -0.7), plain = isPoPlain(la, lo) || (!isMountain(la, lo) && la > 43.5);
+  const calm = ws == null || ws < 10, high = P != null && P >= 1018 && (dp3 == null || dp3 > -0.7), plain = F.plain;
   const winter = [10, 11, 0, 1].includes(new Date(t).getMonth()), fogNow = obs.fog && h <= 18;
   if (fogNow){
     if (calm && (sun < 6 || (high && plain && winter && sun < 18))){ why.push('nebbia osservata dalle stazioni, aria calma' + (high ? ' e alta pressione' : '') + (sun < -2 ? ', di notte' : sun < 6 ? ', sole basso' : ', inversione invernale')); return { k: 'fog', why, rate: 0, snow: false, fog: 1 }; }
