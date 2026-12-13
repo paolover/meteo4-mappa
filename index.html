@@ -646,7 +646,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt small"><input type="checkbox" id="rkInc"> <span>Includi le stazioni con mesi mancanti</span></label>
     <button class="play" id="rkGo" type="button" style="width:100%;margin-top:6px">Calcola la classifica</button>
     <p class="note" id="rkInfo"></p>
-    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare e la pioggia dei pluviometri il cui totale dell'anno è oltre 1,5 volte o sotto metà di quello delle stazioni vicine (entro 15 km). La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
+    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare e la pioggia dei pluviometri che nei mesi da ottobre ad aprile (quando la pioggia è uniforme) segnano oltre 1,5 volte o meno di metà delle stazioni vicine entro 15 km: d'estate i temporali danno differenze reali e non si confrontano. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
   </div>
 </section>
 
@@ -1398,7 +1398,7 @@ function ytdBox(st, ll){
     refreshPopup();
     if (miss <= 10) ytdBuddy(st, ll, id, tot, j).then(r => {
       if (!r) return;
-      sus.textContent = `⚠ Valore sospetto: le ${r.n} stazioni vicine (entro ${r.km} km) hanno in media ${r.md.toLocaleString(LOC)} mm dal 1° gennaio, questa stazione ${r.pct}% di quel valore. Probabile problema del pluviometro (scatti falsi, irrigazione, ostruzione): il dato è escluso dalle mappe calcolate.`;
+      sus.textContent = `⚠ Valore sospetto: nei mesi da ottobre ad aprile, quando la pioggia è più uniforme, questa stazione ha ${r.tot.toLocaleString(LOC)} mm contro una mediana di ${r.md.toLocaleString(LOC)} mm delle ${r.n} stazioni vicine (entro ${r.km} km), cioè il ${r.pct}%. Probabile problema del pluviometro (scatti falsi, irrigazione, ostruzione): il dato è escluso dalle mappe calcolate.`;
       sus.hidden = false; head.lastChild.classList.add('qcx'); refreshPopup();
     });
   });
@@ -1408,20 +1408,37 @@ function ytdBox(st, ll){
 }
 // confronto del totale dal 1° gennaio con le stazioni Meteo4 vicine (entro 15 km e 250 m di dislivello, almeno 3):
 // sospetto se oltre 1,5 volte o sotto metà della mediana delle vicine e con almeno 150 mm di differenza
+// Si confrontano solo i mesi da ottobre ad aprile: d'estate i temporali danno differenze reali anche a pochi km
+// (es. Bovolone), d'inverno la pioggia è uniforme e un pluviometro che segna il doppio delle vicine è difettoso.
+// m: mesi [.., .., .., .., .., .., .., pioggia]; sospetto se il totale è oltre 1,5 volte o sotto metà della mediana
+// delle vicine (almeno 3, con gli stessi mesi), con almeno 100 mm di differenza
+const RAIN_COLD = [0, 1, 2, 3, 9, 10, 11];
+function rainColdCheck(m, nbs){
+  if (!m) return null;
+  const mo = RAIN_COLD.filter(i => m[i] && m[i][7] != null); if (mo.length < 3) return null;
+  const tot = mo.reduce((a, i) => a + m[i][7], 0);
+  const ns = nbs.filter(n => n && mo.every(i => n[i] && n[i][7] != null)).map(n => mo.reduce((a, i) => a + n[i][7], 0));
+  if (ns.length < 3) return null;
+  const md = median(ns);
+  return { tot, md, n: ns.length, bad: md > 0 && Math.abs(tot - md) >= 100 && (tot > md * 1.5 || tot < md * 0.5) };
+}
+const rainColdBad = (m, nbs) => { const r = rainColdCheck(m, nbs); return !!(r && r.bad); };
 const ytdBuddyCache = new Map();
 function ytdBuddy(st, ll, id, tot, j){
   if (ytdBuddyCache.has(id)) return ytdBuddyCache.get(id);
   const z = num(st.Altezza), km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
   const cand = stations.filter(x => !x.off && x.st !== st && parseInt(x.st.ID, 10) > 0 && x.ll && (z == null || num(x.st.Altezza) == null || Math.abs(num(x.st.Altezza) - z) <= 250))
     .map(x => [x, km(ll, x.ll)]).filter(v => v[1] <= 15).sort((a, b) => a[1] - b[1]).slice(0, 7);
+  const Y = new Date().getFullYear();
+  const anno = sid => fetchT(proxyBase() + `anno?id=${sid}&y=${Y}`, 30000).then(r => r.json()).then(a => a && Array.isArray(a.m) ? a.m.map(v => v ? [, , , , , , , v[7]] : null) : null).catch(() => null);
   const pr = (async () => {
     if (cand.length < 3) return null;
-    const res = await Promise.all(cand.map(([x, d]) => ytdFetch(x.st, x.ll, parseInt(x.st.ID, 10)).then(r => r && !r.error && r.through - r.days <= 10 ? [r.rain + (num(x.st.RAIN) || 0), d] : null).catch(() => null)));
-    const ok = res.filter(Boolean); if (ok.length < 3) return null;
-    const md = median(ok.map(v => v[0])), pct = Math.round(tot / md * 100);
-    if (!(md > 0) || Math.abs(tot - md) < 150 || (tot < md * 1.5 && tot > md * 0.5)) return null;
+    const [mine, ...res] = await Promise.all([anno(id), ...cand.map(([x]) => anno(parseInt(x.st.ID, 10)))]);
+    const ok = cand.map(([x, d], i) => res[i] ? [res[i], d] : null).filter(Boolean);
+    const r = rainColdCheck(mine, ok.map(v => v[0]));
+    if (!r || !r.bad) return null;
     rainSusp.add(String(st.ID)); rainSuspSave(); if (typeof computeQc === 'function'){ computeQc(); }
-    return { n: ok.length, km: Math.ceil(Math.max(...ok.map(v => v[1]))), md: Math.round(md), pct };
+    return { n: r.n, km: Math.ceil(Math.max(...ok.map(v => v[1]))), md: Math.round(r.md), tot: Math.round(r.tot), pct: Math.round(r.tot / r.md * 100) };
   })();
   ytdBuddyCache.set(id, pr);
   return pr;
@@ -2842,19 +2859,9 @@ function rkQc(d){
       }
     });
   }
-  // pioggia dell'anno: un pluviometro difettoso (scatti falsi, irrigazione, ostruzione) sbaglia poco ogni mese ma molto sul totale.
-  // Si confronta il totale sugli stessi mesi con le vicine entro 15 km (almeno 3): oltre 1,5 volte o sotto metà della mediana,
-  // con almeno 150 mm di differenza, tutti i mesi di pioggia della stazione si scartano
+  // pioggia dell'anno: un pluviometro difettoso (scatti falsi, irrigazione, ostruzione) sbaglia poco ogni mese ma molto sul totale
   const by = stById(), near = (a, b) => { const x = by.get(a), y = by.get(b); return x && y && kmDist(x.ll, y.ll) <= 15; };
-  const rainBad = [];
-  for (const [id, m] of Object.entries(d)){
-    const mo = m.map((v, i) => v && v[7] != null ? i : -1).filter(i => i >= 0); if (mo.length < 3) continue;
-    const tot = mo.reduce((a, i) => a + m[i][7], 0);
-    const ns = (nb[id] || []).filter(n => near(id, n) && d[n] && mo.every(i => d[n][i] && d[n][i][7] != null)).map(n => mo.reduce((a, i) => a + d[n][i][7], 0));
-    if (ns.length < 3) continue;
-    const md = median(ns);
-    if (md > 0 && Math.abs(tot - md) >= 150 && (tot > md * 1.5 || tot < md * 0.5)) rainBad.push(id);
-  }
+  const rainBad = Object.keys(d).filter(id => rainColdBad(d[id], (nb[id] || []).filter(n => near(id, n) && d[n]).map(n => d[n])));
   for (const id of rainBad){ d[id].forEach(v => { if (v && v[7] != null){ v[7] = null; bad++; } }); }
   return bad;
 }
