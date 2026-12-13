@@ -1917,7 +1917,7 @@ async function loadWindy(){
     if (!r.ok) return;
     (await r.json()).forEach(w => {
       if (windyMarkers.has(w.id)) return;
-      const title = w.city || w.title;
+      const title = w.title || w.city;
       windyMarkers.set(w.id, L.marker([w.lat, w.lon], { icon: camIcon('windy'), title: 'Webcam ' + title, zIndexOffset: 1500 })
         .bindPopup(() => camPopupEl(title, w.img, null, safeUrl(w.link), 'Webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>'), { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) })
         .addTo(camLayer));
