@@ -185,3 +185,5 @@ Con una data scelta, toccando la mappa fuori dalle stazioni si apre la rianalisi
 
 ## Ensemble GFS (spaghetti)
 Pulsante "🍝 Ensemble GFS" nella scheda delle stazioni e nel segnaposto delle località cercate: finestra con i 31 membri del GFS ensemble (Open-Meteo, modello `gfs05`, 16 giorni) per temperatura a 850 hPa, temperatura a 2 m, geopotenziale a 500 hPa, pressione al livello del mare e pioggia in 6 ore; membri sottili colorati, media in rosso, controllo in nero, linea dell'ora attuale.
+
+<!-- rev v161 -->
