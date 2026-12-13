@@ -839,12 +839,27 @@ export default {
       // Windy accetta un'area massima di 22,5° x 45° allo zoom 4, dimezzata a ogni livello: si sceglie lo zoom adatto all'area
       const z = Math.max(4, Math.min(18, 4 + Math.floor(Math.log2(Math.min(45 / (Math.abs(q[2] - q[3]) || 0.01), 22.5 / (Math.abs(q[0] - q[1]) || 0.01))))));
       if (q.some(v => !isFinite(v))) return json({ error: 'bbox non valido' }, 400, 0);
-      const res = await cached(ctx, 'windy:' + q.join(',') + ':' + z, 300, async () => {
+      const res = await cached(ctx, 'windy2:' + q.join(',') + ':' + z, 300, async () => {
         const api = `https://api.windy.com/webcams/api/v3/map/clusters?northLat=${q[0]}&southLat=${q[1]}&eastLon=${q[2]}&westLon=${q[3]}&zoom=${z}&include=location,images,urls&lang=it`;
         const r = await fetch(api, { headers: { 'x-windy-api-key': env.WINDY_KEY } });
         if (!r.ok) return json({ error: 'Windy ' + r.status }, 502);
         const j = await r.json();
         const list = Array.isArray(j) ? j : (j.webcams || []);
+        // le cluster mostrano una sola webcam per gruppo: da vicino si chiede anche l'elenco completo nel raggio (fino a 100 webcam)
+        if (z >= 10) {
+          const la = (+q[0] + +q[1]) / 2, lo = (+q[2] + +q[3]) / 2;
+          const rad = Math.min(50, Math.max(2, Math.ceil(Math.hypot((q[0] - q[1]) * 111, (q[2] - q[3]) * 111 * Math.cos(la * Math.PI / 180)) / 2)));
+          const seen = new Set(list.map(w => w.webcamId));
+          for (const off of [0, 50]) {
+            try {
+              const rn = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${la.toFixed(4)},${lo.toFixed(4)},${rad}&limit=50&offset=${off}&include=location,images,urls&lang=it`, { headers: { 'x-windy-api-key': env.WINDY_KEY } });
+              if (!rn.ok) break;
+              const jn = await rn.json(), arr = jn.webcams || [];
+              arr.forEach(w => { const l = w.location || {}; if (!seen.has(w.webcamId) && l.latitude <= +q[0] && l.latitude >= +q[1] && l.longitude <= +q[2] && l.longitude >= +q[3]) { seen.add(w.webcamId); list.push(w); } });
+              if (arr.length < 50) break;
+            } catch (e) { break; }
+          }
+        }
         return json(list.map(w => ({
           id: w.webcamId, title: w.title,
           city: w.location && (w.location.city || w.location.region),
