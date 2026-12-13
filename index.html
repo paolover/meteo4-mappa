@@ -108,6 +108,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .enswrap{flex:1;overflow:auto;background:#fff;border-radius:8px;padding:4px}
 .enswrap canvas{display:block;width:100%;height:260px}
 .opt.sub{margin-left:22px}
+.nowscale{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0;font-size:10px;margin-top:3px}.nowscale span{display:flex;flex-direction:column;align-items:flex-start;min-width:20px}.nowscale i{display:block;width:100%;height:10px}.nowscale em{font-style:normal;margin-left:-2px}
+.nowscale .x{min-width:auto;flex-direction:row;align-items:center;gap:3px;margin-left:8px}.nowscale .x i{width:16px;height:11px;border:1px solid #9aa}
 .nowmk{background:none;border:none}.nowmk div{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:rgba(28,34,42,.86);border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.45);filter:drop-shadow(0 0 .6px rgba(0,0,0,.9))}
 .mapdark .nowmk div{background:rgba(255,255,255,.95);border-color:rgba(20,24,30,.85)}
 .nowmk div.lo{opacity:.7}.nowleg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin:4px 0}.nowleg span{white-space:nowrap}
@@ -686,6 +688,7 @@ dialog .pri{background:var(--teal);color:#fff}
 <section class="fly" id="flyNow" aria-label="Nowcasting">
   <header><h2>Nowcasting – prossime 3 ore</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <label class="opt"><input type="checkbox" id="nowOn"> <span>Simboli sulla mappa<small>una previsione per ogni casella della griglia: più si ingrandisce la mappa, più le caselle sono piccole</small></span></label>
+  <div class="frtabs" id="nowMode"><button type="button" data-m="field" class="on">Mappa a colori</button><button type="button" data-m="sym">Simboli</button></div>
   <div class="frtabs" id="nowH"><button type="button" data-h="1" class="on">tra 1 ora</button><button type="button" data-h="2">tra 2 ore</button><button type="button" data-h="3">tra 3 ore</button></div>
   <p class="note" id="nowInfo"></p>
   <div class="nowleg" id="nowLeg"></div>
@@ -784,6 +787,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <div class="wleg" id="legWind" hidden><b>Vento interpolato (km/h)</b><div class="bar" id="windBar"></div><div class="ticks wt" id="windTicks"></div></div>
     <div class="evleg" id="legNet" hidden><span><i class="netsw" style="border-color:#37474f"></i>METAR <i class="netsw" style="border-color:#c62828"></i>MeteoSvizzera <i class="netsw" style="border-color:#6a1b9a"></i>GeoSphere Austria</span></div>
     <div class="evleg" id="legIso" hidden><span id="isoLegTxt">Isolinee</span></div>
+    <div class="wleg" id="legNow" hidden><b id="legNowT">Nowcasting: precipitazione prevista (mm)</b><div class="nowscale" id="nowScale"></div></div>
     <div class="wleg" id="legLight" hidden><b>Fulmini dell'ultima mezz'ora (satellite MTG; Americhe: GOES) · più chiari i più vecchi</b><div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#e31a1c,#800026)"></div><div class="ticks wt"><span style="left:0">1</span><span style="left:47%">10</span><span style="left:96%">20+</span></div></div>
     <div class="evleg" id="legEvents" hidden><span class="evdot"></span><span id="evLegTxt">Eventi estremi</span></div>
     <div class="wleg" id="legMb" hidden><b><span id="mbLegT">Mappe temperatura</span> <a href="https://www.meteoblue.com" target="_blank" rel="noopener" class="mblink">meteoblue</a></b><div class="mbleg" id="mbLegC"></div></div>
@@ -4710,10 +4714,97 @@ function nowPoint(lat, lon, h, ctx, rows, obs){
   return { k: c >= 0.8 ? 'cloudy' : c >= 0.45 ? 'part' : c >= 0.2 ? 'fair' : 'clear', why };
 }
 const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.now() + h * 3600e3)) > -2; return NOW_IC[k][d ? 0 : 1]; };
+
+/* ----- Nowcasting a colori: precipitazione accumulata (mm) da adesso a 1, 2 o 3 ore, come le mappe dei modelli;
+   nebbia tratteggiata in grigio, neve a puntini bianchi, temporali con il fulmine ----- */
+var nowMode = store.get('nowMode') || 'field', nowImg = null;
+const NOW_LV = [0.2, 0.5, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 70];
+const NOW_COL = ['#b3f3fb', '#7fe0f5', '#4fc3ee', '#3a95e6', '#3c69dd', '#3232c0', '#2fae3a', '#8ccf2b', '#d2e52a', '#f6e22a', '#f6bb29', '#f5871f', '#e42519', '#ad0f1f', '#d43ad4'];
+// intensità della pioggia dall'opacità dell'eco RainViewer (taratura approssimata: 25 → 0,15 mm/h, 100 → 3 mm/h, 150 → 22 mm/h)
+const rvRate = a => a == null || a < 25 ? 0 : Math.min(80, 0.15 * Math.exp((a - 25) / 25));
+function nowLegend(){
+  const on = nowOn && nowMode === 'field';
+  $('legNow').hidden = !on; if (!on) return;
+  $('legNowT').textContent = `Nowcasting: precipitazione prevista ${nowH === 1 ? 'nella prossima ora' : 'nelle prossime ' + nowH + ' ore'} (mm)`;
+  const sc = $('nowScale'); sc.textContent = '';
+  NOW_LV.forEach((v, i) => sc.append(el('span', {}, [el('i', { style: 'background:' + NOW_COL[i] }), el('em', { textContent: String(v).replace('.', ',') })])));
+  sc.append(el('span', { className: 'x' }, [el('i', { style: 'background:repeating-linear-gradient(135deg,rgba(110,120,130,.85) 0 2px,rgba(210,215,220,.5) 2px 5px)' }), 'nebbia']),
+    el('span', { className: 'x' }, [el('i', { style: 'background:#3c69dd radial-gradient(circle,#fff 1.2px,transparent 1.6px) 0 0/5px 5px' }), 'neve']),
+    el('span', { className: 'x' }, ['⚡ temporali']));
+}
+function nowField(b, step, pts, ctx, get, rk){
+  const H = nowH, size = map.getSize(), W = size.x, Hh = size.y, f = 4, w = Math.ceil(W / f), h = Math.ceil(Hh / f);
+  // griglia del modello e delle osservazioni (punti regolari ogni "step" gradi)
+  const lats = [...new Set(pts.map(p => p[0]))].sort((a, c) => a - c), lons = [...new Set(pts.map(p => p[1]))].sort((a, c) => a - c);
+  const G = new Map(), ts = [];
+  pts.forEach(([la, lo]) => {
+    const rows = get([la, lo]), pt = nowPoint(la, lo, H, ctx, rows, nowObs(la, lo, rk));
+    const mr = [1, 2, 3].map(k => rows && rows[k] ? (rows[k].pr || 0) : 0), T = rows && rows[H] ? rows[H].T : null;
+    const fog = pt.k === 'fog' ? 1 : pt.k === 'fogpos' ? 0.65 : pt.k === 'fogend' ? 0.35 : 0;
+    G.set(la + ',' + lo, { mr, T, fog });
+    if (pt.k === 'ts' || pt.k === 'tspos') ts.push([la, lo, pt.k === 'ts']);
+  });
+  const li = v => { let i = lats.findIndex(x => x > v); if (i <= 0) i = i === 0 ? 1 : lats.length - 1; return i; };
+  const lj = v => { let j = lons.findIndex(x => x > v); if (j <= 0) j = j === 0 ? 1 : lons.length - 1; return j; };
+  const interp = (la, lo, fn) => {
+    if (lats.length < 2 || lons.length < 2){ const g = G.values().next().value; return g ? fn(g) : null; }
+    const i = li(la), j = lj(lo), a0 = lats[i - 1], a1 = lats[i], o0 = lons[j - 1], o1 = lons[j];
+    const ty = Math.max(0, Math.min(1, (la - a0) / (a1 - a0))), tx = Math.max(0, Math.min(1, (lo - o0) / (o1 - o0)));
+    const v = (A, O) => { const g = G.get(A + ',' + O); const r = g ? fn(g) : null; return r == null ? null : r; };
+    const q = [[v(a0, o0), (1 - ty) * (1 - tx)], [v(a0, o1), (1 - ty) * tx], [v(a1, o0), ty * (1 - tx)], [v(a1, o1), ty * tx]].filter(x => x[0] != null);
+    const ws = q.reduce((s2, x) => s2 + x[1], 0); return ws ? q.reduce((s2, x) => s2 + x[0] * x[1], 0) / ws : null;
+  };
+  const lo = document.createElement('canvas'); lo.width = w; lo.height = h; const lg = lo.getContext('2d'), id = lg.createImageData(w, h);
+  const snowM = document.createElement('canvas'); snowM.width = w; snowM.height = h; const sg = snowM.getContext('2d'), sd = sg.createImageData(w, h);
+  const fogM = document.createElement('canvas'); fogM.width = w; fogM.height = h; const fg = fogM.getContext('2d'), fd = fg.createImageData(w, h);
+  const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  const COL = NOW_COL.map(hex), WOBS = [0.85, 0.55, 0.3];
+  const zz = ctx.m1 ? ctx.m1.z : 6, nZ = 256 * 2 ** zz;
+  let maxAcc = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+    const ll = map.containerPointToLatLng([x * f + f / 2, y * f + f / 2]);
+    let acc = 0;
+    for (let k = 1; k <= H; k++){
+      const mRate = interp(ll.lat, ll.lng, g => g.mr[k - 1]) || 0;
+      let rRate = null;
+      if (ctx.m1){
+        let la2 = ll.lat, lo2 = ll.lng;
+        if (ctx.v){ const [X, Y] = gpx(ll.lat, ll.lng, zz), xs = X - ctx.v.vx * k, ys = Y - ctx.v.vy * k; lo2 = xs / nZ * 360 - 180; la2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ys / nZ))) * 180 / Math.PI; }
+        const a = mosaicAt(ctx.m1, la2, lo2, 1); rRate = a == null ? null : rvRate(a);
+      }
+      const wo = rRate == null ? 0 : WOBS[k - 1];
+      acc += wo * (rRate || 0) + (1 - wo) * mRate;
+    }
+    maxAcc = Math.max(maxAcc, acc);
+    const p = (y * w + x) * 4;
+    let lv = -1; for (let i = 0; i < NOW_LV.length; i++) if (acc >= NOW_LV[i]) lv = i;
+    if (lv >= 0){ const c = COL[lv]; id.data[p] = c[0]; id.data[p + 1] = c[1]; id.data[p + 2] = c[2]; id.data[p + 3] = 210;
+      const T = interp(ll.lat, ll.lng, g => g.T); if (T != null && T <= 1){ sd.data[p] = sd.data[p + 1] = sd.data[p + 2] = 255; sd.data[p + 3] = 255; } }
+    else { const fo = interp(ll.lat, ll.lng, g => g.fog); if (fo != null && fo >= 0.5){ fd.data[p] = fd.data[p + 1] = fd.data[p + 2] = 255; fd.data[p + 3] = Math.round(Math.min(1, fo) * 255); } }
+  }
+  lg.putImageData(id, 0, 0); sg.putImageData(sd, 0, 0); fg.putImageData(fd, 0, 0);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = true; g.drawImage(lo, 0, 0, W, Hh);
+  // motivi: puntini bianchi per la neve, tratteggio grigio per la nebbia
+  const pattern = draw => { const p = document.createElement('canvas'); p.width = p.height = 8; draw(p.getContext('2d')); return g.createPattern(p, 'repeat'); };
+  const overlay = (mask, pat) => { const t = document.createElement('canvas'); t.width = W; t.height = Hh; const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.drawImage(mask, 0, 0, W, Hh);
+    tg.globalCompositeOperation = 'source-in'; tg.fillStyle = pat; tg.fillRect(0, 0, W, Hh); g.drawImage(t, 0, 0); };
+  overlay(snowM, pattern(p => { p.fillStyle = '#fff'; p.beginPath(); p.arc(4, 4, 1.4, 0, 7); p.fill(); }));
+  overlay(fogM, pattern(p => { p.fillStyle = 'rgba(205,210,215,.45)'; p.fillRect(0, 0, 8, 8); p.strokeStyle = 'rgba(95,105,115,.9)'; p.lineWidth = 1.6; p.beginPath(); p.moveTo(-2, 10); p.lineTo(10, -2); p.moveTo(6, 10); p.lineTo(10, 6); p.moveTo(-2, 2); p.lineTo(2, -2); p.stroke(); }));
+  // temporali
+  g.font = '18px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  ts.forEach(([la, lo2, sure]) => { const p = map.latLngToContainerPoint([la, lo2]); g.globalAlpha = sure ? 1 : 0.7; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText('⚡', p.x, p.y); g.fillText('⚡', p.x, p.y); });
+  g.globalAlpha = 1;
+  const img = L.imageOverlay(cv.toDataURL('image/png'), map.getBounds(), { opacity: 0.85, interactive: false });
+  if (nowImg) nowLayer.removeLayer(nowImg);
+  nowLayer.clearLayers(); nowImg = img; nowLayer.addLayer(img);
+  return maxAcc;
+}
+
 async function nowRedraw(){
   const gen = ++nowGen;
   $('btnNow').setAttribute('aria-pressed', String(nowOn));
-  if (!nowOn){ nowLayer.clearLayers(); map.removeLayer(nowLayer); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione per le prossime 3 ore'; return; }
+  if (!nowOn){ nowLayer.clearLayers(); nowImg = null; map.removeLayer(nowLayer); nowLegend(); $('nowInfo').textContent = ''; $('nowLbl').textContent = 'previsione per le prossime 3 ore'; return; }
   nowLayer.addTo(map);
   // passo della griglia: circa 80 pixel, arrotondato a un valore "tondo" in gradi
   const b = map.getBounds(), z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, want = 80 / pxDeg;
@@ -4724,28 +4815,37 @@ async function nowRedraw(){
   while (si > 0 && cells(STEPS[si]) > 300) si--;
   const step = STEPS[si];
   const pts = [];
-  for (let la = Math.floor(b.getSouth() / step) * step + step / 2; la < b.getNorth(); la += step)
-    for (let lo = Math.floor(b.getWest() / step) * step + step / 2; lo < b.getEast(); lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
+  const pad = nowMode === 'field' ? step : 0;     // nella mappa a colori la griglia esce di una casella, per interpolare fino ai bordi
+  for (let la = Math.floor((b.getSouth() - pad) / step) * step + step / 2; la < b.getNorth() + pad; la += step)
+    for (let lo = Math.floor((b.getWest() - pad) / step) * step + step / 2; lo < b.getEast() + pad; lo += step) pts.push([Math.round(la * 1e4) / 1e4, Math.round(lo * 1e4) / 1e4]);
 
   $('nowInfo').textContent = 'Calcolo del nowcasting…';
   const [ctx, get] = await Promise.all([nowContext(b), nowModelFor(pts)]);
   if (gen !== nowGen) return;
   const rKm = Math.max(6, step * 111 * 0.6), cnt = {};
-  nowLayer.clearLayers();
+  nowLegend();
+  if (nowMode === 'field'){
+    const mx = nowField(b, step, pts, ctx, get, rKm);
+    $('nowLeg').textContent = mx >= 0.2 ? `Massimo nella zona visibile: ${fmtN(mx)} mm` : 'Nessuna precipitazione significativa prevista nella zona visibile.';
+  } else {
+  nowLayer.clearLayers(); nowImg = null;
   pts.forEach(([la, lo]) => {
     const f = nowPoint(la, lo, nowH, ctx, get([la, lo]), nowObs(la, lo, rKm)); cnt[f.k] = (cnt[f.k] || 0) + 1;
     L.marker([la, lo], { pane: 'events', interactive: true, keyboard: false, icon: L.divIcon({ className: 'nowmk', html: `<div>${nowIcon(f.k, la, lo, nowH)}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }) })
       .bindTooltip(`<b>Tra ${nowH} ${nowH === 1 ? 'ora' : 'ore'}: ${NOW_IC[f.k][2]}</b><br><small>${f.why.filter(Boolean).join(' · ')}</small>`, { direction: 'top' }).addTo(nowLayer);
   });
+  }
   const dir = v => { const a = (Math.atan2(v.vx, -v.vy) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(a / 45) % 8]; };
   const kmh = v => { const mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (256 * 2 ** (ctx.m1 ? ctx.m1.z : 6)); return Math.round(Math.hypot(v.vx, v.vy) * mpp / 1000); };
   $('nowInfo').textContent = `Griglia ${step >= 1 ? step + '°' : step * 111 >= 1.5 ? '~' + Math.round(step * 111) + ' km' : '~' + Math.round(step * 111000 / 100) * 100 + ' m'} · ` + (ctx.t ? `radar delle ${hhmm(ctx.t)}` : 'radar non disponibile') + (ctx.v && Math.hypot(ctx.v.vx, ctx.v.vy) > 0.5 ? ` · precipitazioni in movimento verso ${dir(ctx.v)} a circa ${kmh(ctx.v)} km/h` : ctx.m1 ? ' · precipitazioni quasi ferme o assenti' : '') + (ctx.clm ? ' · satellite MSG' : '');
   $('nowLbl').textContent = 'tra ' + nowH + (nowH === 1 ? ' ora' : ' ore');
-  $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' })));
+  if (nowMode !== 'field'){ $('nowLeg').textContent = ''; Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => $('nowLeg').append(el('span', { textContent: NOW_IC[k][0] + ' ' + NOW_IC[k][2] + ' (' + n + ')' }))); }
 }
 function setNow(on){ nowOn = on; $('nowOn').checked = on; clearInterval(nowTimer); nowTimer = on ? setInterval(() => { if (!document.hidden){ nowCtx = null; nowRedraw(); } }, 10 * 60e3) : 0; nowRedraw(); }
 $('nowOn').addEventListener('change', e => setNow(e.target.checked));
 $('btnNow').addEventListener('click', () => { if (!nowOn) setNow(true); });
+$('nowMode').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; nowMode = b.dataset.m; store.set('nowMode', nowMode); [...$('nowMode').children].forEach(x => x.classList.toggle('on', x === b)); nowRedraw(); });
+setTimeout(() => [...$('nowMode').children].forEach(x => x.classList.toggle('on', x.dataset.m === nowMode)), 0);
 $('nowH').addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (!b) return; nowH = +b.dataset.h; [...$('nowH').children].forEach(x => x.classList.toggle('on', x === b)); nowRedraw(); });
 let nowMoveT = 0; map.on('moveend', () => { if (!nowOn) return; clearTimeout(nowMoveT); nowMoveT = setTimeout(nowRedraw, 500); });
 // nowcasting nella scheda di una stazione: 3 righe (tra 1, 2 e 3 ore) con simbolo, testo e motivi
