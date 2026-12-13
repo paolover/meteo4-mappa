@@ -298,6 +298,7 @@ body.rainon .legend .rb{display:inline}
 .card tr.sel td{background:#eef6f6}
 .card .qcx{color:#9a6a00;font-weight:500;font-style:italic}
 .card .foot{padding:4px 10px 8px;color:var(--muted);font-size:12px}
+.ytdsus{margin-top:6px;padding:6px 8px;border-radius:8px;background:#fff3e0;color:#8a4b00;font-size:12px;line-height:1.35}
 .card .ytd{margin:6px 8px 8px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px}
 .ytd .ytdh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .ytd .ytdh b{font-size:15px}
@@ -645,7 +646,7 @@ dialog .pri{background:var(--teal);color:#fff}
     <label class="opt small"><input type="checkbox" id="rkInc"> <span>Includi le stazioni con mesi mancanti</span></label>
     <button class="play" id="rkGo" type="button" style="width:100%;margin-top:6px">Calcola la classifica</button>
     <p class="note" id="rkInfo"></p>
-    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare. La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
+    <p class="note">Dai riepiloghi mensili e giornalieri dell'archivio Meteo4. I valori fuori scala o molto diversi dalle stazioni vicine (entro 40 km e 250 m di quota) sono esclusi come probabili errori, come pure i mesi con più di 600 mm di pioggia che nessuna stazione vicina può confermare e la pioggia dei pluviometri il cui totale dell'anno è oltre 1,5 volte o sotto metà di quello delle stazioni vicine (entro 15 km). La classifica del giorno è disponibile per i giorni salvati nell'archivio dell'app (dal 5 dicembre 2026).</p>
   </div>
 </section>
 
@@ -1384,9 +1385,10 @@ function ytdBox(st, ll){
   if (!(id > 0) || !ll || !proxyBase()) return '';
   const head = el('div', { className: 'ytdh' }, [el('span', { textContent: '🌧 Pioggia dal 1° gennaio' }), el('b', { textContent: '…' })]);
   const warn = el('div', { className: 'src' }); warn.hidden = true;
+  const sus = el('div', { className: 'ytdsus' }); sus.hidden = true;
   const box = el('div', {});
   const det = el('details', { className: 'ytdmore' }, [el('summary', { textContent: 'Più info: confronto con la media' }), box]);
-  const wrap = el('div', { className: 'ytd' }, [head, warn, det]);
+  const wrap = el('div', { className: 'ytd' }, [head, sus, warn, det]);
   ytdFetch(st, ll, id).then(j => {
     if (!j || j.error){ head.lastChild.textContent = 'non disponibile'; det.hidden = true; refreshPopup(); return; }
     const tot = Math.round((j.rain + (num(st.RAIN) || 0)) * 10) / 10;
@@ -1394,10 +1396,35 @@ function ytdBox(st, ll){
     const miss = j.through - j.days;
     if (miss > 3){ warn.textContent = `Attenzione: nel database Meteo4 mancano i dati di ${miss} giorni su ${j.through}, il totale può essere più basso del reale.`; warn.hidden = false; }
     refreshPopup();
+    if (miss <= 10) ytdBuddy(st, ll, id, tot, j).then(r => {
+      if (!r) return;
+      sus.textContent = `⚠ Valore sospetto: le ${r.n} stazioni vicine (entro ${r.km} km) hanno in media ${r.md.toLocaleString(LOC)} mm dal 1° gennaio, questa stazione ${r.pct}% di quel valore. Probabile problema del pluviometro (scatti falsi, irrigazione, ostruzione): il dato è escluso dalle mappe calcolate.`;
+      sus.hidden = false; head.lastChild.classList.add('qcx'); refreshPopup();
+    });
   });
   let started = false;
   det.addEventListener('toggle', () => { if (det.open && !started){ started = true; ytdRun(st, ll, id, box); } refreshPopup(); });
   return wrap;
+}
+// confronto del totale dal 1° gennaio con le stazioni Meteo4 vicine (entro 15 km e 250 m di dislivello, almeno 3):
+// sospetto se oltre 1,5 volte o sotto metà della mediana delle vicine e con almeno 150 mm di differenza
+const ytdBuddyCache = new Map();
+function ytdBuddy(st, ll, id, tot, j){
+  if (ytdBuddyCache.has(id)) return ytdBuddyCache.get(id);
+  const z = num(st.Altezza), km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
+  const cand = stations.filter(x => !x.off && x.st !== st && parseInt(x.st.ID, 10) > 0 && x.ll && (z == null || num(x.st.Altezza) == null || Math.abs(num(x.st.Altezza) - z) <= 250))
+    .map(x => [x, km(ll, x.ll)]).filter(v => v[1] <= 15).sort((a, b) => a[1] - b[1]).slice(0, 7);
+  const pr = (async () => {
+    if (cand.length < 3) return null;
+    const res = await Promise.all(cand.map(([x, d]) => ytdFetch(x.st, x.ll, parseInt(x.st.ID, 10)).then(r => r && !r.error && r.through - r.days <= 10 ? [r.rain + (num(x.st.RAIN) || 0), d] : null).catch(() => null)));
+    const ok = res.filter(Boolean); if (ok.length < 3) return null;
+    const md = median(ok.map(v => v[0])), pct = Math.round(tot / md * 100);
+    if (!(md > 0) || Math.abs(tot - md) < 150 || (tot < md * 1.5 && tot > md * 0.5)) return null;
+    rainSusp.add(String(st.ID)); rainSuspSave(); if (typeof computeQc === 'function'){ computeQc(); }
+    return { n: ok.length, km: Math.ceil(Math.max(...ok.map(v => v[1]))), md: Math.round(md), pct };
+  })();
+  ytdBuddyCache.set(id, pr);
+  return pr;
 }
 function ytdRun(st, ll, id, box){
   const key = id + ':' + new Date().toDateString();
@@ -1614,14 +1641,17 @@ $('btnShowStn').addEventListener('click', () => setStnVisible(!stnVisible));
 
 /* ===== CONTROLLO QUALITÀ ===== */
 // controlli immediati (valori fuori scala, incoerenti o molto diversi dalle stazioni vicine) e, dal proxy,
-// sensori bloccati nel tempo. La pioggia non viene controllata: i temporali danno valori diversi anche a pochi km.
+// sensori bloccati nel tempo. Per la pioggia solo controlli prudenti: i temporali danno valori diversi anche a pochi km.
 var qcOn = store.get('qcOn') === '1', qcServer = {};
+// pluviometri con il totale dal 1° gennaio molto diverso dalle vicine (trovati aprendo la scheda), validi per il giorno
+const rainSusp = (() => { try { const o = JSON.parse(store.get('rainSusp') || '{}'); return new Set(o.d === new Date().toDateString() ? o.ids : []); } catch(e){ return new Set(); } })();
+const rainSuspSave = () => { try { store.set('rainSusp', JSON.stringify({ d: new Date().toDateString(), ids: [...rainSusp] })); } catch(e){} };
 const QC_TEXT = {
   stale: 'dati non aggiornati da più di 3 ore',
   Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
   Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
-  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', RAINtip: 'pioggia di oggi mentre tutte le stazioni vicine sono asciutte (probabili scatti falsi del pluviometro)', RAINytd: 'pioggia dal 1° gennaio molto diversa da quella delle stazioni vicine (pluviometro probabilmente difettoso)', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
   wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
@@ -1632,7 +1662,7 @@ const QC_TEXT = {
 const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir', 'wbuddy', 'wdirb'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP', 'DPbuddy'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
-  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy'], RAINR: []
+  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy', 'RAINtip', 'RAINytd'], RAINR: []
 };
 // conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
 const FROST_HOLLOW = /dolina|campoluzzo|marcesina|cansiglio|busa|buse |torbiera|malga malera|pian del cansiglio/i;
@@ -1665,7 +1695,7 @@ function computeQc(){
   const km = (a, b) => { const dy = (a.lat - b.lat) * 111, dx = (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
   for (const x of act){
     const T = num(x.st.T), P = num(x.st.PR), z = num(x.st.Altezza);
-    const U = num(x.st.UR), Dp = num(x.st.DP), Rn = num(x.st.RAIN), Wx = num(x.st.WIND), tExp = [], pN = [], uN = [], dN = [], rN = [], wN = [];
+    const U = num(x.st.UR), Dp = num(x.st.DP), Rn = num(x.st.RAIN), Wx = num(x.st.WIND), tExp = [], pN = [], uN = [], dN = [], rN = [], rN12 = [], wN = [];
     for (const y of act){
       if (y === x) continue;
       const d = km(x.ll, y.ll); if (d > 60) continue;
@@ -1676,7 +1706,7 @@ function computeQc(){
       const Uy = num(y.st.UR);
       if (d <= 25 && U != null && Uy != null && Uy >= 1 && Uy <= 100 && dataAgeH(y.st) < 3) uN.push(Uy);
       const Ry = num(y.st.RAIN);
-      if (d <= 30 && Rn != null && Ry != null && Ry >= 0 && Ry < 600 && dataAgeH(y.st) < 3) rN.push(Ry);
+      if (d <= 30 && Rn != null && Ry != null && Ry >= 0 && Ry < 600 && dataAgeH(y.st) < 3){ rN.push(Ry); if (d <= 12) rN12.push(Ry); }
       // vento delle vicine entro 30 km e con meno di 400 m di dislivello (le creste hanno venti diversi dalle valli)
       const Wy = num(y.st.WIND);
       if (d <= 30 && Wx != null && Wy != null && Wy >= 0 && Wy < 150 && dataAgeH(y.st) < 3 && !(y.qc.has('wrange')) && (z == null || zy == null || Math.abs(z - zy) < 400)) wN.push([Wy, dirDeg(y.st.WIND_DIR)]);
@@ -1702,6 +1732,9 @@ function computeQc(){
     // di quella quantità e la loro mediana è sotto 5 mm (es. 775,7 mm a Valenza con le vicine asciutte)
     if (Rn != null && Rn > 600) x.qc.add('RAINrange');
     else if (Rn != null && Rn >= 30 && rN.length >= 3 && Math.max(...rN) < Rn * 0.25 && median(rN) < 5) x.qc.add('RAINbuddy');
+    // scatti falsi: almeno 1 mm mentre tutte le vicine entro 12 km (almeno 4, dati aggiornati) sono a 0
+    else if (Rn != null && Rn >= 1 && rN12.length >= 4 && Math.max(...rN12) === 0) x.qc.add('RAINtip');
+    if (rainSusp.has(String(x.st.ID))) x.qc.add('RAINytd');
     // vento: velocità molto più alta di tutte le vicine (es. anemometro con disturbi), oppure direzione opposta a un vento
     // ben organizzato attorno (le vicine soffiano tutte dalla stessa parte e la stazione dalla parte contraria)
     if (Wx != null && wN.length >= 3){
@@ -2809,6 +2842,20 @@ function rkQc(d){
       }
     });
   }
+  // pioggia dell'anno: un pluviometro difettoso (scatti falsi, irrigazione, ostruzione) sbaglia poco ogni mese ma molto sul totale.
+  // Si confronta il totale sugli stessi mesi con le vicine entro 15 km (almeno 3): oltre 1,5 volte o sotto metà della mediana,
+  // con almeno 150 mm di differenza, tutti i mesi di pioggia della stazione si scartano
+  const by = stById(), near = (a, b) => { const x = by.get(a), y = by.get(b); return x && y && kmDist(x.ll, y.ll) <= 15; };
+  const rainBad = [];
+  for (const [id, m] of Object.entries(d)){
+    const mo = m.map((v, i) => v && v[7] != null ? i : -1).filter(i => i >= 0); if (mo.length < 3) continue;
+    const tot = mo.reduce((a, i) => a + m[i][7], 0);
+    const ns = (nb[id] || []).filter(n => near(id, n) && d[n] && mo.every(i => d[n][i] && d[n][i][7] != null)).map(n => mo.reduce((a, i) => a + d[n][i][7], 0));
+    if (ns.length < 3) continue;
+    const md = median(ns);
+    if (md > 0 && Math.abs(tot - md) >= 150 && (tot > md * 1.5 || tot < md * 0.5)) rainBad.push(id);
+  }
+  for (const id of rainBad){ d[id].forEach(v => { if (v && v[7] != null){ v[7] = null; bad++; } }); }
   return bad;
 }
 async function rkLoad(y){
