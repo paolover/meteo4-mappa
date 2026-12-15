@@ -187,6 +187,7 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .timebar{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);top:var(--top);width:min(500px,calc(100vw - 20px));background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:6px 8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
 .timebar[hidden]{display:none}
 .timebar.nowbar{top:auto;bottom:12px}
+.timebar button.nowstep{font-size:20px;font-weight:700;line-height:1;padding:0 9px}
 /* con il nowcasting acceso la legenda in basso sale sopra la barra, così non si sovrappongono */
 body.nowon .bottom{bottom:calc(env(safe-area-inset-bottom) + var(--nowh,110px) + 20px)}
 .xptag{display:inline-block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;background:#ff9800;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:middle;margin-left:4px}
@@ -484,7 +485,7 @@ dialog .pri{background:var(--teal);color:#fff}
 </section>
 <div class="timebar nowbar" id="nowBar" hidden aria-label="Nowcasting">
   <div class="xpbar">🧪 <b>Sperimentale</b> · previsione automatica dalle sole osservazioni, da verificare con gli avvisi ufficiali</div>
-  <div class="tbrow"><button type="button" id="nowPlay" aria-label="Animazione da 1 a 24 ore">▶</button><input type="range" id="nowHr" min="1" max="24" step="1" value="1" aria-label="Ore di previsione"><b id="nowHv">1 ora</b><button type="button" id="nowClose" aria-label="Spegni il nowcasting">✕</button></div>
+  <div class="tbrow"><button type="button" id="nowPlay" aria-label="Animazione da 1 a 24 ore">▶</button><button type="button" id="nowPrev" aria-label="Un'ora prima" title="Un'ora prima" class="nowstep">‹</button><input type="range" id="nowHr" min="1" max="24" step="1" value="1" aria-label="Ore di previsione"><button type="button" id="nowNext" aria-label="Un'ora dopo" title="Un'ora dopo" class="nowstep">›</button><b id="nowHv">1 ora</b><button type="button" id="nowClose" aria-label="Spegni il nowcasting">✕</button></div>
   <small><span id="nowInfo"></span> <span id="nowLeg"></span></small>
 </div>
 <div class="timebar" id="timeBar" hidden aria-label="Orario per radar, satellite e fulmini">
@@ -5096,6 +5097,10 @@ $('nowPlay').addEventListener('click', async () => {
 });
 function setNowH(h){ nowH = h; $('nowHr').value = h; $('nowHv').textContent = (h === 1 ? '+1 ora' : '+' + h + ' ore') + ' · ' + hhmm(Date.now() + h * 3600e3); }
 let nowHrT = 0; $('nowHr').addEventListener('input', e => { nowPlayStop(); setNowH(+e.target.value); clearTimeout(nowHrT); nowHrT = setTimeout(nowRedraw, 300); });
+// frecce: un'ora indietro o avanti (da 1 a 24)
+const nowStep = d => { const h = Math.min(24, Math.max(1, nowH + d)); if (h === nowH) return; nowPlayStop(); setNowH(h); clearTimeout(nowHrT); nowHrT = setTimeout(nowRedraw, 150); };
+$('nowPrev').addEventListener('click', () => nowStep(-1));
+$('nowNext').addEventListener('click', () => nowStep(1));
 let nowMoveT = 0; map.on('moveend', () => { if (!nowOn) return; clearTimeout(nowMoveT); nowMoveT = setTimeout(nowRedraw, 500); });
 // nowcasting nella scheda di una stazione: 24 ore senza modello (ogni ora fino a 3, poi ogni 3 ore)
 async function nowCard(box, ll, obsOverride){
