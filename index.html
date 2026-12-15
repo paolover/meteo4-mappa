@@ -121,6 +121,8 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .profinfo{font-size:12px;flex:0 0 auto;max-height:24%;overflow:auto;margin-top:6px}
 #profBox{height:min(760px,calc(100vh - var(--top) - 20px))}#profWrap{flex:1 1 auto;min-height:300px;overflow:hidden}
 .profinfo details summary{cursor:pointer;color:var(--muted);margin:2px 0}
+.profx{border:0;background:none;color:#b3261e;cursor:pointer;font-size:13px;padding:0 4px;line-height:1}.profx:hover{background:#fde7e5;border-radius:4px}
+.profex{margin:6px 0 2px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.profrest{border:1px solid var(--line,#d5dde2);background:var(--soft,#f3f6f8);border-radius:12px;padding:2px 8px;font-size:11px;cursor:pointer;color:inherit}.profex .src{flex-basis:100%;font-size:11px;color:var(--muted)}
 .profinfo table{border-collapse:collapse;width:100%}.profinfo td,.profinfo th{padding:2px 6px;text-align:right;border-bottom:1px solid var(--line,#e3e8eb)}.profinfo td:first-child,.profinfo th:first-child{text-align:left}
 .profinfo .sum{margin:0 0 6px;line-height:1.5}.profmod{font-size:12px;display:inline-flex;gap:4px;align-items:center;margin-left:4px}
 #profTabs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#profTabs select{max-width:180px}
@@ -5211,6 +5213,9 @@ let precMoveT = 0; map.on('moveend', () => { if (!precOn) return; clearTimeout(p
 /* ===== PROFILO VERTICALE: pseudo-radiosondaggio con le stazioni vicine a quote diverse ===== */
 const PROF_LEV = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100];
 let profLL = null, profName = '', profKind = 'skew', profModel = null, profPts = [];
+// stazioni tolte a mano dall'utente (chiave = ID o nome): escluse dalla scelta automatica finché non si riapre il profilo
+const profExcl = new Map();
+let profListOpen = false;
 const esat = tc => 6.112 * Math.exp(17.67 * tc / (tc + 243.5));
 const tdOf = (t, u) => { if (t == null || u == null || u <= 0) return null; const a = Math.log(u / 100) + 17.67 * t / (t + 243.5); return 243.5 * a / (17.67 - a); };
 // pressione alla quota della stazione dalla pressione al livello del mare (o atmosfera standard)
@@ -5246,8 +5251,9 @@ function profStations(){
     if (td != null && td > t) td = t;
     const pr = num(st.PR); const sea = pr != null && pr > 950 && pr < 1060 && !(o.x.qc && o.x.qc.has('PR')) ? pr : prMed;
     const ew = Math.abs(o.x.ll.lng - profLL.lng) * 111.32 * Math.cos(profLL.lat * Math.PI / 180);   // scostamento est-ovest in km
-    return { name: decode(st.Paese || st._name || ''), h, t, td, u, d: o.d, ew, p: pAt(h, sea, t) };
-  });
+    const name = decode(st.Paese || st._name || '');
+    return { key: String(st.ID || name), name, h, t, td, u, d: o.d, ew, p: pAt(h, sea, t) };
+  }).filter(o => !profExcl.has(o.key));
   profAllN = all.length;
   if (!all.length) return [];
   // una sola stazione per quota: si parte da quella scelta (la più vicina al punto) e, salendo e scendendo,
@@ -5267,7 +5273,7 @@ function profStations(){
 }
 let profAllN = 0;
 async function openProf(ll, name){
-  profLL = L.latLng(ll); profName = name || ''; profModel = null;
+  profLL = L.latLng(ll); profName = name || ''; profModel = null; profExcl.clear(); profListOpen = false;
   $('profTop').value = '700';                          // ogni apertura riparte da 700 hPa
   $('profBox').hidden = false; openFly(null); map.closePopup();
   $('profT').textContent = 'Profilo verticale – ' + (profName || profLL.lat.toFixed(2) + ', ' + profLL.lng.toFixed(2));
@@ -5453,11 +5459,23 @@ function profInfo(pts, mod, span){
       (mod ? ` · Modello: ore ${new Date(mod.time).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}` + (mod.lev.find(o => o.p === 850) ? `, 850 hPa ${fmtN(mod.lev.find(o => o.p === 850).t)}°` : '') + (mod.lev.find(o => o.p === 500) ? `, 500 hPa ${fmtN(mod.lev.find(o => o.p === 500).t)}°` : '') : profModel && profModel.err ? ' · Modello non disponibile' : !profModel ? ' · Modello in caricamento…' : '');
     box.append(sum);
   }
-  if (!pts.length) return;
-  const det = el('details', {}, [el('summary', { textContent: 'Elenco delle ' + pts.length + ' stazioni' })]), tb = el('table'), hd = el('tr');
-  ['Stazione', 'Isobara', 'Quota', 'Distanza', 'T', 'Td', 'UR', 'Pressione'].forEach(t => hd.append(el('th', { textContent: t }))); tb.append(hd);
-  pts.slice().reverse().forEach(o => { const tr = el('tr'); [o.name + (o.start ? ' ★' : ''), o.lev ? o.lev + ' hPa' : '–', o.h + ' m', o.d.toFixed(1).replace('.', ',') + ' km', fmtN(o.t) + '°', o.td == null ? '–' : fmtN(o.td) + '°', o.u == null ? '–' : Math.round(o.u) + '%', Math.round(o.p) + ' hPa'].forEach(t => tr.append(el('td', { textContent: t }))); tb.append(tr); });
-  det.append(tb); box.append(det);
+  if (!pts.length && !profExcl.size) return;
+  const det = el('details', {}, [el('summary', { textContent: 'Elenco delle ' + pts.length + ' stazioni' + (profExcl.size ? ` (${profExcl.size} ${profExcl.size === 1 ? "tolta" : "tolte"})` : "") + ' · tocca ✕ per togliere una stazione' })]), tb = el('table'), hd = el('tr');
+  det.open = profListOpen || profExcl.size > 0;
+  det.addEventListener('toggle', () => { profListOpen = det.open; });
+  ['Stazione', 'Isobara', 'Quota', 'Distanza', 'T', 'Td', 'UR', 'Pressione', ''].forEach(t => hd.append(el('th', { textContent: t }))); tb.append(hd);
+  pts.slice().reverse().forEach(o => { const tr = el('tr'); [o.name + (o.start ? ' ★' : ''), o.lev ? o.lev + ' hPa' : '–', o.h + ' m', o.d.toFixed(1).replace('.', ',') + ' km', fmtN(o.t) + '°', o.td == null ? '–' : fmtN(o.td) + '°', o.u == null ? '–' : Math.round(o.u) + '%', Math.round(o.p) + ' hPa'].forEach(t => tr.append(el('td', { textContent: t })));
+    tr.append(el('td', {}, [el('button', { type: 'button', className: 'profx', textContent: '✕', title: 'Togli questa stazione dal profilo', 'aria-label': 'Togli ' + o.name, onclick: () => { profExcl.set(o.key, o.name + ' (' + o.h + ' m)'); profListOpen = true; profDraw(); } })]));
+    tb.append(tr); });
+  det.append(tb);
+  if (profExcl.size){
+    const ex = el('div', { className: 'profex' }, [el('span', { textContent: 'Stazioni tolte: ' })]);
+    for (const [k, label] of profExcl) ex.append(el('button', { type: 'button', className: 'profrest', textContent: label + ' ↺', title: 'Rimetti questa stazione', onclick: () => { profExcl.delete(k); profDraw(); } }));
+    ex.append(el('button', { type: 'button', className: 'profrest', textContent: 'Rimetti tutte', onclick: () => { profExcl.clear(); profDraw(); } }));
+    ex.append(el('div', { className: 'src', textContent: 'Le stazioni tolte non vengono più scelte: per la loro isobara si prende, se c\'è, un\'altra stazione adatta. Valgono finché il profilo resta aperto.' }));
+    det.append(ex);
+  }
+  box.append(det);
 }
 $('profTabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; profKind = b.dataset.k; profDraw(); });
 ['profR', 'profTop', 'profMod'].forEach(id => $(id).addEventListener('change', profDraw));
