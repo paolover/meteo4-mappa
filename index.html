@@ -153,6 +153,9 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .wxsky .cl1{animation:cbdrift 18s ease-in-out infinite alternate}
 .wxvid{height:110px;object-fit:cover;object-position:50% 45%;background:#151922}
 .wxvid.night{object-position:50% 30%}
+.wxvwrap{position:relative;cursor:help}.wxvwrap .wxsky{width:calc(100% - 16px)}
+.wxtip{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,24,32,.82);color:#fff;font-size:11.5px;padding:3px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s}
+.wxvwrap:hover .wxtip,.wxvwrap.tipon .wxtip{opacity:1}
 .wxsky .cl2{animation:skydrift 11s linear infinite}
 .wxsky .shaft{animation:shaft .6s linear infinite}
 .wxsky.still .cl1,.wxsky.still .cl2,.wxsky.still .shaft{animation:none}
@@ -1288,7 +1291,12 @@ function stormVideo(host, before, night, still){
   const v = el('video', { className: 'wxsky wxvid' + (night ? ' night' : ''), muted: true, loop: true, playsInline: true, autoplay: !still, preload: 'auto', poster: src + '.jpg', disablePictureInPicture: true, ariaHidden: 'true' });
   v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
   if (!still) v.src = src + '.mp4';
-  host.insertBefore(v, before);
+  // non è il cielo vero della stazione: scritta "Animazione esemplificativa" passando con il mouse o toccando il video
+  const tip = el('span', { className: 'wxtip', textContent: 'Animazione esemplificativa' });
+  const wrap = el('div', { className: 'wxvwrap', title: 'Animazione esemplificativa' }, [v, tip]);
+  let tipT = 0;
+  wrap.addEventListener('click', () => { wrap.classList.add('tipon'); clearTimeout(tipT); tipT = setTimeout(() => wrap.classList.remove('tipon'), 2500); });
+  host.insertBefore(wrap, before);
   if (!still) v.play().catch(() => {});
   return v;
 }
@@ -1527,7 +1535,7 @@ function actions(st, ll){
     } catch(e){ fc.textContent = ''; fc.append(el('div', { className: 'src' }, ['Previsione non disponibile. ', el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'Apri meteoblue ›' })])); }
     refreshPopup();
   };
-  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), IT_BOX.contains(ll) ? el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) }) : '']);
+  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), inItalyPoly(ll.lat, ll.lng) ? el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) }) : '']);
   const ncBox = el('div', { className: 'nowbox' }); ncBox.hidden = false;
   const id = parseInt(st.ID, 10);
   if (id > 0){
@@ -3097,6 +3105,26 @@ function placeTime(ts, tz){
   const loc = tzHm(ts, tz);
   return loc === hhmm(ts) ? loc : loc + ' locali (' + tzHm(ts, 'UTC') + ' UTC)';
 }
+/* ===== CONFINI D'ITALIA (approssimati, ~5 km): per il pulsante del nowcasting nelle schede ===== */
+const IT_POLY = [
+  [[7.0,45.92],[7.86,45.93],[8.1,46.25],[8.44,46.46],[8.71,46.1],[8.86,45.97],[9.03,45.83],[9.25,46.25],[9.33,46.5],[9.6,46.3],[10.05,46.25],[10.1,46.6],[10.45,46.55],[10.47,46.87],[11.0,46.78],[12.2,47.09],[12.7,46.65],[13.7,46.52],[13.5,46.2],[13.65,45.95],[13.92,45.6],[13.2,45.6],[12.4,45.2],[12.3,44.6],[12.6,44.0],[13.6,43.5],[14.2,42.5],[15.2,41.95],[16.2,41.9],[16.0,41.4],[17.2,41.05],[18.0,40.72],[18.55,40.2],[18.4,39.75],[17.0,40.4],[16.5,39.7],[17.2,39.0],[16.6,38.4],[16.0,37.85],[15.55,38.2],[15.6,40.0],[14.8,40.6],[14.0,40.8],[13.0,41.25],[12.2,41.75],[11.1,42.4],[10.5,42.95],[10.2,43.9],[9.5,44.2],[8.4,44.0],[7.5,43.75],[7.7,44.15],[6.9,44.4],[6.6,45.1],[7.0,45.92]],
+  [[12.25,38.15],[13.3,38.3],[15.7,38.4],[15.35,37.0],[15.1,36.6],[14.3,36.7],[12.35,37.5]],
+  [[8.1,40.95],[9.25,41.35],[9.85,40.6],[9.65,39.05],[8.9,38.85],[8.35,38.85],[8.35,39.9],[8.1,40.95]],
+  [[11.85,36.9],[12.1,36.9],[12.1,36.7],[11.85,36.7]], [[12.3,35.55],[12.9,35.55],[12.9,35.45],[12.3,35.45]], [[10.0,42.9],[10.5,42.9],[10.5,42.7],[10.0,42.7]]
+];
+function inItalyPoly(lat, lon){
+  const dist = (ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((lon - ax) * dx + (lat - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot((ax + t * dx - lon) * Math.cos(lat * Math.PI / 180), ay + t * dy - lat); };
+  for (const P of IT_POLY){
+    let inside = false, dmin = Infinity;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++){
+      const [xi, yi] = P[i], [xj, yj] = P[j];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+      dmin = Math.min(dmin, dist(xi, yi, xj, yj));
+    }
+    if (inside || dmin < 0.05) return true;      // dentro, o a meno di ~5 km dal confine approssimato
+  }
+  return false;
+}
 /* ===== LETTURA DEL METAR: ogni gruppo del messaggio spiegato in italiano ===== */
 const MT_DESC = { MI: 'sottile', BC: 'a banchi', PR: 'parziale', DR: 'scaccianeve basso', BL: 'scaccianeve alto', SH: 'rovesci di', TS: 'temporale', FZ: 'che gela' };
 const MT_PH = { DZ: 'pioviggine', RA: 'pioggia', SN: 'neve', SG: 'neve granulosa', IC: 'aghi di ghiaccio', PL: 'pioggia gelata (granuli di ghiaccio)', GR: 'grandine', GS: 'grandine piccola o neve tonda', UP: 'precipitazione non identificata',
@@ -3180,7 +3208,7 @@ function netPopup(o, net){
   ]);
   { const nb = el('div', { className: 'nowbox' }), btns = [];
     // nowcasting solo per l'Italia (dove lavora il modello); per i METAR la spiegazione del messaggio
-    if (IT_BOX.contains([o.lat, o.lon])) btns.push(el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) }));
+    if (net === 'metar' ? /^LI/.test(o.id || String(o.raw || '').split(/\s+/)[1] || '') : inItalyPoly(o.lat, o.lon)) btns.push(el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) }));
     if (o.raw){
       const mb = el('div', { className: 'metarx' }); mb.hidden = true;
       btns.push(el('button', { type: 'button', textContent: '📖 Leggi METAR', title: 'Spiegazione del messaggio METAR, gruppo per gruppo', onclick: async ev => {
