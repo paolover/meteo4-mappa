@@ -187,6 +187,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .timebar{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);top:var(--top);width:min(500px,calc(100vw - 20px));background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:6px 8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
 .timebar[hidden]{display:none}
 .timebar.nowbar{top:auto;bottom:12px}
+/* con il nowcasting acceso la legenda in basso sale sopra la barra, così non si sovrappongono */
+body.nowon .bottom{bottom:calc(env(safe-area-inset-bottom) + var(--nowh,110px) + 20px)}
 .xptag{display:inline-block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;background:#ff9800;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:middle;margin-left:4px}
 .xpbar{font-size:11.5px;background:#fff3e0;color:#7a4300;border-radius:8px;padding:3px 8px}
 .nowbox .xpbar{margin:4px 0}
@@ -5074,7 +5076,8 @@ async function nowRedraw(){
   $('nowInfo').textContent = `${A.notes.slice(0, 2).join(' · ') || 'Analisi delle osservazioni'} · ${nr} radiosondaggi, ${A.met.length} METAR, ${A.m4.length} stazioni Meteo4` + (ctx.t ? ` · radar delle ${hhmm(ctx.t)}` : '');
   $('nowLbl').textContent = 'prossim' + (nowH === 1 ? 'a ora' : 'e ' + nowH + ' ore');
 }
-function setNow(on){ nowOn = on; $('nowBar').hidden = !on; if (!on) nowPlayStop(); else setNowH(nowH); clearInterval(nowTimer); nowTimer = on ? setInterval(() => { if (!document.hidden){ nowCtx = null; nowRedraw(); } }, 10 * 60e3) : 0; nowRedraw(); }
+const nowBarRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const h = $('nowBar').offsetHeight; if (h) document.documentElement.style.setProperty('--nowh', h + 'px'); }) : null;
+function setNow(on){ nowOn = on; $('nowBar').hidden = !on; document.body.classList.toggle('nowon', on); if (on && nowBarRO) nowBarRO.observe($('nowBar')); if (!on) nowPlayStop(); else setNowH(nowH); clearInterval(nowTimer); nowTimer = on ? setInterval(() => { if (!document.hidden){ nowCtx = null; nowRedraw(); } }, 10 * 60e3) : 0; nowRedraw(); }
 $('btnNow').addEventListener('click', () => setNow(!nowOn));     // un tocco accende, un altro spegne
 $('nowClose').addEventListener('click', () => setNow(false));
 // play: da 1 a 24 ore, un passo dopo l'altro (ogni passo aspetta che la mappa sia pronta)
