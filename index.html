@@ -4730,15 +4730,27 @@ async function nowContext(b){
 // modello Open-Meteo per molti punti in una volta (fino a 100 per richiesta), tenuto 20 minuti
 function nowObs(lat, lon, rKm){
   const ll = L.latLng(lat, lon); let best = null, bd = Infinity; const out = { fog: false, mist: false, wet: false, n: 0 };
+  // l'umidità al 100% da sola non basta: di notte molte stazioni (e i sensori saturi) segnano 100% anche senza nebbia.
+  // Decide la visibilità del METAR vicino; senza METAR serve che almeno metà delle stazioni (minimo 3) sia satura e calma
+  let nSat = 0, nHum = 0, nRh = 0;
   const look = (o, d) => { out.n++; if (d < bd){ bd = d; best = o; }
     if (o.metar && /(?:^|\s)(?:MI|BC|PR|FZ)?FG\b/.test(o.metar)) out.fog = true;
-    if (o.UR != null && o.UR >= 97 && o.T != null && o.DP != null && o.T - o.DP <= 1 && (o.W == null || o.W <= 8)) out.fog = true;
-    if (o.UR != null && o.UR >= 92 && o.T != null && o.DP != null && o.T - o.DP <= 2) out.mist = true;
+    if (o.UR != null) nRh++;
+    if (o.UR != null && o.UR >= 97 && o.T != null && o.DP != null && o.T - o.DP <= 1 && (o.W == null || o.W <= 8)) nSat++;
+    if (o.UR != null && o.UR >= 92 && o.T != null && o.DP != null && o.T - o.DP <= 2) nHum++;
     if ((o.rr || 0) > 0 || (o.metar && /(?:^|\s)[-+]?(?:SH|TS)?(?:RA|DZ|SN)/.test(o.metar))) out.wet = true; };
   stations.forEach(x => { if (x.off) return; const d = map.distance(ll, x.ll) / 1000; if (d > rKm) return; const a = dataAgeH(x.st); if (a != null && a > 1) return;
-    look({ UR: num(x.st.UR), T: num(x.st.T), DP: num(x.st.DP), W: num(x.st.WIND), rr: num(x.st.RAINR) }, d); });
+    look({ UR: num(x.st.UR), T: num(x.st.T), DP: num(x.st.DP), W: num(x.st.WIND), rr: num(x.st.RAINR), alt: num(x.st.Altezza) }, d); });
   if (netOn.metar) for (const t of netData.metar.values()) (t.st || []).forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 90 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: null, metar: metarWx(o.raw) }, d); });
   [['ch'], ['at']].forEach(([n]) => { if (netOn[n] && netData[n]) netData[n].st.forEach(o => { const d = map.distance(ll, [o.lat, o.lon]) / 1000; if (d > rKm || Date.now() - o.ts > 40 * 60e3) return; look({ UR: o.UR, T: o.T, DP: o.DP, W: o.W, rr: o.R10 != null ? o.R10 * 6 : null }, d); }); });
+  // METAR più vicino (entro 35 km, meno di 300 m di dislivello, ultime 90 minuti): nebbia se FG o visibilità sotto 1 km,
+  // nessuna nebbia se la visibilità è di almeno 3 km
+  let met = null, md = Infinity;
+  const z0 = best && best.alt != null ? best.alt : null;
+  ((itA && itA.met) || []).forEach(m => { if (m.vis == null && !m.fog) return; const d = map.distance(ll, [m.lat, m.lon]) / 1000; if (d > 35 || d >= md) return; if (z0 != null && m.alt != null && Math.abs(m.alt - z0) > 300) return; md = d; met = m; });
+  if (met){ out.metar = met; if (met.fog) out.fog = true; else if (met.vis != null && met.vis >= 3) out.metClear = true; }
+  if (!out.fog && !out.metClear && nSat >= 3 && nRh && nSat / nRh >= 0.5) out.fog = true;
+  if (!out.metClear && nHum >= 2 && nRh && nHum / nRh >= 0.4) out.mist = true;
   out.best = best; return out;
 }
 const nowIcon = (k, lat, lon, h) => { const d = sunAlt(lat, lon, new Date(Date.now() + h * 3600e3)) > -2; return NOW_IC[k][d ? 0 : 1]; };
@@ -4983,7 +4995,7 @@ function itPoint(la, lo, h, ctx, A, obs){
   }
   const spreadS = Ts != null && DPs != null ? Ts - DPs : null;
   const clNow = eumAt(ctx.clm, la, lo, 2, cloudOf);
-  if (plain && calm && high && sun < 2 && h >= 2 && spreadS != null && spreadS <= 2.5 && (clNow == null || clNow < 0.5)){ why.push('notte serena e calma con alta pressione e aria quasi satura'); return { k: 'fogpos', why, rate: 0, snow: false, fog: 0.65 }; }
+  if (!(obs.metClear && h <= 3) && plain && calm && high && sun < 2 && h >= 2 && spreadS != null && spreadS <= 2.5 && (clNow == null || clNow < 0.5)){ why.push('notte serena e calma con alta pressione e aria quasi satura'); return { k: 'fogpos', why, rate: 0, snow: false, fog: 0.65 }; }
   // 4. nubi: satellite spostato con il flusso, più nubi con la saccatura, meno con il promontorio e il föhn
   let cl = clNow;
   if (h <= 8 && ctx.clm && A.steer){ const kmh = A.steer.kn * 1.852 * 0.8, d = kmh * h / 111, rad = A.steer.from * Math.PI / 180; const cu = eumAt(ctx.clm, la + Math.cos(rad) * d, lo + Math.sin(rad) * d / Math.cos(la * Math.PI / 180), 2, cloudOf); if (cu != null) cl = cu; }
