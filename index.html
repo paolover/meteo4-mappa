@@ -187,6 +187,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .timebar{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);top:var(--top);width:min(500px,calc(100vw - 20px));background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:6px 8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
 .timebar[hidden]{display:none}
 .timebar.nowbar{top:auto;bottom:12px}
+.metarx{margin:6px 8px;font-size:12px;max-height:260px;overflow:auto}.metarx table{border-collapse:collapse;width:100%}.metarx td{padding:3px 4px;border-bottom:1px solid var(--line,#e3e8eb);vertical-align:top}.metarx td:first-child{white-space:nowrap}.metarx code{background:var(--soft);padding:1px 4px;border-radius:4px;font-size:11.5px}.metarx .src{font-size:11px;color:var(--muted);margin-top:4px}
+.acts button.on{background:var(--teal);color:#fff}
 .timebar button.nowstep{font-size:20px;font-weight:700;line-height:1;padding:0 9px}
 /* con il nowcasting acceso la legenda in basso sale sopra la barra, così non si sovrappongono */
 body.nowon .bottom{bottom:calc(env(safe-area-inset-bottom) + var(--nowh,110px) + 20px)}
@@ -1525,7 +1527,7 @@ function actions(st, ll){
     } catch(e){ fc.textContent = ''; fc.append(el('div', { className: 'src' }, ['Previsione non disponibile. ', el('a', { href: mbLink(ll), target: '_blank', rel: 'noopener', textContent: 'Apri meteoblue ›' })])); }
     refreshPopup();
   };
-  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) })]);
+  const acts = el('div', { className: 'acts' }, [btn, el('button', { type: 'button', textContent: '🍝 Ensemble GFS', title: 'Spaghetti dei 31 membri del modello GFS per questo punto', onclick: () => openEns(ll, decode(st.Paese || st._name || '')) }), el('button', { type: 'button', textContent: '📈 Profilo verticale', title: 'Skew-T e profilo della temperatura con le stazioni vicine a quote diverse', onclick: () => openProf(ll, decode(st.Paese || st._name || '')) }), IT_BOX.contains(ll) ? el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(ncBox, ll) }) : '']);
   const ncBox = el('div', { className: 'nowbox' }); ncBox.hidden = false;
   const id = parseInt(st.ID, 10);
   if (id > 0){
@@ -3095,6 +3097,72 @@ function placeTime(ts, tz){
   const loc = tzHm(ts, tz);
   return loc === hhmm(ts) ? loc : loc + ' locali (' + tzHm(ts, 'UTC') + ' UTC)';
 }
+/* ===== LETTURA DEL METAR: ogni gruppo del messaggio spiegato in italiano ===== */
+const MT_DESC = { MI: 'sottile', BC: 'a banchi', PR: 'parziale', DR: 'scaccianeve basso', BL: 'scaccianeve alto', SH: 'rovesci di', TS: 'temporale', FZ: 'che gela' };
+const MT_PH = { DZ: 'pioviggine', RA: 'pioggia', SN: 'neve', SG: 'neve granulosa', IC: 'aghi di ghiaccio', PL: 'pioggia gelata (granuli di ghiaccio)', GR: 'grandine', GS: 'grandine piccola o neve tonda', UP: 'precipitazione non identificata',
+  BR: 'foschia', FG: 'nebbia', FU: 'fumo', VA: 'cenere vulcanica', DU: 'polvere diffusa', SA: 'sabbia', HZ: 'caligine', PY: 'spruzzi', PO: 'turbini di polvere', SQ: 'groppo', FC: 'tromba d\'aria o marina', SS: 'tempesta di sabbia', DS: 'tempesta di polvere' };
+const MT_CL = { FEW: 'poche nubi (1-2 ottavi di cielo)', SCT: 'nubi sparse (3-4 ottavi)', BKN: 'cielo molto nuvoloso (5-7 ottavi)', OVC: 'cielo coperto (8 ottavi)' };
+function metarWxText(g){
+  const m = /^(\+|-|VC)?((?:MI|BC|PR|DR|BL|SH|TS|FZ)*)((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*)$/.exec(g);
+  if (!m || (!m[2] && !m[3])) return null;
+  const ph = (m[3].match(/../g) || []).map(c => MT_PH[c]); const ds = (m[2].match(/../g) || []);
+  let t = ph.join(' e ');
+  if (ds.includes('SH')) t = 'rovesci' + (t ? ' di ' + t : '');
+  if (ds.includes('TS')) t = 'temporale' + (t ? ' con ' + t : '');
+  ds.filter(d => d !== 'SH' && d !== 'TS').forEach(d => { t = d === 'FZ' ? t + ' che gela' : d === 'DR' || d === 'BL' ? t + ' sollevata dal vento' + (d === 'BL' ? ' (oltre 2 m)' : ' (bassa)') : t + ' ' + MT_DESC[d]; });
+  return t.trim() + (m[1] === '+' ? ' forte' : m[1] === '-' ? ' debole' : m[1] === 'VC' ? ' nelle vicinanze (entro 8-16 km)' : '');
+}
+function metarExplain(raw, tz){
+  const toks = String(raw || '').trim().split(/\s+/), out = [];
+  let i = 0, part = 'obs';
+  const add = (g, t) => out.push([g, t]);
+  const kmh = (v, u) => u === 'MPS' ? Math.round(v * 3.6) : Math.round(v * 1.852);
+  while (i < toks.length){
+    let g = toks[i++];
+    if (/^\d$/.test(g) && /^\d\/\dSM$/.test(toks[i] || '')) g += ' ' + toks[i++];      // visibilità USA tipo "1 1/2SM"
+    if (part === 'rmk'){ add(g, 'osservazioni aggiuntive (codici nazionali, non standard)'); continue; }
+    if (g === 'METAR' || g === 'SPECI'){ add(g, g === 'METAR' ? 'bollettino meteo regolare dell\'aeroporto (ogni 30 o 60 minuti)' : 'bollettino speciale, emesso per un cambiamento importante del tempo'); continue; }
+    if (out.length <= 1 && /^[A-Z]{4}$/.test(g) && !/^(AUTO|CAVOK|NOSIG)$/.test(g)){ add(g, 'codice ICAO dell\'aeroporto'); continue; }
+    let m;
+    if ((m = /^(\d\d)(\d\d)(\d\d)Z$/.exec(g))){ const d = new Date(); const ts = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - (+m[1] > d.getUTCDate() ? 1 : 0), +m[1], +m[2], +m[3]);
+      add(g, `osservazione del giorno ${+m[1]} alle ${m[2]}:${m[3]} UTC (${new Date(ts).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit', timeZone: tz || undefined })} ora locale)`); continue; }
+    if (g === 'AUTO'){ add(g, 'osservazione automatica, senza operatore'); continue; }
+    if (g === 'COR'){ add(g, 'bollettino corretto'); continue; }
+    if (g === 'NIL'){ add(g, 'bollettino mancante'); continue; }
+    if ((m = /^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)$/.exec(g))){
+      const u = m[4], sp = +m[2], k = u === 'KMH' ? sp : kmh(sp, u);
+      add(g, sp === 0 && m[1] === '000' ? 'calma di vento' : `vento ${m[1] === 'VRB' ? 'di direzione variabile' : 'da ' + +m[1] + '° (' + COMPASS_IT(+m[1]) + ')'} a ${sp} ${u === 'KT' ? 'nodi' : u === 'MPS' ? 'm/s' : 'km/h'} (${k} km/h)` + (m[3] ? `, raffiche a ${m[3]} ${u === 'KT' ? 'nodi' : u === 'MPS' ? 'm/s' : 'km/h'} (${u === 'KMH' ? +m[3] : kmh(+m[3], u)} km/h)` : '')); continue; }
+    if ((m = /^(\d{3})V(\d{3})$/.exec(g))){ add(g, `direzione del vento variabile tra ${+m[1]}° e ${+m[2]}°`); continue; }
+    if (g === 'CAVOK'){ add(g, 'Ceiling And Visibility OK: visibilità oltre 10 km, nessuna nube sotto 1500 m né cumulonembi, nessun fenomeno'); continue; }
+    if ((m = /^(\d{4})(NDV|[NSEW]{0,2})$/.exec(g))){ const v = +m[1]; add(g, v === 9999 ? 'visibilità di 10 km o più' : `visibilità ${v >= 1000 ? (v / 1000).toLocaleString(LOC) + ' km' : v + ' m'}` + (m[2] && m[2] !== 'NDV' ? ' verso ' + m[2] : '') + (v < 1000 ? ' (nebbia se sotto 1 km)' : '')); continue; }
+    if ((m = /^(?:(\d+)\s)?(\d\/\d|\d+)SM$/.exec(g))){ const mi = (+m[1] || 0) + (m[2].includes('/') ? m[2].split('/')[0] / m[2].split('/')[1] : +m[2]); add(g, `visibilità ${mi.toLocaleString(LOC)} miglia terrestri (${(Math.round(mi * 16.09) / 10).toLocaleString(LOC)} km)`); continue; }
+    if ((m = /^R(\d\d[LCR]?)\/([PM]?)(\d{4})(?:V([PM]?)(\d{4}))?([UDN])?$/.exec(g))){ add(g, `visibilità lungo la pista ${m[1]}: ${m[2] === 'P' ? 'oltre ' : m[2] === 'M' ? 'sotto ' : ''}${+m[3]} m` + (m[5] ? ` fino a ${+m[5]} m` : '') + (m[6] ? (m[6] === 'U' ? ', in aumento' : m[6] === 'D' ? ', in calo' : ', stabile') : '')); continue; }
+    if ((m = /^(FEW|SCT|BKN|OVC)(\d{3}|\/\/\/)(CB|TCU|\/\/\/)?$/.exec(g))){ const h = m[2] === '///' ? null : +m[2] * 100; add(g, MT_CL[m[1]] + (h != null ? ` con base a ${h} piedi (circa ${Math.round(h * 0.3048 / 10) * 10} m) dal suolo` : '') + (m[3] === 'CB' ? ', cumulonembi (nubi temporalesche)' : m[3] === 'TCU' ? ', cumuli torreggianti' : '')); continue; }
+    if ((m = /^VV(\d{3}|\/\/\/)$/.exec(g))){ add(g, 'cielo invisibile (nebbia o precipitazione fitta)' + (m[1] !== '///' ? `, visibilità verticale ${+m[1] * 100} piedi (circa ${Math.round(+m[1] * 30.48)} m)` : '')); continue; }
+    if (g === 'NSC'){ add(g, 'nessuna nube significativa (niente sotto 1500 m e nessun cumulonembo)'); continue; }
+    if (g === 'NCD'){ add(g, 'nessuna nube rilevata dal sensore automatico'); continue; }
+    if (g === 'SKC' || g === 'CLR'){ add(g, 'cielo sereno'); continue; }
+    if ((m = /^(M?\d\d)\/(M?\d\d)?$/.exec(g))){ const c = s => s == null ? null : (s[0] === 'M' ? -1 : 1) * +s.replace('M', ''); const t = c(m[1]), d = c(m[2]);
+      add(g, `temperatura ${t} °C` + (d != null ? `, punto di rugiada ${d} °C (umidità circa ${Math.round(100 * esat(d) / esat(t))}%)` : '')); continue; }
+    if ((m = /^Q(\d{4})$/.exec(g))){ add(g, `pressione al livello del mare ${+m[1]} hPa`); continue; }
+    if ((m = /^A(\d{4})$/.exec(g))){ add(g, `pressione al livello del mare ${(+m[1] / 100).toFixed(2)} pollici di mercurio (${Math.round(+m[1] / 100 * 33.864)} hPa)`); continue; }
+    if ((m = /^RE(.+)$/.exec(g)) && metarWxText(m[1])){ add(g, 'tempo recente (nell\'ultima ora, ora terminato): ' + metarWxText(m[1])); continue; }
+    if (/^WS/.test(g)){ add(g, 'wind shear (variazione brusca del vento) segnalato'); continue; }
+    if (g === 'NOSIG'){ add(g, 'nessun cambiamento significativo previsto nelle prossime 2 ore'); continue; }
+    if (g === 'TEMPO'){ add(g, 'previsione per le prossime 2 ore: temporaneamente…'); continue; }
+    if (g === 'BECMG'){ add(g, 'previsione per le prossime 2 ore: diventa…'); continue; }
+    if ((m = /^(FM|TL|AT)(\d{4})$/.exec(g))){ add(g, ({ FM: 'dalle', TL: 'fino alle', AT: 'alle' })[m[1]] + ` ${m[2].slice(0, 2)}:${m[2].slice(2)} UTC`); continue; }
+    if (g === 'RMK'){ part = 'rmk'; add(g, 'inizio delle note aggiuntive'); continue; }
+    if (g === 'NSW'){ add(g, 'fine dei fenomeni significativi'); continue; }
+    if (/^\/+$/.test(g)){ add(g, 'dato non disponibile'); continue; }
+    const w = metarWxText(g);
+    if (w){ add(g, w.charAt(0).toUpperCase() + w.slice(1)); continue; }
+    add(g, 'gruppo non riconosciuto');
+  }
+  return out;
+}
+const COMPASS_IT = d => ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
+
 function netPopup(o, net){
   const f = (v, u, d = 1) => v == null ? '–' : (+v).toFixed(d) + ' ' + u;
   const rows = [['Temperatura', f(o.T, '°C')], ['Umidità', f(o.UR, '%', 0)], ['Dew point', f(o.DP, '°C')],
@@ -3110,8 +3178,23 @@ function netPopup(o, net){
     o.raw ? el('div', { className: 'foot' }, [el('code', { className: 'metar', textContent: o.raw })]) : '',
     el('div', { className: 'foot' }, [el('a', { href: NETS[net].link, target: '_blank', rel: 'noopener', textContent: NETS[net].credit + ' ›' })])
   ]);
-  { const nb = el('div', { className: 'nowbox' });
-    root.insertBefore(el('div', { className: 'acts' }, [el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) })]), root.lastChild);
+  { const nb = el('div', { className: 'nowbox' }), btns = [];
+    // nowcasting solo per l'Italia (dove lavora il modello); per i METAR la spiegazione del messaggio
+    if (IT_BOX.contains([o.lat, o.lon])) btns.push(el('button', { type: 'button', textContent: '🔮 Nowcasting', title: 'Previsione per le prossime 24 ore da radar, satellite, stazioni e modello', onclick: () => nowCard(nb, L.latLng(o.lat, o.lon)) }));
+    if (o.raw){
+      const mb = el('div', { className: 'metarx' }); mb.hidden = true;
+      btns.push(el('button', { type: 'button', textContent: '📖 Leggi METAR', title: 'Spiegazione del messaggio METAR, gruppo per gruppo', onclick: async ev => {
+        mb.hidden = !mb.hidden; ev.currentTarget.classList.toggle('on', !mb.hidden);
+        if (!mb.hidden && !mb.childNodes.length){
+          const tz = await tzP.catch(() => null);
+          mb.append(el('table', {}, metarExplain(o.raw, tz).map(([g, t]) => el('tr', {}, [el('td', {}, [el('code', { textContent: g })]), el('td', { textContent: t })]))),
+            el('div', { className: 'src', textContent: 'Altezze delle nubi in piedi (1 piede = 0,3 m), vento in nodi (1 nodo = 1,85 km/h), orari in UTC.' }));
+        }
+        if (map._popup && map._popup.isOpen()) map._popup.update();
+      } }));
+      root.insertBefore(mb, root.lastChild);
+    }
+    if (btns.length) root.insertBefore(el('div', { className: 'acts' }, btns), o.raw ? root.querySelector('.metarx') : root.lastChild);
     root.insertBefore(nb, root.lastChild); }
   // stessi effetti della scheda Meteo4: pioggia in corso (pioggia degli ultimi 10 minuti, o codice nel METAR) e temporale vicino
   const rate = o.R10 != null ? Math.round(o.R10 * 6 * 10) / 10 : null;
