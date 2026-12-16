@@ -486,8 +486,8 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2>Dati di un giorno</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div class="histrow"><input type="date" id="histDate" aria-label="Data"><button class="play" id="histGo" type="button">Mostra</button></div>
   <div id="histParamList" role="radiogroup"></div>
-  <div class="wkfilt"><b>💨 Tipo di vento</b><small>Come per il tempo reale: togli la spunta per nascondere le stazioni di un tipo dal vento medio del giorno e dal vento interpolato. Le stesse spunte valgono in entrambe le viste.</small><div id="windFiltList2"></div></div>
-  <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima vengono dal riepilogo mensile di ogni stazione (avvicina la mappa per caricarli).</p>
+  <div class="wkfilt"><b>💨 Tipo di vento</b><small>Come per il tempo reale: togli la spunta per nascondere le stazioni di un tipo dal vento del giorno e dal vento interpolato. Le stesse spunte valgono in entrambe le viste.</small><div id="windFiltList2"></div></div>
+  <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento e raffica massima vengono dal riepilogo mensile di ogni stazione (avvicina la mappa per caricarli); il vento segue il tipo di ogni stazione, come nella mappa in tempo reale.</p>
   <button class="play wide" id="tbTodayBtn" type="button">🕒 Rivedi oggi: radar, satellite e fulmini ora per ora</button>
   <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
   <p class="note">Con una data scelta, in alto compare la barra dell'orario: sposta radar, satellite e fulmini all'ora voluta (anche in animazione) dove esiste un archivio. Radar della Protezione Civile: ultimi 14 giorni. Radar tedesco DWD: ultimi 3-4 giorni. Radar USA: dal 2011 (archivio Iowa State University). Satellite Meteosat: da settembre 2024. Fulmini MTG (Europa): da giugno 2025. ARPAV, Radarmeteo, RainViewer e Canada non hanno archivio. I valori delle stazioni restano quelli del giorno.</p>
@@ -510,7 +510,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note" id="precInfo"></p>
   <label class="opt"><input type="checkbox" id="showOff"> <span>Stazioni non attive<small>in grigio, con l'ultimo dato ricevuto</small></span></label>
   <hr>
-  <div class="wkfilt" id="windFilt"><b>💨 Tipo di vento</b><small>Le stazioni mandano il vento in modi diversi a seconda della rete o del programma. Togli la spunta per nascondere un tipo sulla mappa e non usarlo per vento interpolato, flusso e nowcasting. Vale per il vento medio; la raffica è sempre il valore massimo.</small><div id="windFiltList"></div></div>
+  <div class="wkfilt" id="windFilt"><b>💨 Tipo di vento</b><small>Le stazioni mandano il vento in modi diversi a seconda della rete o del programma. Togli la spunta per nascondere un tipo sulla mappa e non usarlo per vento interpolato, flusso e nowcasting. Vale per il vento; la raffica è sempre il valore massimo.</small><div id="windFiltList"></div></div>
 </section>
 
 <section class="fly" id="flyRadar" aria-label="Radar">
@@ -934,11 +934,11 @@ const PARAMS = [
 ];
 const P = k => PARAMS.find(p => p.k === k) || PARAMS[0];
 let rainOn = false;                 // voce "Pioggia di oggi" tolta dal menu: c'è già il parametro pioggia
-// modalità "dati di un giorno": [min, media, max, pioggia, vento medio, raffica max, direzione, umidità min, umidità max]
+// modalità "dati di un giorno": [min, media, max, pioggia, vento (secondo il tipo della stazione), raffica max, direzione, umidità min, umidità max]
 const HPARAMS = [
   { k: 'tmin', i: 0, name: 'Temperatura minima', scale: 'temp', dec: 1 }, { k: 'tmed', i: 1, name: 'Temperatura media', scale: 'temp', dec: 1 },
   { k: 'tmax', i: 2, name: 'Temperatura massima', scale: 'temp', dec: 1 }, { k: 'rain', i: 3, name: 'Pioggia del giorno', scale: 'rain', dec: 1 },
-  { k: 'wmed', i: 4, name: 'Vento medio', scale: 'wind', dec: 0 }, { k: 'gust', i: 5, name: 'Raffica massima', scale: 'wind', dec: 0 },
+  { k: 'wmed', i: 4, name: 'Vento', scale: 'wind', dec: 0 }, { k: 'gust', i: 5, name: 'Raffica massima', scale: 'wind', dec: 0 },
   { k: 'urmin', i: 7, name: 'Umidità minima', scale: 'hum', dec: 0 }, { k: 'urmax', i: 8, name: 'Umidità massima', scale: 'hum', dec: 0 }
 ];
 const HP = k => HPARAMS.find(p => p.k === k) || HPARAMS[2];
@@ -3497,7 +3497,7 @@ function histCard(st, q){
   const f = (v, u, d = 1) => v == null ? 'n.d.' : (+v).toFixed(d) + ' ' + u;
   const rows = [['tmin', 'Minima', f(a[0], '°C')], ['tmed', 'Media', f(a[1], '°C')], ['tmax', 'Massima', f(a[2], '°C')], ['rain', 'Pioggia', f(a[3], 'mm')],
     ['urmin', 'Umidità minima', f(a[7], '%', 0)], ['urmax', 'Umidità massima', f(a[8], '%', 0)],
-    ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : [f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : ''), el('small', { className: 'wktag', textContent: WIND_KIND[windKind(st).k].short, title: WIND_KIND[windKind(st).k].name + ' · ' + windKind(st).src })]], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
+    ['wmed', 'Vento', a[4] == null ? 'n.d.' : [f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : ''), el('small', { className: 'wktag', textContent: WIND_KIND[windKind(st).k].short, title: WIND_KIND[windKind(st).k].name + ' · ' + windKind(st).src })]], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
   for (let i = rows.length - 1; i >= 0; i--) if (rows[i][2] === 'n.d.') rows.splice(i, 1);   // senza dato: riga tolta
   const [y, m] = hist.d.split('-').map(Number), id = parseInt(st.ID, 10);
   const foot = el('div', { className: 'foot' });
