@@ -769,6 +769,37 @@ export default {
       return json(res, 200, 3600);
     }
 
+    // riconoscimento del software delle stazioni private (serve per sapere che tipo di vento mandano):
+    // /swscan?u=url1|url2|...  (al massimo 8 siti): apre la pagina della stazione e, se non basta, i file dati tipici
+    // (realtime.txt di Cumulus, clientraw.txt di Weather Display) e cerca le firme dei programmi
+    if (p === '/swscan') {
+      const urls = (url.searchParams.get('u') || '').split('|').filter(Boolean).slice(0, 8);
+      const SIG = [['cumulus', /cumulus(mx)?\b|realtime\.txt|realtimegauges|steelseries.*cumulus/i], ['weatherdisplay', /weather[\s-]?display|clientraw\.txt|wdlive|wd-live/i], ['weewx', /weewx/i],
+        ['meteotemplate', /meteotemplate/i], ['meteohub', /meteohub/i], ['meteobridge', /meteobridge/i], ['wswin', /wswin/i], ['weathercat', /weathercat/i], ['vws', /virtual weather station|\bvws\b/i],
+        ['weatherlink', /weatherlink/i], ['wunderground', /wunderground/i], ['pywws', /pywws/i], ['meteoware', /meteoware/i], ['ecowitt', /ecowitt/i], ['weatherflow', /tempest|weatherflow/i],
+        ['soluzionimeteo', /soluzionimeteo/i], ['meteosystem', /meteosystem/i], ['meteoproject', /meteoproject/i], ['meteonetwork', /meteonetwork/i]];
+      const get = async (u, ms = 7000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+        try { const r = await fetch(u, { signal: c.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Meteo4 Mappa)' } }); const tx = r.ok ? (await r.text()).slice(0, 300000) : ''; return { ok: r.ok, st: r.status, tx, final: r.url }; }
+        catch (e) { return { ok: false, st: 0, tx: '' }; } finally { clearTimeout(t); } };
+      const out = await Promise.all(urls.map(async u => {
+        const r = await get(u); const hits = [];
+        const frames = [...r.tx.matchAll(/<i?frame[^>]+src=["']([^"']+)/gi)].map(m => m[1]).slice(0, 2);
+        let txt = r.tx;
+        for (const f of frames){ try { const fu = new URL(f, r.final || u).href; const fr = await get(fu, 5000); txt += fr.tx; } catch (e) {} }
+        const gen = (txt.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)/i) || [])[1] || '';
+        for (const [k, re] of SIG) if (re.test(txt) || re.test(gen) || re.test(r.final || '')) hits.push(k);
+        let files = '';
+        if (!hits.some(h => ['cumulus', 'weatherdisplay', 'weewx', 'meteotemplate', 'meteohub', 'meteobridge', 'wswin', 'weathercat', 'vws', 'pywws'].includes(h))){
+          try { const base = new URL(r.final || u); const root = base.origin + '/';
+            const rt = await get(root + 'realtime.txt', 4000); if (rt.ok && /^\d\d[\/.-]\d\d[\/.-]\d\d\s+\d\d:\d\d:\d\d\s+[-\d.]+\s+\d+/.test(rt.tx.trim())){ hits.push('cumulus'); files = 'realtime.txt'; }
+            else { const cr = await get(root + 'clientraw.txt', 4000); if (cr.ok && /^12345\s/.test(cr.tx.trim())){ hits.push('weatherdisplay'); files = 'clientraw.txt'; } }
+          } catch (e) {}
+        }
+        return { u, st: r.st, final: r.final || '', gen: gen.slice(0, 80), sw: [...new Set(hits)], files };
+      }));
+      return json(out);
+    }
+
     // METAR dell'Italia e delle zone di confine: ultima osservazione completa e QNH delle ultime ore (tendenza della pressione)
     // /metarh?h=4   (riquadro 35,5-47,8 N, 5,5-19,5 E)
     if (p === '/metarh') {
