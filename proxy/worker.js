@@ -127,7 +127,7 @@ const rowsOf = html => [...html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/g
 
 async function fetchYesterday() {
   const html = await getText(BASE + 'datidieri.php');
-  const dm = clean(html).match(/Dati di ieri,?\s+\w+\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
+  const dm = clean(html).match(/Dati di ieri,?\s+[^\s\d,]+\s+(\d{1,2})\s+([^\s\d]+)\s+(\d{4})/i);   // [^\s\d]: i giorni con l'accento (lunedì…venerdì)
   if (!dm) throw new Error('data non trovata');
   const d = `${dm[3]}-${String(MESI.indexOf(dm[2].toLowerCase()) + 1).padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
   const rows = {};
@@ -158,17 +158,17 @@ function monthCols(html) {
   const hdr = [...html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => clean(c[1]).toUpperCase().replace(/\s+/g, ' ')))
     .find(r => r.some(x => /^PIOGGIA/.test(x)));
   const at = re => hdr ? hdr.findIndex(x => re.test(x)) : -1;
-  const H = { rain: at(/^PIOGGIA/), snow: at(/^NEVE/), wmed: at(/VENTO MED/), wmax: at(/VENTO MAX/), gust: at(/^RAFFICA/) };
+  const H = { rain: at(/^PIOGGIA/), snow: at(/^NEVE/), wmed: at(/VENTO MED/), wmax: at(/VENTO MAX/), gust: at(/^RAFFICA/), dir: at(/^DIREZ/) };
   return c => {
     if (hdr && hdr.length === c.length && H.rain > 0) return H;
     const n = c.length, w = n >= 16;
-    return { rain: n - 2, snow: n - 1, wmed: w ? 10 : -1, wmax: w ? 11 : -1, gust: w ? 12 : -1 };
+    return { rain: n - 2, snow: n - 1, wmed: w ? 10 : -1, wmax: w ? 11 : -1, gust: w ? 12 : -1, dir: w ? 13 : -1 };
   };
 }
 // dati giornalieri di un mese dal database Meteo4 (pagina Month.php), in cache: 30 giorni per i mesi passati, un'ora per il mese in corso
 function monthRes(ctx, id, y, m) {
   const now = new Date(), past = y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m < now.getUTCMonth() + 1);
-  return cached(ctx, `month3:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
+  return cached(ctx, `month4:${id}:${y}:${m}`, past ? 2592000 : 3600, async () => {
     try {
       const html = await getText(`${BASE}Month.php?IDStazione=${id}&Anno=${y}&Mese=${m}&Submit=OK`);
       const days = {}, col = monthCols(html);
@@ -176,6 +176,9 @@ function monthRes(ctx, id, y, m) {
         if (c.length < 12 || !/^\d{1,2}$/.test(c[0])) continue;
         const k = col(c);
         const v = [fnum(c[1]), fnum(c[2]), fnum(c[3]), fnum(c[k.rain]), fnum(c[4]) || null, fnum(c[5]) || null];   // min/med/max T, pioggia, UR min/max
+        // vento del giorno (in coda, così chi legge solo i primi 6 valori non cambia): medio, raffica massima, direzione; tutto 0 = senza anemometro
+        if (k.wmed > 0){ const wm = fnum(c[k.wmed]), gu = k.gust > 0 ? fnum(c[k.gust]) : null, dr = k.dir > 0 ? clean(c[k.dir] || '') : '';
+          if (wm || gu) v.push(wm, gu, /^[NSEWO]{1,3}$/i.test(dr) ? dr.toUpperCase().replace(/O/g, 'W') : null); }
         if (v[0] === 0 && v[1] === 0 && v[2] === 0 && !v[3]) continue;   // giorno senza dati
         days[+c[0]] = v;
       }
