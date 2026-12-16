@@ -486,6 +486,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <header><h2>Dati di un giorno</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div class="histrow"><input type="date" id="histDate" aria-label="Data"><button class="play" id="histGo" type="button">Mostra</button></div>
   <div id="histParamList" role="radiogroup"></div>
+  <div class="wkfilt"><b>💨 Tipo di vento</b><small>Come per il tempo reale: togli la spunta per nascondere le stazioni di un tipo dal vento medio del giorno e dal vento interpolato. Le stesse spunte valgono in entrambe le viste.</small><div id="windFiltList2"></div></div>
   <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima ci sono per ieri e per i giorni già archiviati dall'app.</p>
   <button class="play wide" id="tbTodayBtn" type="button">🕒 Rivedi oggi: radar, satellite e fulmini ora per ora</button>
   <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
@@ -1014,7 +1015,7 @@ function drawStations(ctx, b){
     const pt = map.latLngToLayerPoint(x.ll);
     if (pt.x < b.min.x - 30 || pt.y < b.min.y - 30 || pt.x > b.max.x + 30 || pt.y > b.max.y + 30) continue;
     if (!hist && qcBad(x, PARAM_QC[param])) continue;     // controllo qualità: dato escluso
-    if (param === 'WIND' && !windVisible(x)) continue;     // tipo di vento nascosto dal menu
+    if ((hist ? hparam === 'wmed' : param === 'WIND') && !windVisible(x)) continue;     // tipo di vento nascosto dal menu (anche nei dati per data)
     const v = hist ? histVal(x) : num(x.st[param]);
     if (v == null) continue;                                // n.d.: la stazione non misura questo parametro, niente cerchietto
     const off = x.off && !hist;
@@ -3488,7 +3489,7 @@ function histCard(st, q){
   const f = (v, u, d = 1) => v == null ? 'n.d.' : (+v).toFixed(d) + ' ' + u;
   const rows = [['tmin', 'Minima', f(a[0], '°C')], ['tmed', 'Media', f(a[1], '°C')], ['tmax', 'Massima', f(a[2], '°C')], ['rain', 'Pioggia', f(a[3], 'mm')],
     ['urmin', 'Umidità minima', f(a[7], '%', 0)], ['urmax', 'Umidità massima', f(a[8], '%', 0)],
-    ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : '')], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
+    ['wmed', 'Vento medio', a[4] == null ? 'n.d.' : [f(a[4], 'km/h', 0) + (a[6] ? ' ' + a[6] : ''), el('small', { className: 'wktag', textContent: WIND_KIND[windKind(st).k].short, title: WIND_KIND[windKind(st).k].name + ' · ' + windKind(st).src })]], ['gust', 'Raffica massima', f(a[5], 'km/h', 0)]];
   for (let i = rows.length - 1; i >= 0; i--) if (rows[i][2] === 'n.d.') rows.splice(i, 1);   // senza dato: riga tolta
   const [y, m] = hist.d.split('-').map(Number), id = parseInt(st.ID, 10);
   const foot = el('div', { className: 'foot' });
@@ -3496,7 +3497,8 @@ function histCard(st, q){
   const prov = st.Provincia ? ' (' + st.Provincia + ')' : '';
   return el('div', { className: 'card' }, [
     el('h3', {}, [st._name + prov, q ? el('span', { className: 'q', textContent: '★' }) : '', el('small', { textContent: 'Riepilogo del ' + itDate(hist.d) })]),
-    el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === hparam ? 'sel' : '' }, [el('td', { textContent: n }), el('td', { textContent: v })]))),
+    el('table', {}, rows.map(([k, n, v]) => el('tr', { className: k === hparam ? 'sel' : '' }, [el('td', { textContent: n }), Array.isArray(v) ? el('td', {}, v) : el('td', { textContent: v })]))),
+    a[4] != null ? el('div', { className: 'foot' }, [windKindLine(st)]) : '',
     foot
   ]);
 }
@@ -3688,7 +3690,7 @@ const WindLayer = L.Layer.extend({
     const b = map.getBounds().pad(0.4);
     for (const x of stations){
       let sp, dir;
-      if (hist){ const a = hist.vals.get(x.k); if (!a) continue; sp = a[4]; dir = a[6]; }
+      if (hist){ const a = hist.vals.get(x.k); if (!a || !windVisible(x)) continue; sp = a[4]; dir = a[6]; }
       else { if (x.off || qcBadF(x, QC_WIND) || !windVisible(x)) continue; sp = num(x.st.WIND); dir = x.st.WIND_DIR; }
       if (sp == null || isNaN(sp) || !b.contains(x.ll)) continue;
       const deg = dirDeg(dir), rad = deg == null ? 0 : (deg + 180) * Math.PI / 180;
@@ -5722,12 +5724,14 @@ PARAMS.forEach(p => {
 });
 $('showOff').checked = showOff;
 function windFiltDraw(){
-  const box = $('windFiltList'); if (!box) return; box.textContent = '';
   const n = { m10: 0, mb: 0, ist: 0, nd: 0 }; stations.forEach(x => { if (!x.off && num(x.st.WIND) != null) n[windKind(x.st).k]++; });
-  for (const [k, v] of Object.entries(WIND_KIND)){
-    const cb = el('input', { type: 'checkbox', checked: windShow[k] !== false });
-    cb.addEventListener('change', () => { windShow[k] = cb.checked; store.set('windShow', JSON.stringify(windShow)); redraw(); nowGrid.clear(); itA = null; if (nowOn) nowRedraw(); });
-    box.append(el('label', {}, [cb, el('span', { textContent: v.name }), el('i', { textContent: n[k] + ' stazioni' })]));
+  for (const id of ['windFiltList', 'windFiltList2']){
+    const box = $(id); if (!box) continue; box.textContent = '';
+    for (const [k, v] of Object.entries(WIND_KIND)){
+      const cb = el('input', { type: 'checkbox', checked: windShow[k] !== false });
+      cb.addEventListener('change', () => { windShow[k] = cb.checked; store.set('windShow', JSON.stringify(windShow)); windFiltDraw(); redraw(); nowGrid.clear(); itA = null; if (nowOn) nowRedraw(); });
+      box.append(el('label', {}, [cb, el('span', { textContent: v.name }), el('i', { textContent: n[k] + ' stazioni' })]));
+    }
   }
 }
 $('showOff').addEventListener('change', e => { showOff = e.target.checked; store.set('off', showOff ? '1' : '0'); redraw(); drawLegend(); });
