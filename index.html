@@ -909,13 +909,14 @@ const camLayer = L.layerGroup();
 
 /* ===== PARAMETRI E COLORI ===== */
 const SCALES = {
-  // temperatura: palette in stile Meteo4 (blu sotto zero, ciano a 0 °C, verde acqua e verde brillante nei valori miti, poi giallo, arancio, rosso, viola)
-  temp: { unit: '°C',   stops: [[-20,'#8e24aa'],[-15,'#5e35b1'],[-10,'#1f3fff'],[-6,'#1478ff'],[-4,'#1e96f0'],[-2,'#3cc0ff'],[0,'#00f0ff'],[1.5,'#00ffc8'],[3,'#00ff7a'],[5,'#2bff1e'],[8,'#55f000'],[12,'#b4f000'],[16,'#ffff00'],[20,'#ffc800'],[24,'#ff8c00'],[28,'#ff4600'],[32,'#e60000'],[36,'#c8005a'],[40,'#b400b4']] },
-  wind: { unit: 'km/h', stops: [[0,'#1f2d5c'],[10,'#1f4e9c'],[20,'#2e7d32'],[30,'#7cb342'],[45,'#f9a825'],[60,'#ef6c00'],[80,'#d32f2f'],[110,'#6a1b9a']] },   // scuri anche col vento debole: le frecce si vedono sulla mappa chiara
-  rain: { unit: 'mm',   stops: [[0,'#e1f5fe'],[1,'#b3e5fc'],[5,'#4fc3f7'],[15,'#1e88e5'],[30,'#3949ab'],[60,'#8e24aa'],[100,'#d81b60']] },
-  rate: { unit: 'mm/h', stops: [[0,'#e1f5fe'],[0.5,'#b3e5fc'],[2,'#4fc3f7'],[6,'#1e88e5'],[15,'#3949ab'],[30,'#8e24aa'],[60,'#d81b60']] },
-  hum:  { unit: '%',    stops: [[20,'#ffcc80'],[40,'#fff59d'],[60,'#a5d6a7'],[80,'#4fc3f7'],[100,'#1565c0']] },
-  pres: { unit: 'hPa',  stops: [[985,'#6a1b9a'],[995,'#1e88e5'],[1005,'#26c6da'],[1013,'#66bb6a'],[1020,'#fdd835'],[1030,'#fb8c00'],[1040,'#e53935']] }
+  // palette della mappa delle stazioni di meteo4.com (colori letti dalle icone del sito), interpolate tra i valori
+  temp: { unit: '°C',   stops: [[-25,'#8200b0'],[-20,'#6f00f7'],[-15,'#1700ff'],[-12,'#003aff'],[-10,'#0066ff'],[-8,'#0089ff'],[-6,'#00adff'],[-4,'#00ccff'],[-2,'#00eeff'],[0,'#00ffd5'],[1,'#00ffb4'],[2,'#00ff86'],[3,'#00ff54'],[4,'#00ff17'],[6,'#23ff00'],[8,'#46ff00'],[10,'#61ff00'],[12,'#7eff00'],[14,'#99ff00'],[16,'#afff00'],[18,'#c9ff00'],[20,'#deff00'],[22,'#f6ff00'],[24,'#fff200'],[26,'#ffd800'],[28,'#ffbe00'],[30,'#ffa500'],[32,'#ff8900'],[34,'#ff6f00'],[36,'#ff4e00'],[38,'#ff2f00'],[40,'#ff0000']] },
+  // vento: le classi delle frecce di meteo4.com (0-5, 5-10, 10-15, 15-20, poi ogni 10 km/h)
+  wind: { unit: 'km/h', stops: [[0,'#e8fdff'],[2.5,'#96f7fd'],[7.5,'#2bec86'],[12.5,'#bae81a'],[17.5,'#ffe82e'],[25,'#f6a545'],[35,'#ef7216'],[45,'#f43920'],[55,'#ec496c'],[65,'#e63de8'],[75,'#fd59f7'],[85,'#fda3e7'],[95,'#ffcbcf']] },
+  rain: { unit: 'mm',   stops: [[0,'#ffffff'],[0.2,'#00d5ff'],[2,'#00eeff'],[5,'#00ffbf'],[10,'#14ff00'],[15,'#59ff00'],[20,'#95ff00'],[30,'#fcff00'],[40,'#ff9400'],[50,'#ff0000'],[60,'#e32851'],[80,'#e42983'],[100,'#e429c4'],[150,'#9929e4'],[200,'#db81f4'],[300,'#f4caf7']] },
+  rate: { unit: 'mm/h', stops: [[0,'#ffffff'],[0.2,'#00d5ff'],[1,'#00eeff'],[2.5,'#00ffbf'],[5,'#14ff00'],[10,'#95ff00'],[20,'#fcff00'],[30,'#ff9400'],[50,'#ff0000'],[80,'#e429c4'],[120,'#9929e4']] },
+  hum:  { unit: '%',    stops: [[0,'#ff0000'],[10,'#ff7a00'],[20,'#ffd800'],[30,'#d5ff00'],[40,'#7eff00'],[50,'#14ff00'],[60,'#00eeff'],[70,'#007aff'],[80,'#2d00ff'],[90,'#8000cf'],[95,'#7d0098'],[100,'#610061']] },
+  pres: { unit: 'hPa',  stops: [[970,'#610061'],[980,'#7900e5'],[990,'#002eff'],[995,'#0089ff'],[1000,'#00d1ff'],[1005,'#00ffbf'],[1010,'#14ff00'],[1015,'#59ff00'],[1020,'#95ff00'],[1025,'#c9ff00'],[1030,'#fcff00'],[1035,'#ffce00'],[1040,'#ff9400'],[1050,'#ff0000']] }
 };
 const PARAMS = [
   { k: 'T', name: 'Temperatura', scale: 'temp', dec: 1 }, { k: 'DP', name: 'Dew point', scale: 'temp', dec: 1 },
@@ -1618,7 +1619,7 @@ function dart(ctx, x, y, deg, L, col, off){
   const shape = () => { ctx.beginPath(); ctx.moveTo(0, L); ctx.lineTo(L * 0.66, -L); ctx.lineTo(0, -L * 0.42); ctx.lineTo(-L * 0.66, -L); ctx.closePath(); };
   ctx.lineJoin = 'round';
   ctx.save(); ctx.translate(1.2, 1.6); shape(); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill(); ctx.restore();
-  shape(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.stroke();
+  shape(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = /^#[0-9a-f]{6}$/i.test(col) && textOn(col) !== '#fff' ? 'rgba(20,30,40,.8)' : 'rgba(255,255,255,.95)'; ctx.stroke();   // frecce chiare (vento debole): bordo scuro
   ctx.restore();
 }
 function arrow(ctx, x, y, deg, L, col, halo){
