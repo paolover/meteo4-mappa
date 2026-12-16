@@ -942,12 +942,20 @@ const HPARAMS = [
   { k: 'urmin', i: 7, name: 'Umidità minima', scale: 'hum', dec: 0 }, { k: 'urmax', i: 8, name: 'Umidità massima', scale: 'hum', dec: 0 }
 ];
 const HP = k => HPARAMS.find(p => p.k === k) || HPARAMS[2];
+// il parametro scelto sulla mappa in tempo reale diventa anche quello dei "Dati per data" (il corrispondente giornaliero)
+const PARAM_TO_H = { T: 'tmed', DP: 'tmed', WET_BULB: 'tmed', T_MIN: 'tmin', T_MAX: 'tmax', RAIN: 'rain', RAINR: 'rain', RAIN_IERI: 'rain', WIND: 'wmed', RAFF: 'gust', UR: 'urmin' };
+function syncHparam(){
+  const h = PARAM_TO_H[param]; if (!h || h === hparam) return;     // la pressione non ha un dato giornaliero: resta la scelta precedente
+  hparam = h; store.set('hparam', hparam);
+  document.querySelectorAll('input[name="hparam"]').forEach(r => { r.checked = r.value === hparam; });
+}
 let hist = null;              // { d, full, src, vals: Map(chiave stazione -> valori) }
 let histT = null;             // con una data scelta: istante (ms) per radar, satellite e fulmini d'archivio
 let hparam = HP(store.get('hparam')).k;
 const nkey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const histVal = x => { const a = hist && hist.vals.get(x.k); return a ? a[HP(hparam).i] : null; };
 let param = P(store.get('param')).k;
+if (PARAM_TO_H[param]) hparam = PARAM_TO_H[param];      // all'avvio: stesso parametro della mappa in tempo reale
 const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
 function colorFor(scale, v){
   if (v == null) return '#b0bec5';
@@ -5719,7 +5727,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null
 
 PARAMS.forEach(p => {
   const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
-  i.addEventListener('change', () => { param = p.k; store.set('param', param); redraw(); drawLegend(); });
+  i.addEventListener('change', () => { param = p.k; store.set('param', param); syncHparam(); redraw(); drawLegend(); });
   $('paramList').append(el('label', { className: 'opt' }, [i, el('span', { textContent: p.name + ' (' + SCALES[p.scale].unit + ')' })]));
 });
 $('showOff').checked = showOff;
