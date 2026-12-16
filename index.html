@@ -1769,7 +1769,7 @@ const QC_TEXT = {
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
   URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', RAINtip: 'pioggia di oggi mentre tutte le stazioni vicine sono asciutte (probabili scatti falsi del pluviometro)', RAINytd: 'pioggia dal 1° gennaio molto diversa da quella delle stazioni vicine (pluviometro probabilmente difettoso)', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
-  wrange: 'vento o raffica fuori scala', wgust: 'raffica minore del vento medio',
+  wrange: 'vento o raffica fuori scala', wgust: 'raffica incoerente con il vento (minore del vento medio, o picco impossibile del sensore)',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
   wdir: 'direzione del vento bloccata da oltre 48 ore',
   wbuddy: 'vento molto più forte di tutte le stazioni vicine', wdirb: 'direzione del vento opposta a quella delle stazioni vicine',
@@ -1792,7 +1792,7 @@ function histQcBad(a, i){
   if (i <= 2) return dead || v < -45 || v > 50 || (a[0] != null && a[2] != null && a[0] > a[2] + 0.5);
   if (i === 3) return v < 0 || v > 600;
   if (i === 4) return v < 0 || v > 150 || (a[5] != null && a[5] > 0 && a[5] < v - 0.5);
-  if (i === 5) return v < 0 || v > 250 || (a[4] != null && v > 0 && v < a[4] - 0.5);
+  if (i === 5) return v < 0 || v > 250 || (a[4] != null && v > 0 && v < a[4] - 0.5) || (a[4] != null && v >= 80 && v > 8 * a[4] + 40);   // raffica impossibile rispetto al vento del giorno
   if (i === 7 || i === 8) return dead || v < 1 || v > 100 || (a[7] != null && a[8] != null && a[7] > a[8]);
   return false;
 }
@@ -1816,6 +1816,7 @@ function computeQc(){
     if (T != null && DP != null && DP > T + 1) q.add('DP');
     if ((W != null && (W < 0 || W > 150)) || (G != null && (G < 0 || G > 250))) q.add('wrange');
     if (W != null && G != null && G > 0 && G < W - 0.5) q.add('wgust');
+    if (W != null && G != null && G >= 100 && G > 3 * W + 60) q.add('wgust');   // raffica impossibile rispetto al vento (picco del sensore)
     if (P != null && P !== 0 && (P < 950 || P > 1060)) q.add('PR');
     const tn = num(st.T_MIN), tx = num(st.T_MAX);
     if (T != null && ((tn != null && tn > T + 0.5) || (tx != null && tx < T - 0.5))) q.add('Tmm');
@@ -2538,6 +2539,9 @@ function stClean(v, cnt){
   if (o[3] != null && o[4] != null && o[3] > o[4]){ cnt.n += 2; o[3] = o[4] = null; }
   if (o[5] != null && o[6] != null && o[5] > o[6]){ cnt.n += 2; o[5] = o[6] = null; }
   if (o[11] != null && o[12] != null && o[11] > o[12] + 0.1){ cnt.n += 2; o[11] = o[12] = null; }
+  // raffica impossibile rispetto al vento del giorno (picchi del sensore, es. 183 km/h con vento massimo 36 km/h):
+  // la raffica può superare il vento massimo di 2-3 volte, non di più
+  if (o[13] != null && o[13] >= 60){ const ref = o[12] != null ? o[12] : o[11] != null ? o[11] * 3 : null; if (ref != null && o[13] > Math.max(3 * ref, ref + 50)){ cnt.n++; o[13] = null; } }
   return o;
 }
 const fmtD = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
@@ -3063,6 +3067,7 @@ async function runRank(){
       const vals = {};
       for (const [k, r] of Object.entries(j.rows)){ const x = byK.get(k); if (!x || !(parseInt(x.st.ID, 10) > 0)) continue; const v = r[IDX];
         if (IDX <= 2 && r[0] != null && r[1] != null && r[2] != null && (r[2] - r[0] > 30 || r[1] - r[0] > 18 || r[2] - r[1] > 18)){ bad++; continue; }   // giornata incoerente
+        if (IDX === 5 && v != null && r[4] != null && v >= 80 && v > 8 * r[4] + 40){ bad++; continue; }   // raffica impossibile rispetto al vento del giorno
         if (v == null || v < RNG[0] || v > RNG[1]) { if (v != null) bad++; continue; } vals[String(parseInt(x.st.ID, 10))] = v; }
       // stesso controllo con le stazioni vicine (temperature)
       if (par !== 'rain' && par !== 'gust'){
