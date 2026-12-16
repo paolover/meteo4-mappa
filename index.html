@@ -487,7 +487,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="histrow"><input type="date" id="histDate" aria-label="Data"><button class="play" id="histGo" type="button">Mostra</button></div>
   <div id="histParamList" role="radiogroup"></div>
   <div class="wkfilt"><b>💨 Tipo di vento</b><small>Come per il tempo reale: togli la spunta per nascondere le stazioni di un tipo dal vento medio del giorno e dal vento interpolato. Le stesse spunte valgono in entrambe le viste.</small><div id="windFiltList2"></div></div>
-  <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima ci sono per ieri e per i giorni già archiviati dall'app.</p>
+  <p class="note" id="histNote">Minime, medie e massime di temperatura e pioggia vengono dal database Meteo4. Vento medio e raffica massima vengono dal riepilogo mensile di ogni stazione (avvicina la mappa per caricarli).</p>
   <button class="play wide" id="tbTodayBtn" type="button">🕒 Rivedi oggi: radar, satellite e fulmini ora per ora</button>
   <button class="sbtn live" id="histOff" type="button" hidden><span class="ico">⟲</span><span class="lbl">Torna al tempo reale</span></button>
   <p class="note">Con una data scelta, in alto compare la barra dell'orario: sposta radar, satellite e fulmini all'ora voluta (anche in animazione) dove esiste un archivio. Radar della Protezione Civile: ultimi 14 giorni. Radar tedesco DWD: ultimi 3-4 giorni. Radar USA: dal 2011 (archivio Iowa State University). Satellite Meteosat: da settembre 2024. Fulmini MTG (Europa): da giugno 2025. ARPAV, Radarmeteo, RainViewer e Canada non hanno archivio. I valori delle stazioni restano quelli del giorno.</p>
@@ -3482,7 +3482,7 @@ function histStatus(){
   if (hist.loading) return setBase(`Dati del ${itDate(hist.d)}: caricamento…`);
   if (hist.full) return setBase(`Dati del ${itDate(hist.d)} · ${n} stazioni · archivio Meteo4`);
   if (map.getZoom() < 8 && !n) return setBase(`Dati del ${itDate(hist.d)}: avvicina la mappa per caricare le stazioni`);
-  setBase(`Dati del ${itDate(hist.d)} · ${n} stazioni in vista (temperatura e pioggia)` + (hist.pending ? ' · caricamento…' : ''));
+  setBase(`Dati del ${itDate(hist.d)} · ${n} stazioni in vista (temperatura, pioggia, vento e umidità)` + (hist.pending ? ' · caricamento…' : ''));
 }
 function histCard(st, q){
   const a = (hist && hist.vals.get(st._k)) || [];
@@ -3532,12 +3532,12 @@ async function loadHistVisible(){
     while (i < todo.length){
       const x = todo[i++]; if (!hist || hist.d !== d0) return;
       const key = x.st.ID + ':' + y + ':' + m;
-      if (!monthCache.has(key)) monthCache.set(key, fetchT(`${base}month?id=${parseInt(x.st.ID, 10)}&y=${y}&m=${m}`, 20000).then(r => r.json()).then(j => j.days || {}).catch(() => { monthCache.delete(key); return {}; }));
+      if (!monthCache.has(key)) monthCache.set(key, fetchT(`${base}month?id=${parseInt(x.st.ID, 10)}&y=${y}&m=${m}&v=4`, 20000).then(r => r.json()).then(j => j.days || {}).catch(() => { monthCache.delete(key); return {}; }));
       hist.pending++; histStatus();
       const days = await monthCache.get(key);
       if (!hist || hist.d !== d0) return;
       hist.pending--;
-      const v = days[day]; if (v) hist.vals.set(x.k, [v[0], v[1], v[2], v[3], null, null, null, v[4] ?? null, v[5] ?? null]);
+      const v = days[day]; if (v) hist.vals.set(x.k, [v[0], v[1], v[2], v[3], v[6] ?? null, v[7] ?? null, v[8] ?? null, v[4] ?? null, v[5] ?? null]);   // vento dal riepilogo del mese (Month.php)
       cancelAnimationFrame(histRaf); histRaf = requestAnimationFrame(() => { redraw(); histStatus(); });
     }
   };
