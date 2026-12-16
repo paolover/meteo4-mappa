@@ -3291,7 +3291,7 @@ const COMPASS_IT = d => ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest
 
 /* ===== STORICO DELLA STAZIONE: finestra con grafici e riepiloghi per giorno, mese, anno e da sempre ===== */
 // dati giornalieri dal database Meteo4 (Month.php, tramite il proxy /stats), gli stessi delle Statistiche:
-// v = [T min, T media, T max, UR min, UR max, DP min, DP max, PR min, PR max, pioggia, neve, vento, vento max, raffica max]
+// v = [T min, T media, T max, UR min, UR max, PR min, PR max, DP min, DP max, pioggia, neve, vento, vento max, raffica max]
 const sto = { x: null, id: 0, name: '', view: 'month', y: 0, m: 0, d: 0, years: [], busy: 0, rows: [] };
 const STO_C = { tmin: '#1e88e5', tmed: '#43a047', tmax: '#e53935', rain: '#1976d2', cum: '#0b5d63', wind: '#7cb342', gust: '#ef6c00', ur: '#4fc3f7', pr: '#8e24aa' };
 const pad2 = n => String(n).padStart(2, '0');
@@ -3303,7 +3303,7 @@ function stoAgg(list){
   const col = i => list.map(o => o.v[i]);
   const ext = (i, f) => { let best = null; for (const o of list){ const v = o.v[i]; if (v != null && (best == null || f(v, best.v))) best = { v, d: o.d }; } return best; };
   return { n: list.length, tmin: stoAvg(col(0)), tmed: stoAvg(col(1)), tmax: stoAvg(col(2)), tlo: ext(0, (a, b) => a < b), thi: ext(2, (a, b) => a > b),
-    urmin: stoAvg(col(3)), urmax: stoAvg(col(4)), pr: stoAvg(list.map(o => o.v[7] != null && o.v[8] != null ? (o.v[7] + o.v[8]) / 2 : null)),
+    urmin: stoAvg(col(3)), urmax: stoAvg(col(4)), pr: stoAvg(list.map(o => o.v[5] != null && o.v[6] != null ? (o.v[5] + o.v[6]) / 2 : null)),
     rain: stoSum(col(9)), rainD: list.filter(o => (o.v[9] || 0) >= 1).length, rainMax: ext(9, (a, b) => a > b), snow: stoSum(col(10)),
     wind: stoAvg(col(11)), gust: ext(13, (a, b) => a > b), frost: list.filter(o => o.v[0] != null && o.v[0] < 0).length,
     summer: list.filter(o => o.v[2] != null && o.v[2] >= 25).length, tropic: list.filter(o => o.v[0] != null && o.v[0] >= 20).length };
@@ -3399,8 +3399,8 @@ async function stoDraw(){
           const rk = (i, desc) => { const vs = days.map(o => o.v[i]).filter(x => x != null).sort((p, q) => desc ? q - p : p - q); const p = vs.indexOf(dv[i]); return p < 0 ? '' : `${p + 1}° ${desc ? 'più alta' : 'più bassa'} del mese su ${vs.length}`; };
           const dif = (val, avg) => val == null || avg == null ? '' : `${val - avg >= 0 ? '+' : ''}${stoF(val - avg, 1)} sulla media del mese`;
           out.push(el('div', { className: 'stokpi' }, [c('T minima', stoF(dv[0], 1, '°C'), rk(0, false)), c('T media', stoF(dv[1], 1, '°C'), dif(dv[1], a.tmed)), c('T massima', stoF(dv[2], 1, '°C'), rk(2, true)),
-            c('Umidità', stoF(dv[3], 0) + ' – ' + stoF(dv[4], 0, '%'), 'minima – massima'), c('Dew point', stoF(dv[5], 1) + ' – ' + stoF(dv[6], 1, '°C'), 'minimo – massimo'),
-            c('Pressione', stoF(dv[7], 1) + ' – ' + stoF(dv[8], 1, 'hPa'), 'minima – massima'), c('Pioggia', stoF(dv[9], 1, 'mm'), dv[9] ? rk(9, true) : ''), dv[10] ? c('Neve', stoF(dv[10], 0, 'cm'), '') : '',
+            c('Umidità', stoF(dv[3], 0) + ' – ' + stoF(dv[4], 0, '%'), 'minima – massima'), c('Dew point', stoF(dv[7], 1) + ' – ' + stoF(dv[8], 1, '°C'), 'minimo – massimo'),
+            c('Pressione', stoF(dv[5], 1) + ' – ' + stoF(dv[6], 1, 'hPa'), 'minima – massima'), c('Pioggia', stoF(dv[9], 1, 'mm'), dv[9] ? rk(9, true) : ''), dv[10] ? c('Neve', stoF(dv[10], 0, 'cm'), '') : '',
             c('Vento', stoF(dv[11], 1, 'km/h'), 'massimo ' + stoF(dv[12], 1, 'km/h')), c('Raffica massima', stoF(dv[13], 1, 'km/h'), dv[13] ? rk(13, true) : '')]));
         }
         out.push(el('p', { className: 'note', textContent: 'Il giorno evidenziato nei grafici del mese; tocca un altro giorno per vederlo.' }));
@@ -3408,7 +3408,7 @@ async function stoDraw(){
       out.push(stoChart('Temperatura (°C)', idx.map(String), [{ type: 'band', vals: col(0), vals2: col(2), color: '#ff8a65' }, { type: 'line', vals: col(0), color: STO_C.tmin, name: 'Minima' }, { type: 'line', vals: col(1), color: STO_C.tmed, name: 'Media', w: 1.5 }, { type: 'line', vals: col(2), color: STO_C.tmax, name: 'Massima' }], { click: toDay, hl, tip, maxLab: 31 }),
         stoChart('Pioggia (mm) e cumulata', idx.map(String), [{ type: 'bar', vals: col(9), color: STO_C.rain, name: 'Pioggia del giorno', unit: 'mm' }, { type: 'line', vals: cumv, color: STO_C.cum, name: 'Cumulata', axis: 'r', unit: 'mm', w: 1.6 }], { click: toDay, hl, tip, maxLab: 31 }),
         stoChart('Vento e raffica (km/h)', idx.map(String), [{ type: 'bar', vals: col(11), color: STO_C.wind, name: 'Vento', unit: 'km/h' }, { type: 'dots', vals: col(13), color: STO_C.gust, name: 'Raffica massima', unit: 'km/h' }], { click: toDay, hl, tip, maxLab: 31, zero: true }),
-        stoChart('Umidità (%) e pressione (hPa)', idx.map(String), [{ type: 'band', vals: col(3), vals2: col(4), color: STO_C.ur, name: 'Umidità min – max', dec: 0, unit: '%' }, { type: 'line', vals: idx.map(d => { const o = by.get(d); return o && o[7] != null && o[8] != null ? (o[7] + o[8]) / 2 : null; }), color: STO_C.pr, name: 'Pressione media', axis: 'r', unit: 'hPa' }], { click: toDay, hl, tip, maxLab: 31 }),
+        stoChart('Umidità (%) e pressione (hPa)', idx.map(String), [{ type: 'band', vals: col(3), vals2: col(4), color: STO_C.ur, name: 'Umidità min – max', dec: 0, unit: '%' }, { type: 'line', vals: idx.map(d => { const o = by.get(d); return o && o[5] != null && o[6] != null ? (o[5] + o[6]) / 2 : null; }), color: STO_C.pr, name: 'Pressione media', axis: 'r', unit: 'hPa' }], { click: toDay, hl, tip, maxLab: 31 }),
         stoTable(['Giorno', ...STO_HEAD], days.map(o => [fmtD(o.d), stoF(o.v[0]), stoF(o.v[1]), stoF(o.v[2]), stoF(o.v[3], 0), stoF(o.v[4], 0), stoF(o.v[9]), stoF(o.v[10], 0), stoF(o.v[11]), stoF(o.v[13])])));
     } else if (v === 'year'){
       const days = await stoYear(sto.y); if (tk !== sto.busy) return;
