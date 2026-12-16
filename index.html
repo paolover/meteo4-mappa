@@ -909,7 +909,8 @@ const camLayer = L.layerGroup();
 
 /* ===== PARAMETRI E COLORI ===== */
 const SCALES = {
-  temp: { unit: '°C',   stops: [[-15,'#6a1b9a'],[-5,'#283593'],[0,'#1e88e5'],[8,'#26c6da'],[15,'#66bb6a'],[22,'#fdd835'],[28,'#fb8c00'],[35,'#e53935'],[42,'#880e4f']] },
+  // temperatura: palette in stile Meteo4 (blu sotto zero, ciano a 0 °C, verde acqua e verde brillante nei valori miti, poi giallo, arancio, rosso, viola)
+  temp: { unit: '°C',   stops: [[-20,'#8e24aa'],[-15,'#5e35b1'],[-10,'#1f3fff'],[-6,'#1478ff'],[-4,'#1e96f0'],[-2,'#3cc0ff'],[0,'#00f0ff'],[1.5,'#00ffc8'],[3,'#00ff7a'],[5,'#2bff1e'],[8,'#55f000'],[12,'#b4f000'],[16,'#ffff00'],[20,'#ffc800'],[24,'#ff8c00'],[28,'#ff4600'],[32,'#e60000'],[36,'#c8005a'],[40,'#b400b4']] },
   wind: { unit: 'km/h', stops: [[0,'#1f2d5c'],[10,'#1f4e9c'],[20,'#2e7d32'],[30,'#7cb342'],[45,'#f9a825'],[60,'#ef6c00'],[80,'#d32f2f'],[110,'#6a1b9a']] },   // scuri anche col vento debole: le frecce si vedono sulla mappa chiara
   rain: { unit: 'mm',   stops: [[0,'#e1f5fe'],[1,'#b3e5fc'],[5,'#4fc3f7'],[15,'#1e88e5'],[30,'#3949ab'],[60,'#8e24aa'],[100,'#d81b60']] },
   rate: { unit: 'mm/h', stops: [[0,'#e1f5fe'],[0.5,'#b3e5fc'],[2,'#4fc3f7'],[6,'#1e88e5'],[15,'#3949ab'],[30,'#8e24aa'],[60,'#d81b60']] },
