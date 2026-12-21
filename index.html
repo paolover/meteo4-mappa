@@ -3485,7 +3485,8 @@ function v3dStations(){
       p.name + ': ' + v.toFixed(p.dec) + ' ' + unit + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m' : ''),
       el('br'), el('button', { className: 'play', type: 'button', textContent: 'Apri la scheda', onclick: () => { close3D(); map.setView(x.ll, Math.max(map.getZoom(), 11)); openStation(x); } })
     ]));
-    v3dMarks.push(new maplibregl.Marker({ element: e }).setLngLat([x.ll.lng, x.ll.lat]).setPopup(pop).addTo(v3d));
+    e.addEventListener('click', ev => { ev.stopPropagation(); pop.setLngLat([x.ll.lng, x.ll.lat]).addTo(v3d); });
+    v3dMarks.push(new maplibregl.Marker({ element: e }).setLngLat([x.ll.lng, x.ll.lat]).addTo(v3d));
   }
 }
 async function open3D(){
