@@ -2301,6 +2301,15 @@ async function updateRadar(){
       const j = await (await fetchT('https://radar-api.protezionecivile.it/findLastProductByType?type=' + type)).json();
       t = j.lastProducts && j.lastProducts[0] && j.lastProducts[0].time;
       layer = dpcLayer(type.toLowerCase(), t);
+      // a volte l'API annuncia l'ultima immagine prima che il server delle tessere l'abbia pronta (tessere in errore):
+      // in quel caso si passa da sola all'immagine di 5 minuti prima, una volta
+      { let err = 0, ok = 0, swapped = false; const lay = layer, g = gen;
+        lay.on('tileload', () => ok++);
+        lay.on('tileerror', () => { err++; if (swapped || err < 3 || ok > err || g !== radarGen || !t) return; swapped = true;
+          const t2 = t - 3e5, l2 = dpcLayer(type.toLowerCase(), t2); l2.addTo(map); radarAll.add(l2);
+          setTimeout(() => { map.removeLayer(lay); radarAll.delete(lay); }, 1200); radarLayer = l2;
+          $('radarTime').textContent = 'Ultima immagine radar: ore ' + hhmm(t2) + ' (quella delle ' + hhmm(t) + ' non è ancora pronta sul server)';
+          $('radarLbl').textContent = RADAR_NAMES[radarKind] + ' · ' + hhmm(t2); }); }
     } else if (radarKind === 'rainviewer'){
       const j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json')).json();
       frames = ((j.radar && j.radar.past) || []).map(f => ({ kind: 'rv', t: f.time * 1000, url: j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png' }));
@@ -2308,7 +2317,7 @@ async function updateRadar(){
     } else if (radarKind === 'radarmeteo'){
       const base = proxyBase(); if (!base) throw new Error('proxy');
       const r = await fetchT(base + 'radarmeteo', 20000);
-      if (!r.ok) throw new Error('radarmeteo');
+      if (!r.ok) throw new Error('Il radar Radarmeteo non è disponibile: la pagina di meteo4.com che pubblica l\'immagine risponde con un errore (non dipende dall\'app). Riprova più tardi o usa il radar della Protezione Civile.');
       t = +r.headers.get('X-Changed') || null;
       const url = await cleanRadarmeteo(await r.blob());
       layer = L.imageOverlay(url, RADARMETEO_BOUNDS, { opacity: radarOpacity, pane: 'radar', attribution: 'Radar <a href="https://www.radarmeteo.com" target="_blank" rel="noopener">Radarmeteo</a> via Meteo4' });
@@ -2333,7 +2342,8 @@ async function updateRadar(){
     $('radarTime').textContent = radarKind === 'radarmeteo' ? (t ? 'Immagine Radarmeteo cambiata l\'ultima volta alle ' + hhmm(t) + ' (il file non riporta l\'ora)' : 'Ultima immagine disponibile') : t ? 'Ultima immagine radar: ore ' + hhmm(t) : 'Ultima immagine disponibile';
     $('radarLbl').textContent = RADAR_NAMES[radarKind] + (t ? ' · ' + hhmm(t) : '');
     $('radarAnim').style.display = frames.length > 1 ? 'block' : 'none';
-  } catch(e){ if (gen !== radarGen) return; radarAll.forEach(l => map.removeLayer(l)); radarAll.clear(); $('radarTime').textContent = 'Radar non raggiungibile in questo momento'; }
+    if (radarKind.startsWith('dpc-')) $('radarTime').textContent += ' · senza colori sulla mappa = nessuna precipitazione rilevata in Italia';
+  } catch(e){ if (gen !== radarGen) return; radarAll.forEach(l => map.removeLayer(l)); radarAll.clear(); $('radarTime').textContent = e && /non è disponibile/.test(e.message) ? e.message : 'Radar non raggiungibile in questo momento'; }
 }
 // radar d'archivio all'istante della barra dell'orario (Dati per data)
 const IEM_BOUNDS = [[20, -130], [52, -60]];
