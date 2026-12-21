@@ -2300,6 +2300,9 @@ async function updateRadar(){
       const type = radarKind === 'dpc-vmi' ? 'VMI' : 'SRI';
       const j = await (await fetchT('https://radar-api.protezionecivile.it/findLastProductByType?type=' + type)).json();
       t = j.lastProducts && j.lastProducts[0] && j.lastProducts[0].time;
+      // l'ultima immagine annunciata dall'API spesso sul server delle tessere è ancora vuota (trasparente, senza errore):
+      // si mostra quella di 5 minuti prima, che è sempre completa
+      if (t) t -= 3e5;
       layer = dpcLayer(type.toLowerCase(), t);
       // a volte l'API annuncia l'ultima immagine prima che il server delle tessere l'abbia pronta (tessere in errore):
       // in quel caso si passa da sola all'immagine di 5 minuti prima, una volta
@@ -2342,7 +2345,6 @@ async function updateRadar(){
     $('radarTime').textContent = radarKind === 'radarmeteo' ? (t ? 'Immagine Radarmeteo cambiata l\'ultima volta alle ' + hhmm(t) + ' (il file non riporta l\'ora)' : 'Ultima immagine disponibile') : t ? 'Ultima immagine radar: ore ' + hhmm(t) : 'Ultima immagine disponibile';
     $('radarLbl').textContent = RADAR_NAMES[radarKind] + (t ? ' · ' + hhmm(t) : '');
     $('radarAnim').style.display = frames.length > 1 ? 'block' : 'none';
-    if (radarKind.startsWith('dpc-')) $('radarTime').textContent += ' · senza colori sulla mappa = nessuna precipitazione rilevata in Italia';
   } catch(e){ if (gen !== radarGen) return; radarAll.forEach(l => map.removeLayer(l)); radarAll.clear(); $('radarTime').textContent = e && /non è disponibile/.test(e.message) ? e.message : 'Radar non raggiungibile in questo momento'; }
 }
 // radar d'archivio all'istante della barra dell'orario (Dati per data)
