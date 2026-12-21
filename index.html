@@ -177,6 +177,15 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
 .stobox{z-index:1004;width:min(980px,calc(100vw - 20px));height:calc(100vh - var(--top) - 20px)}
 .stobox header div{display:flex;gap:6px;align-items:center}
+.v3dbox{z-index:1005;left:10px;right:10px;width:auto;height:calc(100vh - var(--top) - 20px)}
+.v3dbox header div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.v3dbox select{font:inherit;padding:3px 6px;border-radius:8px;border:1px solid #c9d0d6;background:#fff}
+.v3dbox input[type=range]{width:90px;vertical-align:middle}
+#v3dMap{flex:1;min-height:0;border-radius:10px;overflow:hidden;position:relative;background:#cfd8dc}
+#v3dMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);padding:8px 14px;border-radius:10px;font-size:14px;z-index:2;pointer-events:none}
+#v3dMsg:empty{display:none}
+.v3dst{font:700 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:2px 5px;border-radius:6px;border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 3px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap}
+.v3dpop b{display:block;margin-bottom:2px}.v3dpop button{margin-top:6px}
 .stonav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 2px 8px}
 .stostep{display:flex;gap:6px;align-items:center}.stostep b{min-width:130px;text-align:center;font-size:14px}
 .stostep button{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;font-size:18px;font-weight:700;line-height:1;padding:3px 10px;cursor:pointer}.stostep button:disabled{opacity:.35;cursor:default}
@@ -431,6 +440,9 @@ dialog .pri{background:var(--teal);color:#fff}
   </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
+  </button>
+  <button class="sbtn" id="btn3D" type="button">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M2 19l6-10 4 6 3-4 7 8z"/><path d="M8 9l1.6 2.6M15 11l1.4 1.7"/></svg></span><span class="lbl">Vista 3D<small>rilievo della zona inquadrata</small></span>
   </button>
   <button class="sbtn" id="btnCam" type="button" data-fly="flyCam" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg></span><span class="lbl">Webcam<small id="camLbl">spente</small></span>
@@ -782,6 +794,15 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite <a href="https://www.ssec.wisc.edu/realearth/" target="_blank" rel="noopener">SSEC RealEarth, UW-Madison</a>. Asia e Oceania non sono coperte: per quelle zone non c'è un servizio gratuito.</p>
 </section>
 
+<section class="windybox v3dbox" id="v3dBox" aria-label="Vista 3D" hidden>
+  <header><h2>🏔 Vista 3D</h2><div>
+    <label>Mappa <select id="v3dBase"><option value="sat">Satellitare</option><option value="topo">Topografica</option><option value="str">Stradale</option></select></label>
+    <label><input type="checkbox" id="v3dSt" checked> Stazioni</label>
+    <label title="Quanto vengono accentuati i rilievi">Rilievo <input type="range" id="v3dEx" min="1" max="3" step="0.25" value="1.5"></label>
+    <button class="x" type="button" id="v3dClose" aria-label="Chiudi">✕</button></div></header>
+  <p class="note" style="margin:4px 4px 6px">Trascina per spostarti; con due dita (o tasto destro, oppure Ctrl + trascina) inclini e ruoti. Alla chiusura la mappa normale va sulla zona che stavi guardando.</p>
+  <div id="v3dMap"><div id="v3dMsg"></div></div>
+</section>
 <section class="windybox stobox" id="stoBox" aria-label="Storico della stazione" hidden>
   <header><h2 id="stoTitle">🗂 Storico</h2><div><button class="play" id="stoCsv" type="button" title="Scarica i dati della tabella">📊 CSV</button> <button class="x" type="button" id="stoClose" aria-label="Chiudi">✕</button></div></header>
   <div class="stonav">
@@ -3432,6 +3453,80 @@ async function stoMonth(y, m){ const j = await statsFetch(sto.id, y, m); const c
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
 async function stoYear(y){ const j = await statsFetch(sto.id, y); const c = { n: 0 }; if (j.years && j.years.length) sto.years = j.years.filter(v => v <= new Date().getFullYear()).sort((a, b) => a - b);
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
+/* ===== VISTA 3D: MapLibre (gratuita) con il rilievo dei Terrain Tiles (AWS Open Data, senza chiave) =====
+   si apre sulla zona inquadrata; le stazioni mostrano il valore del parametro scelto nella mappa */
+const ML_JS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js', ML_CSS = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css';
+let v3d = null, v3dLib = null, v3dMarks = [];
+const V3D_BASES = {
+  sat: { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: 'Immagini &copy; Esri, Maxar, Earthstar Geographics', maxzoom: 19 },
+  topo: { tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'], attribution: '&copy; OpenTopoMap (CC-BY-SA)', maxzoom: 17 },
+  str: { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'], attribution: 'Mappa &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxzoom: 19 }
+};
+const v3dSrc = k => ({ type: 'raster', tileSize: 256, ...(V3D_BASES[k] || V3D_BASES.sat) });
+const DEM = () => ({ type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Rilievo: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, AWS Open Data)' });
+function needMaplibre(){
+  if (window.maplibregl) return Promise.resolve();
+  if (!v3dLib){ document.head.append(el('link', { rel: 'stylesheet', href: ML_CSS })); v3dLib = loadScript(ML_JS).catch(e => { v3dLib = null; throw e; }); }
+  return v3dLib;
+}
+function v3dStations(){
+  v3dMarks.forEach(m => m.remove()); v3dMarks = [];
+  if (!v3d || !$('v3dSt').checked) return;
+  const p = P(param), unit = SCALES[p.scale].unit;
+  for (const x of stations){
+    if (x.off || qcBad(x, PARAM_QC[param])) continue;
+    if (param === 'WIND' && !windVisible(x)) continue;
+    const v = num(x.st[param]); if (v == null) continue;
+    const c = colorFor(p.scale, v);
+    const e = el('div', { className: 'v3dst', textContent: v.toFixed(p.dec), title: stName(x) });
+    e.style.background = c; e.style.color = textOn(c);
+    const pop = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: '260px' }).setDOMContent(el('div', { className: 'v3dpop' }, [
+      el('b', { textContent: stName(x) }),
+      p.name + ': ' + v.toFixed(p.dec) + ' ' + unit + (x.st.Altezza && x.st.Altezza !== '-' ? ' · ' + x.st.Altezza + ' m' : ''),
+      el('br'), el('button', { className: 'play', type: 'button', textContent: 'Apri la scheda', onclick: () => { close3D(); map.setView(x.ll, Math.max(map.getZoom(), 11)); openStation(x); } })
+    ]));
+    v3dMarks.push(new maplibregl.Marker({ element: e }).setLngLat([x.ll.lng, x.ll.lat]).setPopup(pop).addTo(v3d));
+  }
+}
+async function open3D(){
+  openFly(null); map.closePopup();
+  $('v3dBox').hidden = false; $('v3dMsg').textContent = 'Caricamento della vista 3D…';
+  try { await needMaplibre(); }
+  catch(e){ $('v3dMsg').textContent = 'Non riesco a caricare la libreria 3D (MapLibre): controlla la connessione e riprova.'; return; }
+  const c = map.getCenter(), z = Math.max(3, map.getZoom() - 1);     // MapLibre usa tasselli da 512 px: un livello in meno di Leaflet
+  const base = V3D_BASES[store.get('v3dBase')] ? store.get('v3dBase') : 'sat', ex = +(store.get('v3dEx') || 1.5);
+  $('v3dBase').value = base; $('v3dEx').value = ex;
+  if (!v3d){
+    v3d = new maplibregl.Map({
+      container: 'v3dMap', center: [c.lng, c.lat], zoom: z, pitch: 60, maxPitch: 85,
+      style: { version: 8, sources: { base: v3dSrc(base), dem: DEM(), demh: DEM() },
+        layers: [{ id: 'base', type: 'raster', source: 'base' }, { id: 'hill', type: 'hillshade', source: 'demh', paint: { 'hillshade-exaggeration': 0.3 } }],
+        terrain: { source: 'dem', exaggeration: ex },
+        sky: { 'sky-color': '#7fb2e5', 'horizon-color': '#dceaf7', 'fog-color': '#ffffff', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.7 } }
+    });
+    v3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    v3d.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    v3d.on('load', () => { $('v3dMsg').textContent = ''; v3dStations(); });
+    v3d.on('error', () => {});
+  } else {
+    v3d.resize(); v3d.jumpTo({ center: [c.lng, c.lat], zoom: z, pitch: Math.max(v3d.getPitch(), 45) });
+    $('v3dMsg').textContent = ''; v3dStations();
+  }
+}
+function close3D(){
+  $('v3dBox').hidden = true;
+  if (v3d){ const c = v3d.getCenter(); map.setView([c.lat, c.lng], Math.round(v3d.getZoom() + 1)); }
+}
+$('btn3D').addEventListener('click', open3D);
+$('v3dClose').addEventListener('click', close3D);
+$('v3dSt').addEventListener('change', v3dStations);
+$('v3dEx').addEventListener('input', () => { store.set('v3dEx', $('v3dEx').value); if (v3d) v3d.setTerrain({ source: 'dem', exaggeration: +$('v3dEx').value }); });
+$('v3dBase').addEventListener('change', () => {
+  const k = $('v3dBase').value; store.set('v3dBase', k);
+  if (!v3d || !v3d.getLayer('base')) return;
+  v3d.removeLayer('base'); v3d.removeSource('base'); v3d.addSource('base', v3dSrc(k)); v3d.addLayer({ id: 'base', type: 'raster', source: 'base' }, 'hill');
+});
+
 function openStorico(x){
   sto.x = x; sto.id = parseInt(x.st.ID, 10); sto.name = x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : '');
   const now = new Date(); sto.view = 'month'; sto.y = now.getFullYear(); sto.m = now.getMonth() + 1; sto.d = now.getDate(); sto.years = [];
