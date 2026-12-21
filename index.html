@@ -934,14 +934,34 @@ const stradale = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/servic
 const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...tileOpt, attribution: 'Immagini &copy; Esri, Maxar, Earthstar Geographics' });
 const etichette = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', tileOpt);
 const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { ...tileOpt, maxZoom: 17, attribution: '&copy; OpenTopoMap (CC-BY-SA)' });
-const baseLayers = { 'Stradale': stradale, 'Satellitare': L.layerGroup([satellite, etichette]), 'Topografica': topo };
+// Carta IGM (Istituto Geografico Militare) dal Geoportale Nazionale: il servizio è solo http, quindi passa dal proxy (/pcn).
+// 1:100.000 fino allo zoom 12, 1:25.000 da zoom 13; fuori dall'Italia resta sotto la mappa stradale
+const IT_BOUNDS = L.latLngBounds([35.3, 6.4], [47.2, 18.8]);
+const pcnWms = (map, layers, opt) => L.tileLayer.wms((proxyBase() || 'https://meteo4-proxy.paolo-pao71.workers.dev/') + 'pcn?map=' + map, { layers, format: 'image/png', transparent: true, version: '1.1.1', bounds: IT_BOUNDS, maxZoom: 19, updateWhenZooming: false, keepBuffer: 2, attribution: 'Carta IGM &copy; Istituto Geografico Militare – <a href="http://www.pcn.minambiente.it" target="_blank" rel="noopener">Geoportale Nazionale</a>', ...opt });
+const igm = L.layerGroup([
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { ...tileOpt, attribution: 'Mappa &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors' }),
+  pcnWms('igm100', 'MB.IGM100000.32,MB.IGM100000.33', { maxZoom: 12 }),
+  pcnWms('igm25', 'CB.IGM25000.32,CB.IGM25000.33', { minZoom: 13 })
+]);
+const baseLayers = { 'Stradale': stradale, 'Satellitare': L.layerGroup([satellite, etichette]), 'Topografica': topo, 'Carta IGM': igm };
+// strati da sovrapporre: sentieri segnalati (Waymarked Trails, dati OpenStreetMap) e corsi d'acqua del Veneto (Regione del Veneto)
+const VENETO_FIUMI = (() => { const l = []; let i = 1; ['bl', 'pd', 'ro', 'tv', 've', 'vi', 'vr'].forEach(p => ['fiuminv', 'fiumipv', 'fiumiv'].forEach(t => { l.push('rv:c11021240' + String(i * 10 + 2).padStart(3, '0') + '_' + p + t); i++; })); return l.concat('rv:c0401031_laghi_agg2020').join(','); })();
+const overLayers = {
+  'Sentieri escursionistici': L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', { maxZoom: 18, zIndex: 5, opacity: .9, attribution: 'Sentieri &copy; <a href="https://hiking.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC-BY-SA), dati &copy; OpenStreetMap contributors' }),
+  'Corsi d\'acqua e laghi del Veneto': L.tileLayer.wms('https://idt2-geoserver.regione.veneto.it/geoserver/wms', { layers: VENETO_FIUMI, format: 'image/png', transparent: true, version: '1.1.1', zIndex: 4, bounds: L.latLngBounds([44.7, 10.6], [46.7, 13.2]), updateWhenZooming: false, attribution: 'Idrografia &copy; Regione del Veneto (IODL 2.0)' })
+};
+
 let baseName = baseLayers[store.get('base')] ? store.get('base') : 'Stradale';
 baseLayers[baseName].addTo(map);
 map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); styleComuni(); mapTone(); });
 // tono della mappa per i simboli del nowcasting: scura con la base satellitare o con il satellite meteo acceso
 function mapTone(){ map.getContainer().classList.toggle('mapdark', baseName === 'Satellitare' || !!(typeof satKind !== 'undefined' && satKind)); }
 setTimeout(mapTone, 0);
-L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
+L.control.layers(baseLayers, overLayers, { position: 'topright' }).addTo(map);
+// gli strati sovrapposti accesi restano accesi alla riapertura
+const overOn = new Set((store.get('over') || '').split('|').filter(n => overLayers[n]));
+overOn.forEach(n => overLayers[n].addTo(map));
+map.on('overlayadd overlayremove', e => { if (!overLayers[e.name]) return; e.type === 'overlayadd' ? overOn.add(e.name) : overOn.delete(e.name); store.set('over', [...overOn].join('|')); });
 map.attributionControl.addAttribution('Dati stazioni: <a href="http://www.meteo4.com" target="_blank" rel="noopener">Meteo4</a>');
 [['sat', 320], ['comuni', 330], ['mb', 337], ['wind', 340], ['iso', 345], ['radar', 350], ['light', 360], ['stations', 450], ['events', 460]].forEach(([n, z]) => { map.createPane(n); map.getPane(n).style.zIndex = z; });
 map.getPane('stations').style.pointerEvents = 'none';
