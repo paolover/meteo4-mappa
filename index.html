@@ -310,6 +310,7 @@ body.rainon .legend .rb{display:inline}
 .cam div{width:28px;height:28px;border-radius:8px;background:#263238;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.5);border:1.5px solid #fff}
 .cam.windy div{background:#8a3ffc}
 .cam.odh div{background:#e65100}
+.cam.sky div{background:#0277bd}
 .cam svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .campop h3{margin:0;padding:9px 12px;font-size:16px;color:#fff;background:#263238}
 .campop a.ph{display:block;background:#111;min-height:200px;text-align:center}
@@ -2005,7 +2006,7 @@ evFillForm();
 
 /* ===== WEBCAM ===== */
 const camSvg = '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>';
-const camIcons = { m4: null, windy: null, odh: null };
+const camIcons = { m4: null, windy: null, odh: null, sky: null };
 const camIcon = cls => camIcons[cls || 'm4'] || (camIcons[cls || 'm4'] = L.divIcon({ className: 'cam' + (cls ? ' ' + cls : ''), html: '<div>' + camSvg + '</div>', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] }));
 const withBust = u => u + (u.includes('?') ? '&' : '?') + '_=' + Math.floor(Date.now() / 60000);
 const camOk = new Map();
@@ -2081,8 +2082,8 @@ async function loadCams(){
   if (!lastData) return;
   const list = (lastData.Webcam || []).filter(c => c.LinkWebcam).concat(EXTRA_CAMS.filter(c => !c.modo));
   const todo = list.filter(c => !camOk.has(String(c.LinkWebcam).trim()));
-  camLayer.clearLayers(); windyMarkers.clear(); odhMarkers.clear();
-  loadOdh(); EXTRA_CAMS.filter(c => c.modo).forEach(addExtraCam);
+  camLayer.clearLayers(); windyMarkers.clear(); odhMarkers.clear(); skyMarkersW.clear();
+  loadOdh(); EXTRA_CAMS.filter(c => c.modo).forEach(addExtraCam); skyShow(camLayer, skyMarkersW, 5).then(setCamStatus);
   list.forEach(c => { const i = camOk.get(String(c.LinkWebcam).trim()); if (i && i.ok) addMeteo4Cam(c, i); });
   if (todo.length && !camCheckRunning && proxyBase()){
     camCheckRunning = true; setCamStatus();
@@ -2100,6 +2101,42 @@ async function loadCams(){
     camCheckRunning = false; setCamStatus();
   }
   loadWindy();
+}
+/* ===== SkylineWebcams: elenco fisso (skyline-cams.json, letto dal sito skylinewebcams.com) =====
+   ogni voce: [id, lat, lon, titolo, percorso della pagina]; la posizione è quella della località (SkylineWebcams non dà
+   le coordinate della singola webcam): più webcam della stessa località sono disposte su un piccolo cerchio attorno al centro */
+let skyCams = null, skyLoading = null;
+const skyMarkersW = new Map(), skyMarkersG = new Map();
+function skyLoad(){
+  if (skyCams) return Promise.resolve(skyCams);
+  if (!skyLoading) skyLoading = fetch('skyline-cams.json?v=1').then(r => r.json()).then(j => (skyCams = j.c)).catch(() => { skyLoading = null; return null; });
+  return skyLoading;
+}
+// webcam Skyline già presenti per altre vie (rete Meteo4, aggiunte a mano): non si ripetono
+function skyExclude(){
+  const ex = new Set();
+  const scan = u => { const m = String(u || '').match(/skylinewebcams\.com\/(?:media\.php\?id=|live)(\d+)/); if (m) ex.add(+m[1]); };
+  EXTRA_CAMS.forEach(c => scan(c.LinkWebcam));
+  ((lastData && lastData.Webcam) || []).forEach(c => scan(c.LinkWebcam));
+  return ex;
+}
+function skyMarker(c){
+  const [id, lat, lon, title, path] = c;
+  return L.marker([lat, lon], { icon: camIcon('sky'), title: 'Webcam ' + title, zIndexOffset: 1200 })
+    .bindPopup(() => camPopupEl(title, 'https://embed.skylinewebcams.com/media.php?id=' + id + '&w=400&_=' + Math.floor(Date.now() / 60000),
+      'https://cdn.skylinewebcams.com/live' + id + '.jpg', 'https://www.skylinewebcams.com/it/webcam/' + path + '.html',
+      'Webcam fornita da <a href="https://www.skylinewebcams.com/" target="_blank" rel="noopener">SkylineWebcams</a> · tocca la foto per la diretta · posizione indicativa (località)'),
+      { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) });
+}
+async function skyShow(layer, markers, minZoom){
+  if (map.getZoom() < minZoom) return 0;
+  const list = await skyLoad(); if (!list) return 0;
+  const b = map.getBounds().pad(0.2), ex = skyExclude();
+  list.forEach(c => {
+    if (markers.has(c[0]) || ex.has(c[0]) || !b.contains([c[1], c[2]])) return;
+    markers.set(c[0], skyMarker(c).addTo(layer));
+  });
+  return markers.size;
 }
 let windyTimer;
 async function loadWindy(){
@@ -2127,6 +2164,7 @@ function setCamStatus(){
   let t = camCheckRunning ? `Verifica webcam in corso… ${camOk.size}/${total}` : `${ok} webcam Meteo4 funzionanti`;
   if (windyMarkers.size) t += ` · ${windyMarkers.size} Windy nell'area`;
   if (odhMarkers.size) t += ` · ${odhMarkers.size} Alto Adige/Dolomiti`;
+  if (skyMarkersW.size) t += ` · ${skyMarkersW.size} SkylineWebcams`;
   $('ticks').textContent = t;
 }
 
@@ -2144,6 +2182,7 @@ async function loadWorldCams(){
     for (let lo = Math.floor(b.getWest() / dLon) * dLon; lo < b.getEast(); lo += dLon) tiles.push([la, lo]);
   tiles.sort((p, q) => Math.hypot(p[0] + dLat / 2 - c.lat, p[1] + dLon / 2 - c.lng) - Math.hypot(q[0] + dLat / 2 - c.lat, q[1] + dLon / 2 - c.lng));
   $('worldCamLbl').textContent = 'caricamento…';
+  await skyShow(worldCamLayer, skyMarkersG, 4);
   let bad = false;
   await Promise.all(tiles.slice(0, 8).map(async ([la, lo]) => {
     const w = ((lo + 180) % 360 + 360) % 360 - 180;                 // longitudini oltre ±180 riportate nel giro normale
@@ -2161,17 +2200,17 @@ async function loadWorldCams(){
     } catch(e){}
   }));
   if (!worldCamOn) return;
-  $('worldCamLbl').textContent = bad ? 'serve la chiave Windy nel proxy' : `${worldMarkers.size} webcam caricate`;
+  $('worldCamLbl').textContent = (bad && !skyMarkersG.size) ? 'serve la chiave Windy nel proxy' : `${worldMarkers.size + skyMarkersG.size} webcam caricate`;
 }
 function setWorldCam(on){
   worldCamOn = on; $('btnWorldCam').setAttribute('aria-pressed', on);
   if (on){ worldCamLayer.addTo(map); loadWorldCams(); }
-  else { map.removeLayer(worldCamLayer); worldCamLayer.clearLayers(); worldMarkers.clear(); $('worldCamLbl').textContent = 'spente'; }
+  else { map.removeLayer(worldCamLayer); worldCamLayer.clearLayers(); worldMarkers.clear(); skyMarkersG.clear(); $('worldCamLbl').textContent = 'spente'; }
 }
 $('btnWorldCam').addEventListener('click', () => setWorldCam(!worldCamOn));
 map.on('moveend', () => { if (!worldCamOn) return; clearTimeout(worldCamTimer); worldCamTimer = setTimeout(loadWorldCams, 450); });
 // le foto Windy del piano gratuito scadono dopo 10 minuti: ogni 9 minuti si rileggono quelle dell'area visibile
-setInterval(() => { if (worldCamOn && !document.hidden && !(map._popup && map._popup.isOpen() && worldCamLayer.hasLayer(map._popup._source))){ worldCamLayer.clearLayers(); worldMarkers.clear(); loadWorldCams(); } }, 9 * 60e3);
+setInterval(() => { if (worldCamOn && !document.hidden && !(map._popup && map._popup.isOpen() && worldCamLayer.hasLayer(map._popup._source))){ worldCamLayer.clearLayers(); worldMarkers.clear(); skyMarkersG.clear(); loadWorldCams(); } }, 9 * 60e3);
 
 /* ===== LEGENDA ===== */
 function drawLegend(){
@@ -3702,7 +3741,7 @@ async function updateRegion(){
 let moveTimer;
 map.on('moveend', () => {
   clearTimeout(moveTimer);
-  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam'){ loadWindy(); loadOdh(); } if (hist && !hist.full) loadHistVisible(); }, 350);
+  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam'){ loadWindy(); loadOdh(); skyShow(camLayer, skyMarkersW, 5).then(setCamStatus); } if (hist && !hist.full) loadHistVisible(); }, 350);
 });
 map.on('zoomend', () => { if (comuniLayer._map) styleComuni(); });
 
