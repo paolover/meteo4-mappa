@@ -2109,7 +2109,7 @@ let skyCams = null, skyLoading = null;
 const skyMarkersW = new Map(), skyMarkersG = new Map();
 function skyLoad(){
   if (skyCams) return Promise.resolve(skyCams);
-  if (!skyLoading) skyLoading = fetch('skyline-cams.json?v=1').then(r => r.json()).then(j => (skyCams = j.c)).catch(() => { skyLoading = null; return null; });
+  if (!skyLoading) skyLoading = fetch('skyline-cams.json?v=2').then(r => r.json()).then(j => (skyCams = j.c)).catch(() => { skyLoading = null; return null; });
   return skyLoading;
 }
 // webcam Skyline già presenti per altre vie (rete Meteo4, aggiunte a mano): non si ripetono
