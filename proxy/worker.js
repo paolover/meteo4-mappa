@@ -64,8 +64,8 @@ const getData = ctx => cached(ctx, 'meteo4', 120, async () => {
 
 // webcam aggiunte a mano nell'app (oltre a quelle della rete Meteo4): Alta Lessinia (www.altalessinia.it/webcam/)
 const EXTRA_CAMS = [
-  'https://embed.skylinewebcams.com/media.php?id=2970&w=800',
-  'https://embed.skylinewebcams.com/media.php?id=2564&w=800',
+  'https://embed.skylinewebcams.com/media.php?id=2970&w=400',
+  'https://embed.skylinewebcams.com/media.php?id=2564&w=400',
   'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=0&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite',
   'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=1&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite',
   'http://www.ampex.tn.it/meteofittanze/webcam.jpg'
