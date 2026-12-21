@@ -1767,7 +1767,7 @@ const QC_TEXT = {
   Trange: 'temperatura fuori scala o sensore che invia valori nulli', Tbuddy: 'temperatura oltre 10 °C fuori dall\'intervallo delle stazioni vicine',
   Tflat: 'temperatura, minima e massima identiche da inizio giornata',
   Tstk: 'temperatura bloccata sullo stesso valore da oltre 12 ore', Tmm: 'minima o massima di oggi incoerenti con la temperatura attuale',
-  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', RAINtip: 'pioggia di oggi mentre tutte le stazioni vicine sono asciutte (probabili scatti falsi del pluviometro)', RAINytd: 'pioggia dal 1° gennaio molto diversa da quella delle stazioni vicine (pluviometro probabilmente difettoso)', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
+  URrange: 'umidità fuori scala', URstk: 'umidità bloccata sullo stesso valore da oltre 24 ore', URbuddy: 'umidità molto diversa da quella delle stazioni vicine', RAINrange: 'pioggia di oggi impossibile (oltre 600 mm)', RAINbuddy: 'pioggia di oggi molto più alta di quella delle stazioni vicine', RAINtip: 'pioggia di oggi mentre tutte le stazioni vicine sono asciutte (probabili scatti falsi del pluviometro)', RAINzero: 'nessuna pioggia oggi mentre tutte le stazioni vicine ne hanno (pluviometro fermo o ostruito)', RAINytd: 'pioggia dal 1° gennaio molto diversa da quella delle stazioni vicine (pluviometro probabilmente difettoso)', DPbuddy: 'dew point molto diverso da quello delle stazioni vicine',
   DP: 'dew point più alto della temperatura',
   wrange: 'vento o raffica fuori scala', wgust: 'raffica incoerente con il vento (minore del vento medio, o picco impossibile del sensore)',
   wind0: 'anemometro fermo a 0 da oltre 48 ore', windc: 'velocità del vento bloccata sullo stesso valore da oltre 24 ore',
@@ -1778,7 +1778,7 @@ const QC_TEXT = {
 const QC_T = ['stale', 'Trange', 'Tbuddy', 'Tstk', 'Tflat'], QC_U = ['stale', 'URrange', 'URstk', 'URbuddy'], QC_WIND = ['stale', 'wrange', 'wgust', 'wind0', 'windc', 'wdir', 'wbuddy', 'wdirb'];
 const PARAM_QC = {
   T: QC_T, DP: [...QC_T, ...QC_U, 'DP', 'DPbuddy'], UR: QC_U, WIND: QC_WIND, RAFF: QC_WIND, PR: ['stale', 'PR'],
-  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy', 'RAINtip', 'RAINytd'], RAINR: []
+  T_MIN: [...QC_T, 'Tmm'], T_MAX: [...QC_T, 'Tmm'], WET_BULB: [...QC_T, ...QC_U], RAIN: ['RAINrange', 'RAINbuddy', 'RAINtip', 'RAINzero', 'RAINytd'], RAINR: []
 };
 // conche e doline dove di notte fa molto più freddo che attorno: valori estremi ma reali
 const FROST_HOLLOW = /dolina|campoluzzo|marcesina|cansiglio|busa|buse |torbiera|malga malera|pian del cansiglio/i;
@@ -1865,6 +1865,8 @@ function computeQc(){
     else if (Rn != null && Rn >= 30 && rN.length >= 3 && Math.max(...rN) < Rn * 0.25 && median(rN) < 5) x.qc.add('RAINbuddy');
     // scatti falsi: almeno 1 mm mentre tutte le vicine entro 12 km (almeno 4, dati aggiornati) sono a 0
     else if (Rn != null && Rn >= 1 && rN12.length >= 4 && Math.max(...rN12) === 0) x.qc.add('RAINtip');
+    // pluviometro fermo o ostruito: 0 mm mentre almeno 3 vicine entro 12 km (e almeno 2 su 3) hanno 5 mm o più, mediana almeno 8
+    else if (Rn === 0 && rN12.length >= 3 && rN12.filter(v => v >= 5).length >= Math.max(3, rN12.length * 2 / 3) && median(rN12) >= 8) x.qc.add('RAINzero');
     if (rainSusp.has(String(x.st.ID))) x.qc.add('RAINytd');
     // vento: velocità molto più alta di tutte le vicine (es. anemometro con disturbi), oppure direzione opposta a un vento
     // ben organizzato attorno (le vicine soffiano tutte dalla stessa parte e la stazione dalla parte contraria)
