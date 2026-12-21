@@ -1047,8 +1047,14 @@ function drawStations(ctx, b){
     if (!hist && x.off && !showOff) continue;
     const pt = map.latLngToLayerPoint(x.ll);
     if (pt.x < b.min.x - 30 || pt.y < b.min.y - 30 || pt.x > b.max.x + 30 || pt.y > b.max.y + 30) continue;
-    if (!hist && qcBad(x, PARAM_QC[param])) continue;     // controllo qualità: dato escluso
-    if (hist && histQcX(x, HP(hparam).i)) continue;      // controllo qualità anche sui dati del giorno
+    // controllo qualità: dato escluso -> la stazione resta come cerchietto grigio barrato (cliccandola si legge il motivo)
+    if ((!hist && qcBad(x, PARAM_QC[param])) || (hist && histQcX(x, HP(hparam).i))){
+      const rr = compact ? 6 : 10;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rr, 0, 6.2832); ctx.fillStyle = '#9aa1a7'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.setLineDash([]); ctx.stroke();
+      const q = rr * 0.5; ctx.beginPath(); ctx.moveTo(pt.x - q, pt.y - q); ctx.lineTo(pt.x + q, pt.y + q); ctx.moveTo(pt.x + q, pt.y - q); ctx.lineTo(pt.x - q, pt.y + q); ctx.lineWidth = compact ? 1.6 : 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      drawn.push({ x: pt.x, y: pt.y, rw: rr + 1, rh: rr + 1, s: x });
+      continue;
+    }
     if ((hist ? hparam === 'wmed' : param === 'WIND') && !windVisible(x)) continue;     // tipo di vento nascosto dal menu (anche nei dati per data)
     const v = hist ? histVal(x) : num(x.st[param]);
     if (v == null) continue;                                // n.d.: la stazione non misura questo parametro, niente cerchietto
@@ -1897,7 +1903,7 @@ async function loadQcServer(){
 function setQc(on){
   qcOn = on; store.set('qcOn', on ? '1' : '0');
   $('btnQC').setAttribute('aria-pressed', String(on));
-  $('qcLbl').textContent = on ? 'attivo: esclusi i dati sospetti' : 'spento: tutti i dati';
+  $('qcLbl').textContent = on ? 'attivo: dati sospetti in grigio ✕' : 'spento: tutti i dati';
   if (on) loadQcServer();
   map.closePopup(); redraw();
   if (!hist && baseStatus) setBase(baseStatus.replace(/ · QC: .*$/, '') + qcStatus());
