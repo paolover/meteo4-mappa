@@ -2043,6 +2043,22 @@ function camPopupEl(title, imgSrc, fallbackSrc, href, credit){
   box.style.width = popupWidth() + 'px';
   return box;
 }
+// webcam aggiunte con un modo speciale: 'diretta' = immagine https caricata così com'è (SkylineWebcams, max 400 px);
+// 'link' = la foto è su un indirizzo che il proxy non può raggiungere (porta non standard) e la pagina in https non può mostrarla:
+// nel riquadro c'è il pulsante per aprirla in una nuova scheda
+function addExtraCam(c){
+  const title = c.Paese;
+  const pop = () => {
+    if (c.modo === 'diretta') return camPopupEl(title, withBust(c.LinkWebcam), null, safeUrl(c.Pagina), c.Fonte);
+    const box = el('div', { className: 'campop' }, [el('h3', { textContent: title }),
+      el('p', { className: 'note', textContent: 'Questa webcam non si può mostrare dentro la mappa (il suo indirizzo non è sicuro, http). Toccando il pulsante si apre la foto aggiornata in una nuova scheda.' }),
+      el('a', { className: 'play', href: c.LinkWebcam, target: '_blank', rel: 'noopener', textContent: '📷 Apri la foto' }),
+      c.Fonte ? el('div', { className: 'foot', innerHTML: c.Fonte }) : ''].filter(Boolean));
+    box.style.width = popupWidth() + 'px'; return box;
+  };
+  L.marker([c.Lat, c.Long], { icon: camIcon(), title: 'Webcam ' + title, zIndexOffset: 2000 })
+    .bindPopup(pop, { maxWidth: popupWidth(), minWidth: popupWidth(), autoPanPaddingTopLeft: [70, 70] }).addTo(camLayer);
+}
 function addMeteo4Cam(c, info){
   const lat = num(c.Lat), lon = num(c.Long);
   if (lat == null || lon == null) return;
@@ -2057,18 +2073,18 @@ function addMeteo4Cam(c, info){
 let lastData = null;
 // webcam aggiunte a mano (oltre a quelle della rete Meteo4), con la pagina d'origine; le stesse sono ammesse dal proxy
 const EXTRA_CAMS = [
-  { Paese: 'Malga San Giorgio – Est (Alta Lessinia)', Lat: 45.6625, Long: 11.0445, LinkWebcam: 'https://embed.skylinewebcams.com/media.php?id=2970&w=800', Pagina: 'https://www.skylinewebcams.com/webcam/italia/veneto/verona/malga-san-giorgio.html', Fonte: 'SkylineWebcams · <a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
-  { Paese: 'Malga San Giorgio – Nord (Alta Lessinia)', Lat: 45.6640, Long: 11.0470, LinkWebcam: 'https://embed.skylinewebcams.com/media.php?id=2564&w=800', Pagina: 'https://www.skylinewebcams.com/webcam/italia/veneto/verona/malga-san-giorgio-bosco-chiesanuova.html', Fonte: 'SkylineWebcams · <a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
-  { Paese: 'Rifugio Castelberto – Sud (1765 m)', Lat: 45.7186, Long: 11.0160, LinkWebcam: 'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=0&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite', Pagina: 'https://www.altalessinia.it/webcam/', Fonte: '<a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
-  { Paese: 'Rifugio Castelberto – Ovest (1765 m)', Lat: 45.7190, Long: 11.0150, LinkWebcam: 'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=1&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite', Pagina: 'https://www.altalessinia.it/webcam/', Fonte: '<a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
+  { Paese: 'Malga San Giorgio – Est (Alta Lessinia)', Lat: 45.6625, Long: 11.0445, LinkWebcam: 'https://embed.skylinewebcams.com/media.php?id=2970&w=400', modo: 'diretta', Pagina: 'https://www.skylinewebcams.com/webcam/italia/veneto/verona/malga-san-giorgio.html', Fonte: 'SkylineWebcams · <a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
+  { Paese: 'Malga San Giorgio – Nord (Alta Lessinia)', Lat: 45.6640, Long: 11.0470, LinkWebcam: 'https://embed.skylinewebcams.com/media.php?id=2564&w=400', modo: 'diretta', Pagina: 'https://www.skylinewebcams.com/webcam/italia/veneto/verona/malga-san-giorgio-bosco-chiesanuova.html', Fonte: 'SkylineWebcams · <a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
+  { Paese: 'Rifugio Castelberto – Sud (1765 m)', Lat: 45.7186, Long: 11.0160, LinkWebcam: 'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=0&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite', modo: 'link', Pagina: 'https://www.altalessinia.it/webcam/', Fonte: '<a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
+  { Paese: 'Rifugio Castelberto – Ovest (1765 m)', Lat: 45.7190, Long: 11.0150, LinkWebcam: 'http://46.141.33.254:8083/cgi-bin/api.cgi?cmd=Snap&channel=1&rs=wuuPhkmUCeI9WG7C&user=ospite&password=ospite', modo: 'link', Pagina: 'https://www.altalessinia.it/webcam/', Fonte: '<a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
   { Paese: 'Passo Fittanze (1399 m)', Lat: 45.6839, Long: 10.9791, LinkWebcam: 'http://www.ampex.tn.it/meteofittanze/webcam.jpg', Pagina: 'https://www.altalessinia.it/webcam/', Fonte: '<a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' }
 ];
 async function loadCams(){
   if (!lastData) return;
-  const list = (lastData.Webcam || []).filter(c => c.LinkWebcam).concat(EXTRA_CAMS);
+  const list = (lastData.Webcam || []).filter(c => c.LinkWebcam).concat(EXTRA_CAMS.filter(c => !c.modo));
   const todo = list.filter(c => !camOk.has(String(c.LinkWebcam).trim()));
   camLayer.clearLayers(); windyMarkers.clear(); odhMarkers.clear();
-  loadOdh();
+  loadOdh(); EXTRA_CAMS.filter(c => c.modo).forEach(addExtraCam);
   list.forEach(c => { const i = camOk.get(String(c.LinkWebcam).trim()); if (i && i.ok) addMeteo4Cam(c, i); });
   if (todo.length && !camCheckRunning && proxyBase()){
     camCheckRunning = true; setCamStatus();
