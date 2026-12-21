@@ -308,9 +308,6 @@ body.rainon .legend .rb{display:inline}
 /* webcam */
 .cam{background:none;border:0}
 .cam div{width:28px;height:28px;border-radius:8px;background:#263238;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.5);border:1.5px solid #fff}
-.cam.windy div{background:#8a3ffc}
-.cam.odh div{background:#e65100}
-.cam.sky div{background:#0277bd}
 .cam svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .campop h3{margin:0;padding:9px 12px;font-size:16px;color:#fff;background:#263238}
 .campop a.ph{display:block;background:#111;min-height:200px;text-align:center}
@@ -435,11 +432,8 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
   </button>
-  <button class="sbtn" id="btnCam" type="button" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg></span><span class="lbl">Webcam<small id="camLbl">al posto delle stazioni</small></span>
-  </button>
-  <button class="sbtn" id="btnWorldCam" type="button" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/><circle cx="17.5" cy="17.5" r="3.2" fill="currentColor" stroke="none"/></svg></span><span class="lbl">Webcam nel mondo<small id="worldCamLbl">spente</small></span>
+  <button class="sbtn" id="btnCam" type="button" data-fly="flyCam" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg></span><span class="lbl">Webcam<small id="camLbl">spente</small></span>
   </button>
   <button class="sbtn" id="btnRadar" type="button" data-fly="flyRadar" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg></span><span class="lbl">Radar<small id="radarLbl">spento</small></span>
@@ -531,6 +525,20 @@ dialog .pri{background:var(--teal);color:#fff}
   <div class="wkfilt" id="windFilt"><b>💨 Tipo di vento</b><small>Le stazioni mandano il vento in modi diversi a seconda della rete o del programma. Togli la spunta per nascondere un tipo sulla mappa e non usarlo per vento interpolato, flusso e nowcasting. Vale per il vento; la raffica è sempre il valore massimo.</small><div id="windFiltList"></div></div>
 </section>
 
+<section class="fly" id="flyCam" aria-label="Webcam">
+  <header><h2>Webcam</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div role="radiogroup">
+    <label class="opt"><input type="radio" name="camreg" value=""> <span>Nessuna<small>torna alle stazioni meteo</small></span></label>
+    <label class="opt"><input type="radio" name="camreg" value="it"> <span>Webcam Italia<small>rete Meteo4, Alto Adige, SkylineWebcams, Windy</small></span></label>
+    <label class="opt"><input type="radio" name="camreg" value="eu"> <span>Europa<small>Italia compresa</small></span></label>
+    <label class="opt"><input type="radio" name="camreg" value="af"> <span>Africa</span></label>
+    <label class="opt"><input type="radio" name="camreg" value="as"> <span>Asia</span></label>
+    <label class="opt"><input type="radio" name="camreg" value="nam"> <span>Nord e Centro America<small>Caraibi compresi</small></span></label>
+    <label class="opt"><input type="radio" name="camreg" value="sam"> <span>Sud America</span></label>
+    <label class="opt"><input type="radio" name="camreg" value="oc"> <span>Oceania</span></label>
+  </div>
+  <p class="note">Le webcam prendono il posto dei cerchietti delle stazioni; la mappa si sposta sulla zona scelta. Webcam della rete Meteo4, Open Data Hub (Alto Adige), SkylineWebcams e Windy.</p>
+</section>
 <section class="fly" id="flyRadar" aria-label="Radar">
   <header><h2>Radar meteo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div role="radiogroup">
@@ -1745,8 +1753,8 @@ function applyMode(){
   else { map.removeLayer(camLayer); if (stnVisible) stnRenderer.addTo(map); else { map.removeLayer(stnRenderer); drawn = []; } }
   $('btnCam').setAttribute('aria-pressed', cams); $('btnStations').setAttribute('aria-pressed', !cams);
   $('btnInfo').disabled = cams; $('btnInfo').style.opacity = cams ? .45 : 1;
-  $('camLbl').textContent = cams ? 'attive: tocca per tornare alle stazioni' : 'al posto delle stazioni';
-  if (typeof worldCamOn !== 'undefined' && worldCamOn){ if (cams) map.removeLayer(worldCamLayer); else { worldCamLayer.addTo(map); loadWorldCams(); } }
+  $('camLbl').textContent = cams ? CAM_REGIONS[camRegion].n : 'spente';
+  document.querySelectorAll('input[name=camreg]').forEach(i => i.checked = i.value === (cams ? camRegion : ''));
   store.set('mode', mode); drawLegend();
 }
 
@@ -2024,7 +2032,7 @@ async function loadOdh(){
   }
   const b = map.getBounds().pad(0.3);
   odhCams.forEach((c, i) => {
-    if (odhMarkers.has(i) || !b.contains([c[1], c[2]])) return;
+    if (odhMarkers.has(i) || !b.contains([c[1], c[2]]) || !camLocalOk(c[1], c[2])) return;
     const [name, lat, lon, alt, img, link, holder] = c;
     const credit = 'Webcam da <a href="https://opendatahub.com" target="_blank" rel="noopener">Open Data Hub</a> (NOI Techpark)' + (holder ? ' · ' + holder : '') + (alt != null ? ' · ' + Math.round(alt) + ' m' : '');
     odhMarkers.set(i, L.marker([lat, lon], { icon: camIcon('odh'), title: 'Webcam ' + name, zIndexOffset: 1000 })
@@ -2048,6 +2056,7 @@ function camPopupEl(title, imgSrc, fallbackSrc, href, credit){
 // 'link' = la foto è su un indirizzo che il proxy non può raggiungere (porta non standard) e la pagina in https non può mostrarla:
 // nel riquadro c'è il pulsante per aprirla in una nuova scheda
 function addExtraCam(c){
+  if (!camLocalOk(c.Lat, c.Long)) return;
   const title = c.Paese;
   const pop = () => {
     if (c.modo === 'diretta') return camPopupEl(title, withBust(c.LinkWebcam), null, safeUrl(c.Pagina), c.Fonte);
@@ -2062,7 +2071,7 @@ function addExtraCam(c){
 }
 function addMeteo4Cam(c, info){
   const lat = num(c.Lat), lon = num(c.Long);
-  if (lat == null || lon == null) return;
+  if (lat == null || lon == null || !camLocalOk(lat, lon)) return;
   const raw = String(c.LinkWebcam).trim(), title = decode(c.Paese);
   const httpsUrl = raw.startsWith('//') ? 'https:' + raw : raw.replace(/^http:/, 'https:');
   const openUrl = raw.startsWith('//') ? 'http:' + raw : raw;
@@ -2072,6 +2081,40 @@ function addMeteo4Cam(c, info){
     .addTo(camLayer);
 }
 let lastData = null;
+// zone delle webcam: Italia (dentro il confine), Europa (Italia compresa) e gli altri continenti
+const CAM_REGIONS = {
+  it: { n: 'Italia', b: [[36.4, 6.5], [47.2, 18.7]] },
+  eu: { n: 'Europa', b: [[34, -25], [71.5, 45]] },
+  af: { n: 'Africa', b: [[-35.5, -26], [37.6, 58]] },
+  as: { n: 'Asia', b: [[-11, 34], [56, 150]] },
+  nam: { n: 'Nord e Centro America', b: [[7, -170], [72, -52]] },
+  sam: { n: 'Sud America', b: [[-56, -82], [13, -34]] },
+  oc: { n: 'Oceania', b: [[-48, 110], [0, 180]] }
+};
+// paesi di SkylineWebcams -> continente (Isole Canarie, Madeira ecc. vanno con il loro paese)
+const SKY_CONT = {};
+[['eu', 'albania austria bulgaria czech-republic deutschland ellada espana faroe-islands france hrvatska hungary iceland ireland italia lithuania luxembourg malta netherlands norge poland portugal repubblica-di-san-marino romania schweiz slovenija turkey united-kingdom'],
+ ['af', 'cabo-verde kenya mauritius senegal seychelles south-africa zambia zanzibar'],
+ ['as', 'china israel jordan maldives philippines sri-lanka thailand vietnam'],
+ ['nam', 'barbados belize bermuda canada caribbean-netherlands costa-rica dominican-republic el-salvador grenada guadeloupe honduras martinique mexico panama puerto-rico sint-maarten united-states us-virgin-islands'],
+ ['sam', 'argentina bolivia brasil chile colombia ecuador peru uruguay venezuela'],
+ ['oc', 'australia']].forEach(([k, l]) => l.split(' ').forEach(c => SKY_CONT[c] = k));
+// continente di un punto (per le webcam che hanno solo le coordinate, come Windy): confini approssimati
+function geoCont(lat, lon){
+  if ((lat < -10 && lon > 110) || (lon > 150 && lat < 0) || (lon < -140 && lat < 0)) return 'oc';
+  if (lon < -30) return (lat > 12.5 || (lon < -77.2 && lat > 7)) ? 'nam' : 'sam';
+  if ((lat > 35.8 && lon > -25 && lon < 40) || (lat > 50 && lon < 60) || (lat > 40 && lon < 50 && lon >= 40)) return 'eu';
+  if ((lat < 37.6 && lon > -26 && lon < 52 && !(lat > 29.5 && lon > 34)) || (lat < 0 && lon < 60)) return 'af';
+  return 'as';
+}
+let camRegion = CAM_REGIONS[store.get('camRegion')] ? store.get('camRegion') : 'it';
+// la webcam sta nella zona scelta? (country = paese SkylineWebcams, se noto)
+function camIn(lat, lon, country){
+  if (camRegion === 'it') return country ? (country === 'italia' || country === 'repubblica-di-san-marino') : inItalyPoly(lat, lon);
+  return (country ? SKY_CONT[country] : geoCont(lat, lon)) === camRegion;
+}
+// webcam della rete Meteo4, Open Data Hub e aggiunte a mano: sono in Italia e dintorni
+const camLocalOk = (lat, lon) => camRegion === 'eu' || (camRegion === 'it' && inItalyPoly(lat, lon));
 // webcam aggiunte a mano (oltre a quelle della rete Meteo4), con la pagina d'origine; le stesse sono ammesse dal proxy
 const EXTRA_CAMS = [
   { Paese: 'Malga San Giorgio – Est (Alta Lessinia)', Lat: 45.6625, Long: 11.0445, LinkWebcam: 'https://embed.skylinewebcams.com/media.php?id=2970&w=400', modo: 'diretta', Pagina: 'https://www.skylinewebcams.com/webcam/italia/veneto/verona/malga-san-giorgio.html', Fonte: 'SkylineWebcams · <a href="https://www.altalessinia.it/webcam/" target="_blank" rel="noopener">altalessinia.it</a>' },
@@ -2083,7 +2126,7 @@ async function loadCams(){
   const list = (lastData.Webcam || []).filter(c => c.LinkWebcam).concat(EXTRA_CAMS.filter(c => !c.modo));
   const todo = list.filter(c => !camOk.has(String(c.LinkWebcam).trim()));
   camLayer.clearLayers(); windyMarkers.clear(); odhMarkers.clear(); skyMarkersW.clear();
-  loadOdh(); EXTRA_CAMS.filter(c => c.modo).forEach(addExtraCam); skyShow(camLayer, skyMarkersW, 5).then(setCamStatus);
+  loadOdh(); EXTRA_CAMS.filter(c => c.modo).forEach(addExtraCam); skyShow(camLayer, skyMarkersW, 0).then(setCamStatus);
   list.forEach(c => { const i = camOk.get(String(c.LinkWebcam).trim()); if (i && i.ok) addMeteo4Cam(c, i); });
   if (todo.length && !camCheckRunning && proxyBase()){
     camCheckRunning = true; setCamStatus();
@@ -2106,7 +2149,7 @@ async function loadCams(){
    ogni voce: [id, lat, lon, titolo, percorso della pagina]; la posizione è quella della località (SkylineWebcams non dà
    le coordinate della singola webcam): più webcam della stessa località sono disposte su un piccolo cerchio attorno al centro */
 let skyCams = null, skyLoading = null;
-const skyMarkersW = new Map(), skyMarkersG = new Map();
+const skyMarkersW = new Map();
 function skyLoad(){
   if (skyCams) return Promise.resolve(skyCams);
   if (!skyLoading) skyLoading = fetch('skyline-cams.json?v=2').then(r => r.json()).then(j => (skyCams = j.c)).catch(() => { skyLoading = null; return null; });
@@ -2133,84 +2176,55 @@ async function skyShow(layer, markers, minZoom){
   const list = await skyLoad(); if (!list) return 0;
   const b = map.getBounds().pad(0.2), ex = skyExclude();
   list.forEach(c => {
-    if (markers.has(c[0]) || ex.has(c[0]) || !b.contains([c[1], c[2]])) return;
+    if (markers.has(c[0]) || ex.has(c[0]) || !b.contains([c[1], c[2]]) || !camIn(c[1], c[2], c[4].split('/')[0])) return;
     markers.set(c[0], skyMarker(c).addTo(layer));
   });
   return markers.size;
 }
 let windyTimer;
-async function loadWindy(){
-  if (!windyOn || mode !== 'webcam' || !proxyBase() || map.getZoom() < 6) return;
-  const b = map.getBounds();
-  try {
-    const r = await fetchT(`${proxyBase()}windy?n=${b.getNorth()}&s=${b.getSouth()}&e=${b.getEast()}&w=${b.getWest()}&z=${map.getZoom()}`, 15000);
-    if (r.status === 501){ windyOn = false; setCamStatus(); return; }
-    if (!r.ok) return;
-    (await r.json()).forEach(w => {
-      if (windyMarkers.has(w.id)) return;
-      const title = w.title || w.city;
-      windyMarkers.set(w.id, L.marker([w.lat, w.lon], { icon: camIcon('windy'), title: 'Webcam ' + title, zIndexOffset: 1500 })
-        .bindPopup(() => camPopupEl(title, w.img, null, safeUrl(w.link), 'Webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>'), { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) })
-        .addTo(camLayer));
-    });
-    setCamStatus();
-  } catch(e){}
-}
-function setCamStatus(){
-  if (mode !== 'webcam') return;
-  const ok = [...camOk.values()].filter(i => i.ok).length, total = lastData ? (lastData.Webcam || []).length : 0;
-  $('legTitle').textContent = 'Webcam'; $('legOff').style.display = 'none';
-  $('bar').style.background = 'none'; $('bar').style.height = '0';
-  let t = camCheckRunning ? `Verifica webcam in corso… ${camOk.size}/${total}` : `${ok} webcam Meteo4 funzionanti`;
-  if (windyMarkers.size) t += ` · ${windyMarkers.size} Windy nell'area`;
-  if (odhMarkers.size) t += ` · ${odhMarkers.size} Alto Adige/Dolomiti`;
-  if (skyMarkersW.size) t += ` · ${skyMarkersW.size} SkylineWebcams`;
-  $('ticks').textContent = t;
-}
-
-/* ===== WEBCAM NEL MONDO (Windy): sopra le stazioni, in tutto il mondo ===== */
-// l'area visibile viene divisa in riquadri allineati a una griglia (massimo 22,5° x 45° allo zoom 4, dimezzati a ogni livello),
+// l'area visibile viene divisa in riquadri allineati a una griglia (22,5° x 45° allo zoom 4, dimezzati a ogni livello),
 // così le richieste si ripetono uguali e il proxy le tiene in cache
-var worldCamOn = false, worldCamTimer = 0;
-var worldCamLayer = L.layerGroup(), worldMarkers = new Map();
-async function loadWorldCams(){
-  if (!worldCamOn || !proxyBase()) return;
-  if (mode === 'webcam'){ $('worldCamLbl').textContent = 'già nella modalità Webcam'; return; }
+async function loadWindy(){
+  if (!windyOn || mode !== 'webcam' || !proxyBase() || map.getZoom() < 4) return;
   const z = Math.max(4, Math.min(12, map.getZoom())), dLat = 22.5 / 2 ** (z - 4), dLon = 45 / 2 ** (z - 4);
   const b = map.getBounds(), c = map.getCenter(), tiles = [];
   for (let la = Math.floor(Math.max(-85, b.getSouth()) / dLat) * dLat; la < Math.min(85, b.getNorth()); la += dLat)
     for (let lo = Math.floor(b.getWest() / dLon) * dLon; lo < b.getEast(); lo += dLon) tiles.push([la, lo]);
   tiles.sort((p, q) => Math.hypot(p[0] + dLat / 2 - c.lat, p[1] + dLon / 2 - c.lng) - Math.hypot(q[0] + dLat / 2 - c.lat, q[1] + dLon / 2 - c.lng));
-  $('worldCamLbl').textContent = 'caricamento…';
-  await skyShow(worldCamLayer, skyMarkersG, 4);
-  let bad = false;
   await Promise.all(tiles.slice(0, 8).map(async ([la, lo]) => {
     const w = ((lo + 180) % 360 + 360) % 360 - 180;                 // longitudini oltre ±180 riportate nel giro normale
     try {
       const r = await fetchT(`${proxyBase()}windy?n=${la + dLat}&s=${la}&e=${w + dLon}&w=${w}&z=${z}`, 15000);
-      if (r.status === 501){ bad = true; return; }
-      if (!r.ok) return;
+      if (r.status === 501){ windyOn = false; return; }
+      if (!r.ok || mode !== 'webcam') return;
       (await r.json()).forEach(x => {
-        if (worldMarkers.has(x.id)) return;
-        const title = x.city || x.title;
-        worldMarkers.set(x.id, L.marker([x.lat, x.lon], { icon: camIcon('windy'), title: 'Webcam ' + title, zIndexOffset: 1500 })
-          .bindPopup(() => camPopupEl(x.title || title, x.img, null, safeUrl(x.link), 'Webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>'), { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) })
-          .addTo(worldCamLayer));
+        if (windyMarkers.has(x.id) || !camIn(x.lat, x.lon)) return;
+        const title = x.title || x.city;
+        windyMarkers.set(x.id, L.marker([x.lat, x.lon], { icon: camIcon('windy'), title: 'Webcam ' + title, zIndexOffset: 1500 })
+          .bindPopup(() => camPopupEl(title, x.img, null, safeUrl(x.link), 'Webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>'), { maxWidth: popupWidth(), minWidth: Math.min(popupWidth(), 420) })
+          .addTo(camLayer));
       });
     } catch(e){}
   }));
-  if (!worldCamOn) return;
-  $('worldCamLbl').textContent = (bad && !skyMarkersG.size) ? 'serve la chiave Windy nel proxy' : `${worldMarkers.size + skyMarkersG.size} webcam caricate`;
+  setCamStatus();
 }
-function setWorldCam(on){
-  worldCamOn = on; $('btnWorldCam').setAttribute('aria-pressed', on);
-  if (on){ worldCamLayer.addTo(map); loadWorldCams(); }
-  else { map.removeLayer(worldCamLayer); worldCamLayer.clearLayers(); worldMarkers.clear(); skyMarkersG.clear(); $('worldCamLbl').textContent = 'spente'; }
-}
-$('btnWorldCam').addEventListener('click', () => setWorldCam(!worldCamOn));
-map.on('moveend', () => { if (!worldCamOn) return; clearTimeout(worldCamTimer); worldCamTimer = setTimeout(loadWorldCams, 450); });
 // le foto Windy del piano gratuito scadono dopo 10 minuti: ogni 9 minuti si rileggono quelle dell'area visibile
-setInterval(() => { if (worldCamOn && !document.hidden && !(map._popup && map._popup.isOpen() && worldCamLayer.hasLayer(map._popup._source))){ worldCamLayer.clearLayers(); worldMarkers.clear(); skyMarkersG.clear(); loadWorldCams(); } }, 9 * 60e3);
+setInterval(() => {
+  if (mode !== 'webcam' || document.hidden || (map._popup && map._popup.isOpen())) return;
+  windyMarkers.forEach(m => camLayer.removeLayer(m)); windyMarkers.clear(); loadWindy();
+}, 9 * 60e3);
+function setCamStatus(){
+  if (mode !== 'webcam') return;
+  const ok = [...camOk.values()].filter(i => i.ok).length, total = lastData ? (lastData.Webcam || []).length : 0;
+  $('legTitle').textContent = 'Webcam'; $('legOff').style.display = 'none';
+  $('bar').style.background = 'none'; $('bar').style.height = '0';
+  let t = (CAM_REGIONS[camRegion].n) + ' · ' + (camRegion === 'it' || camRegion === 'eu' ? (camCheckRunning ? `verifica webcam Meteo4… ${camOk.size}/${total}` : `${ok} webcam Meteo4`) : '');
+  t = t.replace(/ · $/, '');
+  if (windyMarkers.size) t += ` · ${windyMarkers.size} Windy`;
+  if (odhMarkers.size) t += ` · ${odhMarkers.size} Alto Adige/Dolomiti`;
+  if (skyMarkersW.size) t += ` · ${skyMarkersW.size} SkylineWebcams`;
+  $('ticks').textContent = t;
+}
 
 /* ===== LEGENDA ===== */
 function drawLegend(){
@@ -3741,7 +3755,7 @@ async function updateRegion(){
 let moveTimer;
 map.on('moveend', () => {
   clearTimeout(moveTimer);
-  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam'){ loadWindy(); loadOdh(); skyShow(camLayer, skyMarkersW, 5).then(setCamStatus); } if (hist && !hist.full) loadHistVisible(); }, 350);
+  moveTimer = setTimeout(() => { updateComuni(); updateZone(); updateRegion(); if (mode === 'webcam'){ loadWindy(); loadOdh(); skyShow(camLayer, skyMarkersW, 0).then(setCamStatus); } if (hist && !hist.full) loadHistVisible(); }, 350);
 });
 map.on('zoomend', () => { if (comuniLayer._map) styleComuni(); });
 
@@ -6064,7 +6078,15 @@ flyBtns.forEach(b => b.addEventListener('click', () => {
   openFly(b.dataset.fly);
 }));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => openFly(null)));
-$('btnCam').addEventListener('click', () => { openFly(null); mode = mode === 'webcam' ? 'stazioni' : 'webcam'; applyMode(); });
+document.querySelectorAll('input[name=camreg]').forEach(i => i.addEventListener('change', () => {
+  if (!i.checked) return;
+  if (!i.value){ mode = 'stazioni'; applyMode(); return; }
+  camRegion = i.value; store.set('camRegion', camRegion);
+  mode = 'webcam'; map.closePopup();
+  map.fitBounds(CAM_REGIONS[camRegion].b, { animate: false });
+  applyMode();
+  if (narrow()) openFly(null);
+}));
 $('btnCom').addEventListener('click', () => { comuniOn = !comuniOn; store.set('comuni', comuniOn ? '1' : '0'); $('btnCom').setAttribute('aria-pressed', comuniOn); updateComuni(); });
 $('btnCom').setAttribute('aria-pressed', comuniOn);
 const setInfoLbl = () => { $('infoLbl').textContent = !canHover ? 'si aprono toccando il cerchietto' : infoMode === 'hover' ? 'al passaggio del mouse' : 'solo con un clic'; $('btnInfo').setAttribute('aria-pressed', infoMode === 'hover' && canHover); };
