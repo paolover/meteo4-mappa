@@ -25,6 +25,7 @@
 //                        rkstep aggiorna l'anno in corso 25 stazioni alla volta, oppure aggiunge le stazioni ids (max 40)
 //  GET /anom?ds=t|p&b=1961|1991&y=&m=   anomalia mensile su griglia 0,5° (NOAA PSL: GHCN-CAMS temperatura, PREC/L pioggia)
 //                        e media trentennale dello stesso mese; &info=1 dà l'ultimo mese disponibile
+//  GET /pcn?map=igm25|igm100|idro|/ms_ogc/WMS_v1.3/...map&<WMS>  mappe del Geoportale Nazionale (solo http) passate in https, cache 30 giorni
 //  GET /odhcam           webcam dell'Open Data Hub (Alto Adige, Dolomiti, A22) in forma compatta, cache 12 ore
 //  GET /qc               controllo qualità: stazioni con sensori bloccati (direzione del vento ferma da 48 ore,
 //                        anemometro a zero da 48 ore, velocità/temperatura/umidità sempre uguali). Lo stato viene
@@ -34,6 +35,13 @@ const SOURCE = 'https://www.meteo4.com/stazioni/rete/MappaLeaflet/online_json.js
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const UA = { 'User-Agent': 'Meteo4-Mappa-PWA (proxy)' };
 const json = (o, status = 200, maxAge = 60) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + maxAge } });
+
+// mappe WMS del Geoportale Nazionale (wms.pcn.minambiente.it) ammesse da /pcn
+const PCN_MAPS = {
+  igm25: '/ms_ogc/WMS_v1.3/raster/IGM_25000.map',
+  igm100: '/ms_ogc/WMS_v1.3/raster/IGM_100000.map',
+  idro: '/ms_ogc/WMS_v1.3/Vettoriali/Reticolo_idrografico.map'
+};
 
 async function cached(ctx, key, ttl, make) {
   const cache = caches.default;
@@ -498,6 +506,23 @@ export default {
         return new Response(r.body, { headers: { 'Content-Type': r.headers.get('Content-Type') } });
       });
       return res.ok ? withCors(res) : new Response('Foto non disponibile', { status: 502, headers: CORS });
+    }
+
+    // /pcn?map=NOME&...parametri WMS: mappe del Geoportale Nazionale (solo http, quindi passano da qui), cache 30 giorni.
+    // Solo le mappe elencate in PCN_MAPS e solo richieste GetMap/GetCapabilities
+    if (p === '/pcn') {
+      const mp = url.searchParams.get('map') || '';
+      const m = PCN_MAPS[mp] || (/^\/ms_ogc\/WMS_v1\.3\/(raster|Vettoriali)\/[A-Za-z0-9_]+\.map$/.test(mp) ? mp : '');
+      const req = (url.searchParams.get('request') || url.searchParams.get('REQUEST') || '').toLowerCase();
+      if (!m || (req !== 'getmap' && req !== 'getcapabilities')) return new Response('Mappa non ammessa', { status: 404, headers: CORS });
+      const q = new URLSearchParams(url.searchParams); q.delete('map');
+      const target = 'http://wms.pcn.minambiente.it/ogc?map=' + m + '&' + q.toString();
+      const res = await cached(ctx, 'pcn:' + target, req === 'getmap' ? 2592000 : 86400, async () => {
+        const r = await fetch(target, { headers: UA });
+        if (!r.ok) return new Response('Geoportale Nazionale: ' + r.status, { status: 502 });
+        return new Response(r.body, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'image/png' } });
+      });
+      return withCors(res);
     }
 
     if (p === '/dpc') {
