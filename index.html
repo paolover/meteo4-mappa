@@ -1087,7 +1087,7 @@ function eutDemTile(z, x, y){
   eutDem.set(k, pr); return pr;
 }
 // stazioni con temperatura recente (ultimi 90 minuti) nella zona: [lat, lon, T al livello del mare]
-async function eutStations(b){
+async function eutStations(b, lay){
   const base = proxyBase(), out = [], now = Date.now(), seen = new Set();
   const add = (la, lo, T, alt, ts) => { if (T == null || !isFinite(T) || la == null || lo == null) return; if (ts && now - ts > 90 * 60e3) return; const k = la.toFixed(2) + ',' + lo.toFixed(2); if (seen.has(k)) return; seen.add(k); out.push([la, lo, T + EUT_LAPSE * (alt || 0)]); };
   const jobs = [];
@@ -1098,12 +1098,13 @@ async function eutStations(b){
       if (la < -90 || la >= 90 || lo < -180 || lo >= 180) return;
       const k = la + ',' + lo, c = netData.metar.get(k);
       if (c && now - c.at < 9 * 60e3) return;
-      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => { if (!j.error) netData.metar.set(k, { at: Date.now(), st: j.st }); }).catch(() => {}));
+      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 20000).then(r => r.json()).then(j => { if (!j.error) netData.metar.set(k, { at: Date.now(), st: j.st }); }).catch(() => {}));
     });
     for (const net of ['ch', 'at']) if (!netData[net] || now - netData[net].at > 9 * 60e3)
       jobs.push(fetchT(base + 'net?src=' + net, 30000).then(r => r.json()).then(j => { if (!j.error) netData[net] = { at: Date.now(), st: j.st }; }).catch(() => {}));
   }
-  await Promise.all(jobs);
+  // si disegna subito con i dati già presenti; quando arrivano le altre stazioni si ridisegna (una volta)
+  if (jobs.length && lay && !lay._wait){ lay._wait = true; Promise.all(jobs).then(() => { lay._wait = false; lay._sched(); }); }
   const B = b.pad(0.3);
   for (const t of netData.metar.values()) (t.st || []).forEach(o => { if (B.contains([o.lat, o.lon])) add(o.lat, o.lon, o.T, o.alt, o.ts); });
   for (const net of ['ch', 'at']) if (netData[net]) netData[net].st.forEach(o => { if (B.contains([o.lat, o.lon])) add(o.lat, o.lon, o.T, o.alt, o.ts); });
@@ -1118,11 +1119,11 @@ function eutColor(T){
 async function eutDraw(lay, gen){
   const m = lay._m; if (!m || m.getZoom() < 4){ if (lay._img){ m.removeLayer(lay._img); lay._img = null; } return; }
   const b = m.getBounds(), size = m.getSize();
-  const st = await eutStations(b); if (gen !== lay._gen) return;
+  const st = await eutStations(b, lay); if (gen !== lay._gen) return;
   if (st.length < 3) return;
   // griglia del valore al livello del mare (circa 90 x 60 caselle), inverso della distanza con le stazioni nel raggio
   const GW = 90, GH = Math.max(30, Math.round(90 * size.y / size.x)), S = b.getSouth(), N = b.getNorth(), W = b.getWest(), E = b.getEast();
-  const cellKm = (E - W) * 111 * Math.cos((S + N) / 2 * Math.PI / 180) / GW, R = Math.max(40, cellKm * 6), R2 = R * R;
+  const cellKm = (E - W) * 111 * Math.cos((S + N) / 2 * Math.PI / 180) / GW, R = Math.max(40, Math.min(300, cellKm * 5)), R2 = R * R;
   const bucket = new Map(), bs = R / 111;                                      // secchi in gradi per cercare le stazioni vicine
   st.forEach(s => { const k = Math.floor(s[0] / bs) + ',' + Math.floor(s[1] / bs); (bucket.get(k) || bucket.set(k, []).get(k)).push(s); });
   const T0 = new Float32Array(GW * GH).fill(NaN);
