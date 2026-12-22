@@ -3954,7 +3954,7 @@ map.on('layeradd', e => {
   set3D(false); v3dNote('Questo livello si vede solo nella mappa normale: sei tornato al 2D.');
 });
 // se l'ultima volta era in 3D, la libreria si scarica appena l'app è ferma, così il passaggio al 3D è subito pronto
-if (store.get('v3d') === '1') (window.requestIdleCallback || setTimeout)(() => set3D(true), 1500);
+if (store.get('v3d') === '1') setTimeout(() => { try { set3D(true); } catch(e){} }, 1500);
 
 
 function openStorico(x){
