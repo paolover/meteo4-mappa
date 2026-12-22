@@ -1048,8 +1048,8 @@ const T_COLS = [[94, 60, 153], [49, 54, 149], [69, 117, 180], [116, 173, 209], [
 const P_COLS = [[255, 247, 188], [199, 233, 140], [120, 198, 121], [65, 182, 196], [44, 127, 184], [37, 52, 148], [122, 1, 119]];
 const snowDay = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const THEMA = {
-  'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + arithRule(20, 6, 3), lut: { f: g => g / 6 - 20, lo: -6, hi: 20, cols: T_COLS }, it: 1, leg: [T_COLS, '−6 °C', '20 °C'], ticks: ['−6', '0', '5', '10', '15', '20 °C'], tickAt: [-6, 0, 5, 10, 15, 20], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
-  'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + arithRule(0, 13, 4), lut: { f: g => g * 13, lo: 400, hi: 2400, cols: P_COLS }, it: 1, leg: [P_COLS, '400 mm', '2400 mm'], ticks: ['400', '800', '1200', '1600', '2000', '2400 mm'], tickAt: [400, 800, 1200, 1600, 2000, 2400], src: 'ISPRA, media annua 1951–2022' },
+  'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + arithRule(20, 6, 3), lut: { f: g => g / 6 - 20, lo: -6, hi: 20, cols: T_COLS }, it: 1, leg: [T_COLS, '−6 °C', '20 °C'], ticks: ['−6', '0', '5', '10', '15', '20'], unit: '°C, anno 2024', tickAt: [-6, 0, 5, 10, 15, 20], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
+  'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + arithRule(0, 13, 4), lut: { f: g => g * 13, lo: 400, hi: 2400, cols: P_COLS }, it: 1, leg: [P_COLS, '400 mm', '2400 mm'], ticks: ['400', '800', '1200', '1600', '2000', '2400'], unit: 'mm/anno, 1951–2022', tickAt: [400, 800, 1200, 1600, 2000, 2400], src: 'ISPRA, media annua 1951–2022' },
   'Copertura nevosa (satellite)': { url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_NDSI_Snow_Cover/default/' + snowDay + '/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', tiles: 1, maxNative: 8, leg: [[[198, 219, 239], [107, 174, 214], [33, 113, 181], [255, 255, 255]], 'poca neve', 'neve fitta'], src: 'NASA MODIS (Aqua), giorno ' + snowDay.split('-').reverse().join('/') + ': dove ci sono nubi il satellite non vede il suolo' },
   'Foreste': { url: 'https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ForestType_2018/ImageServer' + arcImg, leg: [[[78, 168, 0], [0, 99, 0]], 'latifoglie', 'conifere'], src: 'Copernicus, tipo di foresta 2018' },
   'Uso del suolo (Corine)': { url: ISPRA + 'corine_land_cover/CorineLandCover/MapServer' + arcMap, it: 1, src: 'Corine Land Cover (ISPRA): città, campi, boschi, pascoli, rocce, acque' },
@@ -3566,7 +3566,7 @@ function themaDraw(){
     const ticks = t.tickAt && t.lut
       ? el('div', { className: 'tlt', style: 'position:relative;height:13px;display:block' }, t.tickAt.map((v, i) => el('span', { textContent: t.ticks[i], style: `position:absolute;left:${(v - t.lut.lo) / (t.lut.hi - t.lut.lo) * 100}%;transform:translateX(${i === 0 ? 0 : i === t.tickAt.length - 1 ? -100 : -50}%)` })))
       : el('div', { className: 'tlt' }, [el('span', { textContent: t.leg[1] }), el('span', { textContent: t.leg[2] })]);
-    lb.append(el('div', { className: 'tlr' }, [el('b', { textContent: n }), el('div', { className: 'tlb', style: 'background:' + grad }), ticks]));
+    lb.append(el('div', { className: 'tlr' }, [el('b', { textContent: n + (t.unit ? ' (' + t.unit + ')' : '') }), el('div', { className: 'tlb', style: 'background:' + grad }), ticks]));
   });
   lb.hidden = !lb.childNodes.length;
   const k = [...overOn].length; $('themaLbl').textContent = k ? k + (k === 1 ? ' mappa accesa' : ' mappe accese') : 'sentieri, clima, foreste, rischi…';
