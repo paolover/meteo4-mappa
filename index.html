@@ -799,7 +799,7 @@ dialog .pri{background:var(--teal);color:#fff}
   <h3>Caccia ai temporali</h3>
   <label class="opt"><input type="checkbox" id="chaseOn"> <span>Celle temporalesche e percorso probabile<small>Italia e dintorni, radar della Protezione Civile ogni 5 minuti: supercelle, tornado, grandine, downburst, raffiche, pioggia forte e flash flood (stima)</small></span></label>
   <p class="note" id="chaseInfo"></p>
-  <div class="tcleg"><b>Pericolo</b><div><span><i style="background:#43a047"></i>cella</span> <span><i style="background:#fbc02d"></i>basso</span> <span><i style="background:#fb8c00"></i>moderato</span> <span><i style="background:#e53935"></i>alto</span> <span><i style="background:#8e24aa"></i>tornado</span></div></div>
+  <div class="tcleg"><b>Pericolo</b><div><span><i style="background:#64b5f6"></i>pioggia senza fulmini</span> <span><i style="background:#43a047"></i>cella</span> <span><i style="background:#fbc02d"></i>basso</span> <span><i style="background:#fb8c00"></i>moderato</span> <span><i style="background:#e53935"></i>alto</span> <span><i style="background:#8e24aa"></i>tornado</span></div></div>
   <p class="note">S = possibile supercella, ≋ = linea o sistema. La linea tratteggiata grigia è il percorso degli ultimi 30 minuti; il cono è dove la cella può trovarsi nella prossima ora. Il radar pubblico non misura la rotazione: è una stima.</p>
   <h3>Allerte e temporali</h3>
   <label class="opt"><input type="checkbox" id="maOn"> <span>Allerte ufficiali in Europa (MeteoAlarm)<small>dai servizi meteo nazionali, in corso o nelle prossime 24 ore, per i Paesi in vista</small></span></label>
@@ -6917,15 +6917,17 @@ function chFind(m){
   const { a, W, H, z } = m, lab = new Int32Array(W * H), st = new Int32Array(W * H), out = [];
   for (let i = 0; i < W * H; i++){
     if (a[i] < 40 || lab[i]) continue;
-    let sp = 0, n = 0, sx = 0, sy = 0, sw = 0, mx = 0, n45 = 0, n50 = 0, n55 = 0, n60 = 0; st[sp++] = i; lab[i] = 1;
+    let sp = 0, n = 0, sx = 0, sy = 0, sw = 0, mx = 0, n45 = 0, n50 = 0, n55 = 0, n60 = 0; st[sp++] = i; lab[i] = 1; const hist = new Uint32Array(96);
     while (sp){
       const k = st[--sp], x = k % W, y = (k / W) | 0, v = a[k], w = v - 35;
-      n++; sx += x * w; sy += y * w; sw += w; if (v > mx) mx = v; if (v >= 45) n45++; if (v >= 50) n50++; if (v >= 55) n55++; if (v >= 60) n60++;
+      n++; sx += x * w; sy += y * w; sw += w; hist[Math.min(95, v)]++; if (v >= 45) n45++; if (v >= 50) n50++; if (v >= 55) n55++; if (v >= 60) n60++;
       if (x > 0 && !lab[k - 1] && a[k - 1] >= 40){ lab[k - 1] = 1; st[sp++] = k - 1; }
       if (x < W - 1 && !lab[k + 1] && a[k + 1] >= 40){ lab[k + 1] = 1; st[sp++] = k + 1; }
       if (y > 0 && !lab[k - W] && a[k - W] >= 40){ lab[k - W] = 1; st[sp++] = k - W; }
       if (y < H - 1 && !lab[k + W] && a[k + W] >= 40){ lab[k + W] = 1; st[sp++] = k + W; }
     }
+    // massimo "robusto": il valore raggiunto da almeno 3 pixel (o dallo 0,3% della cella), così un pixel di disturbo non conta
+    for (let v = 95, cum = 0, need = Math.max(3, n * 0.003); v >= 40; v--){ cum += hist[v]; if (cum >= need){ mx = v; break; } }
     const X = m.ox + sx / sw, Y = m.oy + sy / sw, [lat, lon] = ungpx(X, Y, z), km = chKm(lat, z), k2 = km * km;
     if (mx < 45 || n * k2 < 8) continue;                                    // eco deboli o troppo piccole: non sono celle
     out.push({ X, Y, lat, lon, km, mx, area: n * k2, a45: n45 * k2, a50: n50 * k2, a55: n55 * k2, a60: n60 * k2 });
@@ -6954,6 +6956,27 @@ function chEnvOf(h, i){
   const shS = sh06 < 10 ? 0 : Math.min(1.5, sh06 / 20), scp = cape / 1000 * Math.max(0, srh03) / 50 * shS;
   const stp = cape / 1500 * Math.max(0, srh01) / 150 * (sh06 < 12.5 ? 0 : Math.min(1.5, sh06 / 20)) * (lcl < 1000 ? 1 : lcl > 2000 ? 0 : (2000 - lcl) / 1000) * (cin > 200 ? 0 : cin < 50 ? 1 : (200 - cin) / 150);
   return { cape, cin, li: g('lifted_index'), sh06, sh01, srh03, srh01, mean, RM, LM, lcl, spread: T - Td, lapse, fzl: g('freezing_level_height'), pw: g('total_column_integrated_water_vapour'), rh7: g('relative_humidity_700hPa'), gust: g('wind_gusts_10m') || 0, scp, stp };
+}
+// fulmini MTG (EUMETSAT) degli ultimi 10 minuti sulla zona: un'immagine per intervallo, si contano i pixel con fulmini vicino alla cella
+async function chLtg(B, t){
+  const W = 480, H = Math.max(60, Math.round(W * (B.getNorth() - B.getSouth()) / ((B.getEast() - B.getWest()) * Math.cos(B.getCenter().lat * Math.PI / 180))));
+  let t0 = at5(t); try { if (!histT){ const lt = await liTime(); if (lt) t0 = lt; } } catch(e){}
+  const one = async tt => { try {
+    const u = `https://view.eumetsat.int/geoserver/wms?service=WMS&request=GetMap&version=1.1.1&layers=mtg_fd:li_afa&styles=&format=image/png&transparent=true&srs=EPSG:4326&bbox=${B.getWest()},${B.getSouth()},${B.getEast()},${B.getNorth()}&width=${W}&height=${H}&time=` + new Date(tt).toISOString().replace('.000Z', 'Z');
+    const bmp = await createImageBitmap(await (await fetchT(u, 20000)).blob()), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, W, H).data; } catch(e){ return null; } };
+  const ds = (await Promise.all([0, 1].map(i => one(t0 - i * 3e5)))).filter(Boolean);
+  return ds.length ? { ds, W, H, b: B } : null;
+}
+function chLtgAt(L, c){
+  const b = L.b, x = (c.lon - b.getWest()) / (b.getEast() - b.getWest()) * L.W, y = (b.getNorth() - c.lat) / (b.getNorth() - b.getSouth()) * L.H;
+  const rKm = Math.sqrt(c.area / Math.PI) + 8, rx = rKm / (111.32 * Math.cos(c.lat * Math.PI / 180)) / (b.getEast() - b.getWest()) * L.W, ry = rKm / 111.32 / (b.getNorth() - b.getSouth()) * L.H;
+  let n = 0;
+  for (let j = Math.floor(y - ry); j <= y + ry; j++) for (let i = Math.floor(x - rx); i <= x + rx; i++){
+    if (i < 0 || j < 0 || i >= L.W || j >= L.H || ((i - x) / rx) ** 2 + ((j - y) / ry) ** 2 > 1) continue;
+    if (L.ds.some(d => d[(j * L.W + i) * 4 + 3] > 60)) n++;
+  }
+  return n;
 }
 async function chEnv(cells, t){
   const hr = new Date(Math.round(t / 36e5) * 36e5).toISOString().slice(0, 13) + ':00', need = [];
@@ -6988,12 +7011,13 @@ function chAssess(c, all){
   if (c.n >= 2 && dev >= 15 && sp >= 10){ s++; ws.push(`devia a destra del vento medio di ${Math.round(dev)}°`); }
   if (c.n >= 2 && dRM < 5 && e.sh06 >= 12){ s++; ws.push('si muove come una supercella destrorsa'); }
   const left = c.n >= 2 && dev <= -20 && dLM < 5 && e.sh06 >= 15;
-  R.sup = c.mx < 50 || c.area < 15 ? 0 : s >= 5 ? 3 : s >= 3 ? 2 : s >= 2 ? 1 : 0; why.sup = ws.join(', ') + (left ? (ws.length ? '; ' : '') + 'devia a sinistra: possibile supercella sinistrorsa' : '');
+  const conv = e.cape >= 150 || c.ltg > 0;                                               // è davvero un temporale?
+  R.sup = c.mx < 50 || c.area < 15 || e.cape < 250 ? 0 : s >= 5 ? 3 : s >= 3 ? 2 : s >= 2 ? 1 : 0; why.sup = ws.join(', ') + (left ? (ws.length ? '; ' : '') + 'devia a sinistra: possibile supercella sinistrorsa' : '');
   // tornado
   R.tor = R.sup >= 2 && e.stp >= 3 && R.sup === 3 ? 3 : R.sup >= 2 && e.stp >= 1 ? 2 : R.sup >= 2 && e.stp >= 0.5 ? 1 : 0;
   why.tor = R.tor ? `indice tornado ${e.stp.toFixed(1)}, base delle nubi a circa ${Math.round(e.lcl / 100) * 100} m, elicità nei bassi strati ~${Math.round(e.srh01)} m²/s²` : (e.stp >= 1 ? 'ambiente favorevole ma la cella non è organizzata' : '');
   // grandine
-  R.hail = c.mx >= 60 && (e.cape >= 1000 || R.sup >= 2) ? 3 : c.mx >= 58 && (e.fzl || 0) < 4300 ? 2 : c.mx >= 55 ? 1 : 0;
+  R.hail = !conv ? 0 : c.mx >= 60 && (e.cape >= 1000 || R.sup >= 2) ? 3 : c.mx >= 58 && e.cape >= 300 ? 2 : c.mx >= 55 ? 1 : 0;
   const size = R.hail === 3 ? (R.sup >= 2 && c.mx >= 63 ? 'oltre 5 cm possibile' : '2–5 cm') : R.hail === 2 ? '1–2 cm' : R.hail === 1 ? 'piccola o graupel' : '';
   why.hail = R.hail ? `eco fino a ${c.mx} dBZ (${Math.round(c.a55)} km² sopra 55), zero termico ${e.fzl != null ? Math.round(e.fzl / 100) * 100 + ' m' : 'n.d.'}; chicchi ${size}` : '';
   // downburst
@@ -7001,6 +7025,7 @@ function chAssess(c, all){
   let d = 0; const wd = [];
   if (c.collapse){ d += 2; wd.push('il nucleo sta crollando'); } if (c.mx >= 55) d++; if (e.lapse >= 7){ d++; wd.push(`aria in quota molto fredda (${e.lapse.toFixed(1)} °C/km)`); }
   if (dry && c.mx >= 45){ d++; wd.push('aria secca sotto la nube (evaporazione)'); } if (wet){ d++; wd.push('nucleo carico di pioggia'); } if (e.cape >= 1000) d++;
+  if (!conv) d = Math.min(d, 1);
   R.db = d >= 4 ? 3 : d >= 3 ? 2 : d >= 2 ? 1 : 0; why.db = (dry ? 'tipo secco' : wet ? 'tipo umido' : '') + (wd.length ? ': ' + wd.join(', ') : '');
   // raffiche
   let r = 0; const wr = [];
@@ -7008,8 +7033,8 @@ function chAssess(c, all){
   if (sp >= 60){ r++; wr.push(`cella veloce (${Math.round(sp)} km/h)`); } if (R.db >= 2) r++; if (c.area > 1500){ r++; wr.push('linea o sistema temporalesco'); } if (e.sh06 >= 20) r++;
   R.gust = r >= 4 ? 3 : r >= 3 ? 2 : r >= 2 ? 1 : 0; why.gust = wr.join(', ');
   // pioggia molto forte
-  const rate = chRate(c.mx);
-  R.rain = c.mx >= 55 || (c.mx >= 52 && (e.pw || 0) >= 30) ? 3 : c.mx >= 50 && c.a50 >= 5 ? 2 : c.mx >= 46 ? 1 : 0;
+  const rate = chRate(conv ? c.mx : Math.min(c.mx, 48));                                  // senza convezione le eco forti sono spesso banda di fusione
+  R.rain = !conv ? (c.mx >= 50 ? 1 : 0) : c.mx >= 55 || (c.mx >= 52 && (e.pw || 0) >= 30) ? 3 : c.mx >= 50 && c.a50 >= 5 ? 2 : c.mx >= 46 ? 1 : 0;
   why.rain = `fino a circa ${Math.round(rate)} mm/h nel nucleo` + ((e.pw || 0) >= 30 ? `, aria molto umida (${Math.round(e.pw)} mm di acqua precipitabile)` : '');
   // flash flood: pioggia caduta in un punto mentre la cella passa (più le celle che la seguono sulla stessa strada)
   const dCell = 2 * Math.sqrt(c.area / Math.PI), stay = Math.min(3, dCell / Math.max(sp, 5));
@@ -7021,20 +7046,22 @@ function chAssess(c, all){
   why.ff = `circa ${Math.round(acc)} mm in un punto al passaggio` + (sp < 15 ? ', cella lenta o ferma' : '') + (c.train ? `, altre ${c.train} celle sulla stessa traiettoria (effetto treno)` : '');
   // tipo di supercella
   c.kind = R.sup >= 2 ? ((e.pw || 0) >= 30 && (c.a50 >= 60 || e.lcl < 800) ? 'HP' : (e.pw || 99) < 18 && c.a50 < 15 && e.lcl > 1500 ? 'LP' : 'classica') : '';
+  c.conv = conv;
   c.R = R; c.why = why; c.size = size; c.lvl = Math.max(R.hail, R.db, R.gust, R.rain, R.ff, R.sup >= 2 ? 2 : 0, R.tor ? 3 : 0);
 }
 function chIcon(c){
-  const col = c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], sym = c.R.tor >= 2 ? '🌪' : c.R.sup >= 2 ? 'S' : c.area > 1500 ? '≋' : '⚡';
+  const col = !c.conv ? '#64b5f6' : c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], sym = !c.conv ? '💧' : c.R.tor >= 2 ? '🌪' : c.R.sup >= 2 ? 'S' : c.area > 1500 ? '≋' : '⚡';
   return L.divIcon({ className: 'chIco', html: `<b style="background:${col}">${sym}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] });
 }
 function chCard(c){
   const e = c.env, R = c.R;
   const row = (k, t, extra) => R[k] ? el('div', { className: 'chr' }, [el('span', { className: 'chl', textContent: CH_LV[R[k]], style: 'background:' + CH_COL[R[k]] }), el('b', { textContent: t }), c.why[k] || extra ? el('small', { textContent: [extra, c.why[k]].filter(Boolean).join(' · ') }) : '']) : '';
-  const title = R.tor >= 2 ? '🌪 Supercella potenzialmente tornadica' : R.sup === 3 ? '⛈ Supercella probabile' : R.sup === 2 ? '⛈ Possibile supercella' : c.area > 1500 ? '⛈ Linea o sistema temporalesco' : c.mx >= 50 ? '⛈ Cella temporalesca forte' : '⛈ Cella temporalesca';
+  const title = !c.conv ? '🌧 Nucleo di pioggia (senza segni di temporale)' : R.tor >= 2 ? '🌪 Supercella potenzialmente tornadica' : R.sup === 3 ? '⛈ Supercella probabile' : R.sup === 2 ? '⛈ Possibile supercella' : c.area > 1500 ? '⛈ Linea o sistema temporalesco' : c.mx >= 50 ? '⛈ Cella temporalesca forte' : '⛈ Cella temporalesca';
   const dir = CH_DIR[Math.round(((Math.atan2(c.vx, -c.vy) * 180 / Math.PI) + 360) % 360 / 45) % 8];
   const trend = c.n < 2 ? 'appena nata o appena vista' : c.collapse ? 'in esaurimento (il nucleo crolla)' : c.grow ? 'in rafforzamento' : 'stabile';
   const kids = [el('b', { className: 'cht', textContent: title }),
     el('small', { textContent: `Eco massima ${c.mx} dBZ · ${Math.round(c.area)} km² · ${c.life ? 'vista da almeno ' + c.life + ' minuti' : 'nuova'} · ${trend}` }),
+    el('small', { textContent: c.ltg == null ? 'Fulmini: dato non disponibile' : c.ltg ? `Fulmini: sì, attività elettrica negli ultimi 10 minuti (${c.ltg} punti dal satellite MTG)` : 'Fulmini: nessuno negli ultimi 10 minuti' }),
     el('small', { textContent: c.spd >= 5 ? `Va verso ${dir} a circa ${Math.round(c.spd)} km/h: il cono mostra dove sarà fra 15, 30, 45 e 60 minuti` : 'Quasi ferma: piove a lungo negli stessi posti' }),
     c.kind ? el('small', { className: 'chk', textContent: 'Tipo: ' + (c.kind === 'HP' ? 'HP – molta pioggia attorno al nucleo, la rotazione e un eventuale tornado possono essere nascosti dalla pioggia' : c.kind === 'LP' ? 'LP – poca pioggia, nube ben visibile, grandine grossa possibile' : 'classica') }) : '',
     el('div', { className: 'chrs' }, [row('sup', 'Supercella'), row('tor', 'Tornado'), row('hail', 'Grandine'), row('db', 'Downburst'), row('gust', 'Raffiche'), row('rain', 'Pioggia molto forte'), row('ff', 'Flash flood')]),
@@ -7046,7 +7073,7 @@ function chCard(c){
 function chDraw(){
   const g = L.layerGroup();
   CH.cells.forEach(c => {
-    const col = c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], ll = [c.lat, c.lon];
+    const col = !c.conv ? '#64b5f6' : c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], ll = [c.lat, c.lon];
     if (c.track.length > 1) g.addLayer(L.polyline(c.track.map(p => [p.lat, p.lon]).concat([ll]), { color: '#455a64', weight: 2, dashArray: '3 5', opacity: .8, interactive: false }));
     if (c.spd >= 5){
       const pos = h => ungpx(c.X + c.vx * h, c.Y + c.vy * h, CH.z), wide = h => (3 + (0.18 + (c.n < 2 ? 0.17 : c.n < 3 ? 0.08 : 0)) * c.spd * h + Math.sqrt(c.area / Math.PI)) / c.km;
@@ -7077,6 +7104,7 @@ async function chRun(force){
     const ms = await Promise.all([0, 10, 20, 30, 60].map(k => dpcMosaic(t - k * 6e4, B, z)));
     if (run !== CH.run) return;
     if (!ms[0]) throw new Error('radar');
+    const ltgP = chLtg(B, t);
     const F = ms.slice(0, 4).map(m => m ? chFind(m) : null), g = (ms[4] && rvMotion(ms[4], ms[0], 60)) || { vx: 0, vy: 0 };
     const cells = F[0];
     cells.forEach(c => {
@@ -7084,7 +7112,7 @@ async function chRun(force){
       c.track = [p30, p20, p10].filter(Boolean); c.n = 1 + c.track.length; c.life = p30 ? 30 : p20 ? 20 : p10 ? 10 : 0;
       const ref = p20 || p10, dt = p20 ? 20 : 10;
       let vx = g.vx, vy = g.vy;
-      if (ref){ const cx = (c.X - ref.X) * 60 / dt, cy = (c.Y - ref.Y) * 60 / dt, w = Math.min(0.8, 0.3 + 0.15 * c.track.length);
+      if (ref && c.area < 1500){ const cx = (c.X - ref.X) * 60 / dt, cy = (c.Y - ref.Y) * 60 / dt, w = Math.min(0.8, 0.3 + 0.15 * c.track.length);
         if (Math.hypot(cx, cy) * c.km < 130){ vx = w * cx + (1 - w) * g.vx; vy = w * cy + (1 - w) * g.vy; } }
       c.vx = vx; c.vy = vy; c.spd = Math.hypot(vx, vy) * c.km;
       c.collapse = !!(p10 && p10.mx >= 55 && p10.mx - c.mx >= 5);
@@ -7092,11 +7120,12 @@ async function chRun(force){
     });
     cells.sort((a, b) => b.mx - a.mx || b.area - a.area);
     const top = cells.slice(0, 160); CH.z = z; CH.t = t; CH.box = B;
-    await chEnv(top, t); if (run !== CH.run) return;
+    const [ltg] = await Promise.all([ltgP, chEnv(top, t)]); if (run !== CH.run) return;
+    top.forEach(c => { c.ltg = ltg ? chLtgAt(ltg, c) : null; });
     top.forEach(c => chAssess(c, top));
     CH.cells = top; chDraw();
-    const sev = top.filter(c => c.lvl >= 2).length, sup = top.filter(c => c.R.sup >= 2).length, tor = top.filter(c => c.R.tor >= 2).length;
-    info.textContent = top.length ? `Radar delle ${hhmm(t)}: ${top.length} ${top.length === 1 ? 'cella' : 'celle'}` + (sev ? `, ${sev} con fenomeni forti` : '') + (sup ? `, ${sup} possibili supercelle` : '') + (tor ? `, ${tor} potenzialmente tornadiche` : '') + '. Tocca una cella per i dettagli.'
+    const nc = top.filter(c => c.conv).length, sev = top.filter(c => c.conv && c.lvl >= 2).length, sup = top.filter(c => c.R.sup >= 2).length, tor = top.filter(c => c.R.tor >= 2).length;
+    info.textContent = top.length ? `Radar delle ${hhmm(t)}: ${nc} ${nc === 1 ? 'cella temporalesca' : 'celle temporalesche'}` + (top.length > nc ? ` e ${top.length - nc} nuclei di pioggia senza fulmini` : '') + (sev ? `, ${sev} con fenomeni forti` : '') + (sup ? `, ${sup} possibili supercelle` : '') + (tor ? `, ${tor} potenzialmente tornadiche` : '') + '. Tocca una cella per i dettagli.'
       : `Radar delle ${hhmm(t)}: nessuna cella temporalesca nella zona.`;
   } catch(e){ if (run === CH.run) info.textContent = 'Radar della Protezione Civile non disponibile in questo momento.'; }
 }
