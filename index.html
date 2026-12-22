@@ -1993,6 +1993,7 @@ function setStnVisible(on){
   document.body.classList.toggle('nostn', !on);
   if (!on){ map.closePopup(); tip.remove && map.removeLayer(tip); }
   if (mode !== 'webcam') applyMode();
+  v3dStVis();                              // anche nella vista 3D
 }
 $('btnShowStn').addEventListener('click', () => setStnVisible(!stnVisible));
 
@@ -3831,6 +3832,13 @@ function v3dSetOver(){
   document.querySelectorAll('#v3dCtl input[data-over]').forEach(c => c.checked = overOn.has(c.dataset.over));
 }
 // stazioni: stesso valore e stessi colori della mappa normale (parametro scelto, dati per data, controllo qualità)
+// cerchietti e valori delle stazioni in 3D: seguono il pulsante "Dati sulla mappa"
+function v3dStVis(){
+  try { if (!v3d || !v3d.getLayer('stc')) return; } catch(e){ return; }
+  const v = stnVisible ? 'visible' : 'none';
+  v3d.setLayoutProperty('stc', 'visibility', v); v3d.setLayoutProperty('stt', 'visibility', v);
+  if (!stnVisible && v3dPop){ v3dPop.remove(); v3dPop = null; }
+}
 function v3dStations(){
   if (!v3d || !v3dStReady) return;
   const p = hist ? HP(hparam) : P(param), feats = [];
@@ -3880,7 +3888,7 @@ function v3dBuild(){
   });
   v3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   v3d.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
-  v3d.on('load', () => { v3dStReady = true; v3dSetBase(); v3dSetOver(); v3dStations(); $('v3dMsg').textContent = ''; });
+  v3d.on('load', () => { v3dStReady = true; v3dSetBase(); v3dSetOver(); v3dStations(); v3dStVis(); $('v3dMsg').textContent = ''; });
   v3d.on('click', 'stc', e => {
     const x = stations[e.features[0].properties.i]; if (!x) return;
     if (v3dPop) v3dPop.remove();
