@@ -1050,6 +1050,7 @@ const snowDay = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const THEMA = {
   'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + arithRule(20, 6, 3), lut: { f: g => g / 6 - 20, lo: -6, hi: 20, cols: T_COLS }, it: 1, leg: [T_COLS, '−6 °C', '20 °C'], ticks: ['−6', '0', '5', '10', '15', '20'], unit: '°C, anno 2024', tickAt: [-6, 0, 5, 10, 15, 20], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
   'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + arithRule(0, 13, 4), lut: { f: g => g * 13, lo: 400, hi: 2400, cols: P_COLS }, it: 1, leg: [P_COLS, '400 mm', '2400 mm'], ticks: ['400', '800', '1200', '1600', '2000', '2400'], unit: 'mm/anno, 1951–2022', tickAt: [400, 800, 1200, 1600, 2000, 2400], src: 'ISPRA, media annua 1951–2022' },
+  'Nevosità media': { url: 'https://geoservice.dlr.de/eoc/land/wms?service=WMS&request=GetMap&version=1.3.0&layers=GSP_SCD_MEAN&styles=gsp_scd&crs=EPSG:3857&bbox={bbox}&width=256&height=256&format=image/png&transparent=true', leg: [[[255, 255, 255], [0, 230, 168], [0, 76, 115], [115, 0, 77], [0, 0, 31], [0, 0, 0]], '0', '365 giorni'], ticks: ['0', '73', '146', '219', '292', '365'], unit: 'giorni di neve al suolo all\'anno, media dal 2001', src: 'DLR Global SnowPack (satellite MODIS): giorni all\'anno con neve al suolo, media dal 2001; un tocco dà il valore' },
   'Copertura nevosa (satellite)': { url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_NDSI_Snow_Cover/default/' + snowDay + '/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', tiles: 1, maxNative: 8, leg: [[[198, 219, 239], [107, 174, 214], [33, 113, 181], [255, 255, 255]], 'poca neve', 'neve fitta'], src: 'NASA MODIS (Aqua), giorno ' + snowDay.split('-').reverse().join('/') + ': dove ci sono nubi il satellite non vede il suolo' },
   'Carta geologica': { url: 'https://sinacloud.isprambiente.it/arcgisgeo/rest/services/geo/SGI_ISPRA_Geologia1M/MapServer' + arcMap, url100k: 'https://sinacloud.isprambiente.it/arcgisgeo/rest/services/geo/SGI_ISPRA_geologia100K/MapServer' + arcMap, it: 1, src: 'ISPRA – Servizio Geologico d\'Italia: 1:1.000.000, da vicino 1:100.000; un tocco dà la formazione' },
   'Foreste': { url: 'https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ForestType_2018/ImageServer' + arcImg, leg: [[[78, 168, 0], [0, 99, 0]], 'latifoglie', 'conifere'], src: 'Copernicus, tipo di foresta 2018' },
@@ -3650,8 +3651,8 @@ async function stoYear(y){ const j = await statsFetch(sto.id, y); const c = { n:
 const THEMA_GROUPS = [
   ['Percorsi', [['Sentieri escursionistici', 'sentieri segnati (CAI e altri), da Waymarked Trails'], ['Ciclovie', 'itinerari ciclabili (Via Claudia Augusta, ciclovie regionali…)'], ['Percorsi MTB', 'percorsi segnati per mountain bike'], ['Piste da sci', 'piste di discesa e di fondo']]],
   ['Acque', [["Corsi d'acqua e laghi del Veneto", 'reticolo della Regione del Veneto: un tocco dà il nome del fiume e del bacino']]],
-  ['Clima', [[EUT_NAME, 'adesso, in tutta Europa: stazioni METAR, Svizzera, Austria e Meteo4, con la correzione per la quota']].concat(Object.keys(THEMA).slice(0, 3).map(n => [n, THEMA[n].src]))],
-  ['Territorio', Object.keys(THEMA).slice(3).map(n => [n, THEMA[n].src])]
+  ['Clima', [[EUT_NAME, 'adesso, in tutta Europa: stazioni METAR, Svizzera, Austria e Meteo4, con la correzione per la quota']].concat(Object.keys(THEMA).slice(0, 4).map(n => [n, THEMA[n].src]))],
+  ['Territorio', Object.keys(THEMA).slice(4).map(n => [n, THEMA[n].src])]
 ];
 function setOver(n, on){
   const l = overLayers[n]; if (!l || on === map.hasLayer(l)) return;
@@ -3678,7 +3679,7 @@ function themaDraw(){
     const grad = 'linear-gradient(90deg,' + t.leg[0].map(c => `rgb(${c.join(',')})`).join(',') + ')';
     const ticks = t.tickAt && t.lut
       ? el('div', { className: 'tlt', style: 'position:relative;height:13px;display:block' }, t.tickAt.map((v, i) => el('span', { textContent: t.ticks[i], style: `position:absolute;left:${(v - t.lut.lo) / (t.lut.hi - t.lut.lo) * 100}%;transform:translateX(${i === 0 ? 0 : i === t.tickAt.length - 1 ? -100 : -50}%)` })))
-      : el('div', { className: 'tlt' }, [el('span', { textContent: t.leg[1] }), el('span', { textContent: t.leg[2] })]);
+      : el('div', { className: 'tlt' }, (t.ticks || [t.leg[1], t.leg[2]]).map(x => el('span', { textContent: x })));
     lb.append(el('div', { className: 'tlr' }, [el('b', { textContent: n + (t.unit ? ' (' + t.unit + ')' : '') }), el('div', { className: 'tlb', style: 'background:' + grad }), ticks]));
   });
   if (overOn.has(EUT_NAME)){
@@ -3818,6 +3819,27 @@ map.on('click', e => {
   }, 120);
 });
 
+/* ===== NEVOSITÀ MEDIA: un tocco dà i giorni medi di neve al suolo (DLR Global SnowPack) ===== */
+const NEVE_N = 'Nevosità media';
+async function neveInfo(lat, lon){
+  const [x, y] = merc(lat, lon), d = 300;
+  try {
+    const j = await (await fetchT(`https://geoservice.dlr.de/eoc/land/wms?service=WMS&request=GetFeatureInfo&version=1.3.0&layers=GSP_SCD_MEAN&query_layers=GSP_SCD_MEAN&styles=&crs=EPSG:3857&bbox=${x - d},${y - d},${x + d},${y + d}&width=3&height=3&i=1&j=1&info_format=application/json`, 15000)).json();
+    const v = j.features && j.features[0] && j.features[0].properties.scdmean; return v == null ? null : +v;
+  } catch(e){ return null; }
+}
+const neveCard = v => el('div', { className: 'acque' }, [el('b', { textContent: '❄️ ' + (v == null ? 'Nessun dato qui' : v > 0 ? Math.round(v) + ' giorni di neve all\'anno' : 'Neve al suolo quasi mai') }),
+  el('div', { className: 'src', textContent: 'Media dei giorni con neve al suolo, dal 2001 (satellite)' }), el('small', { className: 'note', textContent: 'Fonte: DLR Global SnowPack' })]);
+map.on('click', e => {
+  if (!overOn.has(NEVE_N) || overOn.has(GEO_N)) return;
+  setTimeout(async () => {
+    if (map._popup && map.hasLayer(map._popup) && !map._popup._acque) return;
+    const v = await neveInfo(e.latlng.lat, e.latlng.lng);
+    if (map._popup && map.hasLayer(map._popup) && !map._popup._acque) return;
+    const pp = L.popup({ maxWidth: 300, minWidth: 200 }).setLatLng(e.latlng).setContent(neveCard(v)); pp._acque = true; pp.openOn(map);
+  }, 120);
+});
+
 /* ===== VISTA 3D: la mappa diventa 3D al posto di quella normale (MapLibre, gratuita, con il rilievo dei Terrain Tiles AWS) =====
    Per essere leggera: stazioni disegnate dalla scheda grafica (uno strato GeoJSON, non centinaia di elementi della pagina),
    un'unica fonte di rilievo per terreno e ombreggiatura, rilievo fino allo zoom 13, densità dei pixel limitata a 1,5.
@@ -3937,6 +3959,9 @@ function v3dBuild(){
   });
   v3d.on('click', async e => {
     if (v3d.queryRenderedFeatures(e.point, { layers: ['stc'] }).length) return;     // tocco su una stazione
+    if (overOn.has(NEVE_N) && !overOn.has(GEO_N)){
+      neveInfo(e.lngLat.lat, e.lngLat.lng).then(v => { if (v3dPop) v3dPop.remove(); v3dPop = new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setDOMContent(neveCard(v)).addTo(v3d); });
+    }
     if (overOn.has(GEO_N) && IT_BOUNDS.contains([e.lngLat.lat, e.lngLat.lng])){
       geoInfo(e.lngLat.lat, e.lngLat.lng, Math.round(v3d.getZoom() + 1)).then(a => { if (v3dPop) v3dPop.remove(); v3dPop = new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setDOMContent(geoCard(a)).addTo(v3d); });
     }
