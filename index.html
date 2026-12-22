@@ -132,6 +132,7 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .tclist button i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35);flex:none}
 .tclist button small{display:block;color:var(--muted);font-size:11px}
 .chIco b{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 13px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.chRain b{width:10px;height:10px;border:1.5px solid #fff;background:#64b5f6;box-shadow:0 0 2px rgba(0,0,0,.5)}
 .chTip{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 3px;font-size:10px;color:#333}.chTip::before{display:none}
 .chcard{font-size:12.5px;line-height:1.35}.chcard>small{display:block;color:#4a5560;margin:2px 0}.chcard .cht{font-size:15px;display:block;margin-bottom:3px}
 .chcard .chk{color:#6a1b9a;font-weight:600}.chcard .che{font-size:11px;color:#5b6670;margin-top:6px}.chrs{margin:6px 0 2px}
@@ -7019,7 +7020,7 @@ function chAssess(c, all){
   // grandine
   R.hail = !conv ? 0 : c.mx >= 60 && (e.cape >= 1000 || R.sup >= 2) ? 3 : c.mx >= 58 && e.cape >= 300 ? 2 : c.mx >= 55 ? 1 : 0;
   const size = R.hail === 3 ? (R.sup >= 2 && c.mx >= 63 ? 'oltre 5 cm possibile' : '2–5 cm') : R.hail === 2 ? '1–2 cm' : R.hail === 1 ? 'piccola o graupel' : '';
-  why.hail = R.hail ? `eco fino a ${c.mx} dBZ (${Math.round(c.a55)} km² sopra 55), zero termico ${e.fzl != null ? Math.round(e.fzl / 100) * 100 + ' m' : 'n.d.'}; chicchi ${size}` : '';
+  why.hail = R.hail ? `eco fino a ${c.mx} dBZ (${Math.round(c.a55)} km² sopra 55), zero termico ${e.fzl != null ? Math.round(e.fzl / 100) * 100 + ' m' : 'n.d.'}; chicchi: ${size}` : '';
   // downburst
   const dry = e.spread >= 12 || (e.rh7 != null && e.rh7 < 40), wet = (e.pw || 0) >= 30 && c.mx >= 55;
   let d = 0; const wd = [];
@@ -7031,7 +7032,7 @@ function chAssess(c, all){
   let r = 0; const wr = [];
   if (e.gust >= 15){ r++; wr.push(`raffiche del modello ${Math.round(e.gust * 3.6)} km/h`); } if (e.gust >= 25) r++;
   if (sp >= 60){ r++; wr.push(`cella veloce (${Math.round(sp)} km/h)`); } if (R.db >= 2) r++; if (c.area > 1500){ r++; wr.push('linea o sistema temporalesco'); } if (e.sh06 >= 20) r++;
-  R.gust = r >= 4 ? 3 : r >= 3 ? 2 : r >= 2 ? 1 : 0; why.gust = wr.join(', ');
+  R.gust = r >= 4 ? 3 : r >= 3 ? 2 : r >= 2 ? 1 : 0; why.gust = wr.join(', ') || (R.db >= 2 ? 'per le correnti discendenti del temporale' : 'vento forte in quota che il temporale porta al suolo');
   // pioggia molto forte
   const rate = chRate(conv ? c.mx : Math.min(c.mx, 48));                                  // senza convezione le eco forti sono spesso banda di fusione
   R.rain = !conv ? (c.mx >= 50 ? 1 : 0) : c.mx >= 55 || (c.mx >= 52 && (e.pw || 0) >= 30) ? 3 : c.mx >= 50 && c.a50 >= 5 ? 2 : c.mx >= 46 ? 1 : 0;
@@ -7074,17 +7075,21 @@ function chDraw(){
   const g = L.layerGroup();
   CH.cells.forEach(c => {
     const col = !c.conv ? '#64b5f6' : c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], ll = [c.lat, c.lon];
+    if (!c.conv){                                                                          // nucleo di pioggia senza temporale: solo un puntino
+      g.addLayer(L.marker(ll, { icon: L.divIcon({ className: 'chIco chRain', html: '<b></b>', iconSize: [12, 12], iconAnchor: [6, 6] }), title: 'Nucleo di pioggia' }).bindPopup(() => chCard(c), { maxWidth: 340, minWidth: 250 }));
+      return;
+    }
     if (c.track.length > 1) g.addLayer(L.polyline(c.track.map(p => [p.lat, p.lon]).concat([ll]), { color: '#455a64', weight: 2, dashArray: '3 5', opacity: .8, interactive: false }));
     if (c.spd >= 5){
-      const pos = h => ungpx(c.X + c.vx * h, c.Y + c.vy * h, CH.z), wide = h => (3 + (0.18 + (c.n < 2 ? 0.17 : c.n < 3 ? 0.08 : 0)) * c.spd * h + Math.sqrt(c.area / Math.PI)) / c.km;
+      const pos = h => ungpx(c.X + c.vx * h, c.Y + c.vy * h, CH.z), wide = h => (2 + (0.12 + (c.n < 2 ? 0.12 : c.n < 3 ? 0.05 : 0)) * c.spd * h + 0.5 * Math.sqrt(Math.min(c.area, 400) / Math.PI)) / c.km;
       const nx = -c.vy / Math.hypot(c.vx, c.vy), ny = c.vx / Math.hypot(c.vx, c.vy), Lf = [], Rt = [];
       for (let h = 0; h <= 1.0001; h += 0.125){ const X = c.X + c.vx * h, Y = c.Y + c.vy * h, w = wide(h); Lf.push(ungpx(X + nx * w, Y + ny * w, CH.z)); Rt.push(ungpx(X - nx * w, Y - ny * w, CH.z)); }
       g.addLayer(L.polygon(Lf.concat(Rt.reverse()), { color: col, weight: 1, fillColor: col, fillOpacity: .13, opacity: .5, interactive: false }));
       g.addLayer(L.polyline([ll, pos(1)], { color: col, weight: 2.5, opacity: .9, interactive: false }));
       [0.25, 0.5, 0.75, 1].forEach(h => g.addLayer(L.circleMarker(pos(h), { radius: 3, color: '#fff', weight: 1, fillColor: col, fillOpacity: 1, interactive: false })
-        .bindTooltip('+' + Math.round(h * 60) + '′', { permanent: h === 1 || h === 0.5, direction: 'right', className: 'chTip', offset: [4, 0] })));
+        .bindTooltip('+' + Math.round(h * 60) + '′', { permanent: h === 1 && map.getZoom() >= 8, direction: 'right', className: 'chTip', offset: [4, 0] })));
     }
-    g.addLayer(L.circle(ll, { radius: Math.sqrt(c.area / Math.PI) * 1000, color: col, weight: 1.5, fill: false, dashArray: '4 3', interactive: false }));
+    if (c.area < 1500) g.addLayer(L.circle(ll, { radius: Math.sqrt(c.area / Math.PI) * 1000, color: col, weight: 1.5, fill: false, dashArray: '4 3', interactive: false }));
     g.addLayer(L.marker(ll, { icon: chIcon(c), zIndexOffset: 800, title: 'Cella temporalesca' }).bindPopup(() => chCard(c), { maxWidth: 340, minWidth: 250 }));
   });
   if (CH.layer) map.removeLayer(CH.layer);
@@ -7139,7 +7144,7 @@ $('chaseOn').addEventListener('change', e => setChase(e.target.checked));
 map.on('moveend', () => { if (!CH.on) return; clearTimeout(CH._m); CH._m = setTimeout(() => {
   const b = map.getBounds(); if (CH.box && CH.box.contains(b.pad(-0.05)) && CH.z >= 6) return; chRun(); }, 700); });
 if (store.get('chase')) setChase(true);
-window.__ch = { CH, chRun, setChase, at: t => { histT = t; } };   // per le prove dalla console
+window.__ch = { CH, chRun, setChase, chAssess, chEnvOf, chCard, at: t => { histT = t; } };   // per le prove dalla console
 
 /* ===== AVVIO ===== */
 applyMode();
