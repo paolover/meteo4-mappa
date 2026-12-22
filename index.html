@@ -131,6 +131,12 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .tclist button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;cursor:pointer}
 .tclist button i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35);flex:none}
 .tclist button small{display:block;color:var(--muted);font-size:11px}
+.chIco b{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 13px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.chTip{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 3px;font-size:10px;color:#333}.chTip::before{display:none}
+.chcard{font-size:12.5px;line-height:1.35}.chcard>small{display:block;color:#4a5560;margin:2px 0}.chcard .cht{font-size:15px;display:block;margin-bottom:3px}
+.chcard .chk{color:#6a1b9a;font-weight:600}.chcard .che{font-size:11px;color:#5b6670;margin-top:6px}.chrs{margin:6px 0 2px}
+.chr{display:grid;grid-template-columns:62px 1fr;column-gap:6px;align-items:baseline;margin:3px 0}.chr small{grid-column:2;color:#5b6670;font-size:11px}
+.chl{display:inline-block;text-align:center;border-radius:8px;color:#fff;font-size:10.5px;font-weight:700;padding:1px 4px;text-shadow:0 0 2px rgba(0,0,0,.4)}
 .tcleg{font-size:11px;margin:4px 0}.tcleg #tcLeg{display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:3px}
 .tcleg span{display:inline-flex;align-items:center;gap:3px}.tcleg i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.35)}
 .mapop .maw{display:flex;gap:6px;align-items:flex-start;margin:6px 0;padding-top:6px;border-top:1px solid #e3e8eb}.mapop .maw i{width:12px;height:12px;border-radius:3px;flex:none;margin-top:3px;border:1px solid rgba(0,0,0,.3)}.mapop .maw small{display:block;color:#5b6670;font-size:11px;white-space:pre-line}
@@ -790,6 +796,11 @@ dialog .pri{background:var(--teal);color:#fff}
 
 <section class="fly" id="flyTs" aria-label="Tempo estremo">
   <header><h2>Tempo estremo</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <h3>Caccia ai temporali</h3>
+  <label class="opt"><input type="checkbox" id="chaseOn"> <span>Celle temporalesche e percorso probabile<small>Italia e dintorni, radar della Protezione Civile ogni 5 minuti: supercelle, tornado, grandine, downburst, raffiche, pioggia forte e flash flood (stima)</small></span></label>
+  <p class="note" id="chaseInfo"></p>
+  <div class="tcleg"><b>Pericolo</b><div><span><i style="background:#43a047"></i>cella</span> <span><i style="background:#fbc02d"></i>basso</span> <span><i style="background:#fb8c00"></i>moderato</span> <span><i style="background:#e53935"></i>alto</span> <span><i style="background:#8e24aa"></i>tornado</span></div></div>
+  <p class="note">S = possibile supercella, ≋ = linea o sistema. La linea tratteggiata grigia è il percorso degli ultimi 30 minuti; il cono è dove la cella può trovarsi nella prossima ora. Il radar pubblico non misura la rotazione: è una stima.</p>
   <h3>Allerte e temporali</h3>
   <label class="opt"><input type="checkbox" id="maOn"> <span>Allerte ufficiali in Europa (MeteoAlarm)<small>dai servizi meteo nazionali, in corso o nelle prossime 24 ore, per i Paesi in vista</small></span></label>
   <div class="histrow"><select id="maType" class="stin" aria-label="Fenomeno" style="flex:1">
@@ -4486,7 +4497,7 @@ function tbApply(now){
   if (histT > Date.now() - 6e5) histT = at5(Date.now() - 6e5);
   $('tbLbl').textContent = hhmm(histT);
   clearTimeout(tbTimer);
-  const go = () => { if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); tbInfo(); };
+  const go = () => { if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); if (CH.on) chRun(); tbInfo(); };
   if (now) go(); else tbTimer = setTimeout(go, 350);
 }
 function tbStart(d, today){
@@ -4507,7 +4518,7 @@ function tbToday(){
 function tbStop(){
   tbPlayStop(); $('timeBar').hidden = true; tbDay = null;
   const was = histT; histT = null;
-  if (was){ if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); }
+  if (was){ if (radarKind) updateRadar(); if (satKind) updateSat(); if (lightKind) updateLight(); if (CH.on) chRun(); }
 }
 function tbPlayStop(){ clearInterval(tbPlayTimer); tbPlayTimer = 0; $('tbPlay').textContent = '▶ Anima'; $('tbPlay').classList.remove('on'); }
 (() => {
@@ -5650,6 +5661,7 @@ $('usTsOn').addEventListener('change', e => setUsTs(e.target.checked));
 function tsLbl(){
   const on = [];
   if ($('maOn').checked) on.push('Europa: ' + $('maType').selectedOptions[0].textContent.replace(/^[^\p{L}]+/u, '').toLowerCase());
+  if ($('chaseOn').checked) on.push('caccia temporali');
   if ($('usTsOn').checked) on.push('temporali USA');
   [['tcOn', 'cicloni'], ['tnOn', 'tornado USA'], ['ffOn', 'alluvioni USA'], ['wwOn', 'neve USA'], ['flOn', 'alluvioni nel mondo']].forEach(([i, t]) => { if ($(i).checked) on.push(t); });
   $('btnTs').setAttribute('aria-pressed', String(on.length > 0));
@@ -6888,6 +6900,217 @@ let deferred;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').style.display = 'inline-block'; });
 $('install').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').style.display = 'none'; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ===== CACCIA AI TEMPORALI =====
+   Celle temporalesche dal radar della Protezione Civile (riflettività massima VMI, ogni 5 minuti): si trovano i nuclei
+   sopra 40 dBZ, si seguono nelle immagini di 10, 20 e 30 minuti prima e si prolunga il percorso per un'ora con un cono
+   di incertezza. L'ambiente (energia, taglio del vento, elicità, zero termico, acqua precipitabile) arriva dal modello
+   via Open-Meteo. Il radar pubblico non misura la rotazione: supercella, tornado, LP/HP sono stime, non osservazioni. */
+const CH = { on: false, layer: null, timer: 0, run: 0, box: null, z: 0, cells: [], t: 0, env: new Map() };
+const ungpx = (X, Y, z) => { const n = 256 * 2 ** z; return [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / n))) * 180 / Math.PI, X / n * 360 - 180]; };
+const chKm = (lat, z) => 40075.017 * Math.cos(lat * Math.PI / 180) / (256 * 2 ** z);
+const chRate = dbz => Math.pow(Math.pow(10, Math.min(dbz, 55) / 10) / 200, 0.625);          // mm/h (Marshall-Palmer, oltre 55 dBZ c'è grandine)
+const CH_LV = ['—', 'basso', 'moderato', 'alto'], CH_COL = ['#43a047', '#fbc02d', '#fb8c00', '#e53935'];
+const CH_DIR = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+// nuclei sopra 40 dBZ in un mosaico (riempimento a 4 vicini)
+function chFind(m){
+  const { a, W, H, z } = m, lab = new Int32Array(W * H), st = new Int32Array(W * H), out = [];
+  for (let i = 0; i < W * H; i++){
+    if (a[i] < 40 || lab[i]) continue;
+    let sp = 0, n = 0, sx = 0, sy = 0, sw = 0, mx = 0, n45 = 0, n50 = 0, n55 = 0, n60 = 0; st[sp++] = i; lab[i] = 1;
+    while (sp){
+      const k = st[--sp], x = k % W, y = (k / W) | 0, v = a[k], w = v - 35;
+      n++; sx += x * w; sy += y * w; sw += w; if (v > mx) mx = v; if (v >= 45) n45++; if (v >= 50) n50++; if (v >= 55) n55++; if (v >= 60) n60++;
+      if (x > 0 && !lab[k - 1] && a[k - 1] >= 40){ lab[k - 1] = 1; st[sp++] = k - 1; }
+      if (x < W - 1 && !lab[k + 1] && a[k + 1] >= 40){ lab[k + 1] = 1; st[sp++] = k + 1; }
+      if (y > 0 && !lab[k - W] && a[k - W] >= 40){ lab[k - W] = 1; st[sp++] = k - W; }
+      if (y < H - 1 && !lab[k + W] && a[k + W] >= 40){ lab[k + W] = 1; st[sp++] = k + W; }
+    }
+    const X = m.ox + sx / sw, Y = m.oy + sy / sw, [lat, lon] = ungpx(X, Y, z), km = chKm(lat, z), k2 = km * km;
+    if (mx < 45 || n * k2 < 8) continue;                                    // eco deboli o troppo piccole: non sono celle
+    out.push({ X, Y, lat, lon, km, mx, area: n * k2, a45: n45 * k2, a50: n50 * k2, a55: n55 * k2, a60: n60 * k2 });
+  }
+  return out;
+}
+// cella più vicina nell'immagine precedente, tenendo conto del moto medio delle eco
+function chMatch(c, prev, g, dt){
+  if (!prev || !prev.length) return null;
+  const ex = c.X - g.vx * dt / 60, ey = c.Y - g.vy * dt / 60, R = (12 + 0.6 * Math.sqrt(c.area / Math.PI) + 1.2 * dt) / c.km;
+  let best = null, bd = R;
+  for (const p of prev){ const d = Math.hypot(p.X - ex, p.Y - ey); if (d < bd){ bd = d; best = p; } }
+  return best;
+}
+const chUV = (s, d) => [-s * Math.sin(d * Math.PI / 180), -s * Math.cos(d * Math.PI / 180)];
+function chEnvOf(h, i){
+  const g = k => h[k] ? h[k][i] : null;
+  const L = ['10m', '925hPa', '850hPa', '700hPa', '500hPa'].map(l => chUV(g('wind_speed_' + l) || 0, g('wind_direction_' + l) || 0));
+  const S = [L[4][0] - L[0][0], L[4][1] - L[0][1]], sh06 = Math.hypot(S[0], S[1]), sh01 = Math.hypot(L[1][0] - L[0][0], L[1][1] - L[0][1]);
+  const mean = [0, 1].map(j => L.reduce((s, v) => s + v[j], 0) / L.length), u = sh06 ? [S[1] / sh06, -S[0] / sh06] : [0, 0];
+  const RM = [mean[0] + 7.5 * u[0], mean[1] + 7.5 * u[1]], LM = [mean[0] - 7.5 * u[0], mean[1] - 7.5 * u[1]];
+  const srh = (lv, c) => { let s = 0; for (let k = 0; k < lv.length - 1; k++){ const [u0, v0] = lv[k], [u1, v1] = lv[k + 1]; s += (u1 - c[0]) * (v0 - c[1]) - (u0 - c[0]) * (v1 - c[1]); } return s; };
+  const srh03 = srh(L.slice(0, 4), RM), half = [(L[1][0] + L[2][0]) / 2, (L[1][1] + L[2][1]) / 2], srh01 = srh([L[0], L[1], half], RM);
+  const T = g('temperature_2m'), Td = g('dew_point_2m'), cape = g('cape') || 0, cin = Math.abs(g('convective_inhibition') || 0);
+  const lcl = T != null && Td != null ? Math.max(0, 125 * (T - Td)) : 1000, lapse = (g('temperature_700hPa') - g('temperature_500hPa')) / 2.6;
+  const shS = sh06 < 10 ? 0 : Math.min(1.5, sh06 / 20), scp = cape / 1000 * Math.max(0, srh03) / 50 * shS;
+  const stp = cape / 1500 * Math.max(0, srh01) / 150 * (sh06 < 12.5 ? 0 : Math.min(1.5, sh06 / 20)) * (lcl < 1000 ? 1 : lcl > 2000 ? 0 : (2000 - lcl) / 1000) * (cin > 200 ? 0 : cin < 50 ? 1 : (200 - cin) / 150);
+  return { cape, cin, li: g('lifted_index'), sh06, sh01, srh03, srh01, mean, RM, LM, lcl, spread: T - Td, lapse, fzl: g('freezing_level_height'), pw: g('total_column_integrated_water_vapour'), rh7: g('relative_humidity_700hPa'), gust: g('wind_gusts_10m') || 0, scp, stp };
+}
+async function chEnv(cells, t){
+  const hr = new Date(Math.round(t / 36e5) * 36e5).toISOString().slice(0, 13) + ':00', need = [];
+  cells.forEach(c => { c.ek = c.lat.toFixed(1) + ',' + c.lon.toFixed(1) + '@' + hr; if (!CH.env.has(c.ek) && !need.some(x => x.ek === c.ek)) need.push(c); });
+  if (CH.env.size > 600) CH.env.clear();
+  const V = 'cape,lifted_index,convective_inhibition,freezing_level_height,temperature_2m,dew_point_2m,wind_gusts_10m,total_column_integrated_water_vapour,temperature_700hPa,temperature_500hPa,relative_humidity_700hPa,'
+    + ['10m', '925hPa', '850hPa', '700hPa', '500hPa'].map(l => 'wind_speed_' + l + ',wind_direction_' + l).join(',');
+  for (let k = 0; k < need.length; k += 80){
+    const p = need.slice(k, k + 80);
+    try {
+      let j = await (await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${p.map(c => c.lat.toFixed(1)).join(',')}&longitude=${p.map(c => c.lon.toFixed(1)).join(',')}&hourly=${V}&start_hour=${hr}&end_hour=${hr}&timezone=GMT&wind_speed_unit=ms`, 20000)).json();
+      if (!Array.isArray(j)) j = [j];
+      j.forEach((r, i) => { if (r && r.hourly) CH.env.set(p[i].ek, chEnvOf(r.hourly, 0)); });
+    } catch(e){}
+  }
+  cells.forEach(c => { c.env = CH.env.get(c.ek) || null; });
+}
+// valutazione dei rischi di una cella
+function chAssess(c, all){
+  const e = c.env || { cape: 0, cin: 0, sh06: 0, srh03: 0, srh01: 0, lcl: 1000, spread: 5, lapse: 6, fzl: 3000, pw: 20, rh7: 60, gust: 0, scp: 0, stp: 0, mean: [0, 0], RM: [0, 0], LM: [0, 0] };
+  const R = {}, why = {};
+  const sp = c.spd;                                                                         // km/h
+  const vms = [c.vx * c.km / 3.6, -c.vy * c.km / 3.6];                                     // m/s est, nord
+  const m = e.mean, dev = (Math.hypot(...m) > 3 && Math.hypot(...vms) > 3) ? -Math.atan2(m[0] * vms[1] - m[1] * vms[0], m[0] * vms[0] + m[1] * vms[1]) * 180 / Math.PI : 0;   // + = a destra del vento medio
+  const dRM = Math.hypot(vms[0] - e.RM[0], vms[1] - e.RM[1]), dLM = Math.hypot(vms[0] - e.LM[0], vms[1] - e.LM[1]);
+  c.dev = dev;
+  // supercella
+  let s = 0; const ws = [];
+  if (e.scp >= 1){ s++; ws.push('indice di supercella ' + e.scp.toFixed(1)); } if (e.scp >= 4) s++;
+  if (e.sh06 >= 15){ s++; ws.push(`taglio del vento forte (${Math.round(e.sh06)} m/s tra suolo e 5-6 km)`); }
+  if (c.life >= 30 && c.mx >= 55){ s++; ws.push('nucleo intenso che dura da almeno 30 minuti'); }
+  if (c.n >= 2 && dev >= 15 && sp >= 10){ s++; ws.push(`devia a destra del vento medio di ${Math.round(dev)}°`); }
+  if (c.n >= 2 && dRM < 5 && e.sh06 >= 12){ s++; ws.push('si muove come una supercella destrorsa'); }
+  const left = c.n >= 2 && dev <= -20 && dLM < 5 && e.sh06 >= 15;
+  R.sup = c.mx < 50 || c.area < 15 ? 0 : s >= 5 ? 3 : s >= 3 ? 2 : s >= 2 ? 1 : 0; why.sup = ws.join(', ') + (left ? (ws.length ? '; ' : '') + 'devia a sinistra: possibile supercella sinistrorsa' : '');
+  // tornado
+  R.tor = R.sup >= 2 && e.stp >= 3 && R.sup === 3 ? 3 : R.sup >= 2 && e.stp >= 1 ? 2 : R.sup >= 2 && e.stp >= 0.5 ? 1 : 0;
+  why.tor = R.tor ? `indice tornado ${e.stp.toFixed(1)}, base delle nubi a circa ${Math.round(e.lcl / 100) * 100} m, elicità nei bassi strati ~${Math.round(e.srh01)} m²/s²` : (e.stp >= 1 ? 'ambiente favorevole ma la cella non è organizzata' : '');
+  // grandine
+  R.hail = c.mx >= 60 && (e.cape >= 1000 || R.sup >= 2) ? 3 : c.mx >= 58 && (e.fzl || 0) < 4300 ? 2 : c.mx >= 55 ? 1 : 0;
+  const size = R.hail === 3 ? (R.sup >= 2 && c.mx >= 63 ? 'oltre 5 cm possibile' : '2–5 cm') : R.hail === 2 ? '1–2 cm' : R.hail === 1 ? 'piccola o graupel' : '';
+  why.hail = R.hail ? `eco fino a ${c.mx} dBZ (${Math.round(c.a55)} km² sopra 55), zero termico ${e.fzl != null ? Math.round(e.fzl / 100) * 100 + ' m' : 'n.d.'}; chicchi ${size}` : '';
+  // downburst
+  const dry = e.spread >= 12 || (e.rh7 != null && e.rh7 < 40), wet = (e.pw || 0) >= 30 && c.mx >= 55;
+  let d = 0; const wd = [];
+  if (c.collapse){ d += 2; wd.push('il nucleo sta crollando'); } if (c.mx >= 55) d++; if (e.lapse >= 7){ d++; wd.push(`aria in quota molto fredda (${e.lapse.toFixed(1)} °C/km)`); }
+  if (dry && c.mx >= 45){ d++; wd.push('aria secca sotto la nube (evaporazione)'); } if (wet){ d++; wd.push('nucleo carico di pioggia'); } if (e.cape >= 1000) d++;
+  R.db = d >= 4 ? 3 : d >= 3 ? 2 : d >= 2 ? 1 : 0; why.db = (dry ? 'tipo secco' : wet ? 'tipo umido' : '') + (wd.length ? ': ' + wd.join(', ') : '');
+  // raffiche
+  let r = 0; const wr = [];
+  if (e.gust >= 15){ r++; wr.push(`raffiche del modello ${Math.round(e.gust * 3.6)} km/h`); } if (e.gust >= 25) r++;
+  if (sp >= 60){ r++; wr.push(`cella veloce (${Math.round(sp)} km/h)`); } if (R.db >= 2) r++; if (c.area > 1500){ r++; wr.push('linea o sistema temporalesco'); } if (e.sh06 >= 20) r++;
+  R.gust = r >= 4 ? 3 : r >= 3 ? 2 : r >= 2 ? 1 : 0; why.gust = wr.join(', ');
+  // pioggia molto forte
+  const rate = chRate(c.mx);
+  R.rain = c.mx >= 55 || (c.mx >= 52 && (e.pw || 0) >= 30) ? 3 : c.mx >= 50 && c.a50 >= 5 ? 2 : c.mx >= 46 ? 1 : 0;
+  why.rain = `fino a circa ${Math.round(rate)} mm/h nel nucleo` + ((e.pw || 0) >= 30 ? `, aria molto umida (${Math.round(e.pw)} mm di acqua precipitabile)` : '');
+  // flash flood: pioggia caduta in un punto mentre la cella passa (più le celle che la seguono sulla stessa strada)
+  const dCell = 2 * Math.sqrt(c.area / Math.PI), stay = Math.min(3, dCell / Math.max(sp, 5));
+  let acc = rate * 0.45 * stay; c.train = 0;
+  if (sp >= 5){ const ux = c.vx / Math.hypot(c.vx, c.vy), uy = c.vy / Math.hypot(c.vx, c.vy);
+    all.forEach(o => { if (o === c) return; const dx = (o.X - c.X) * c.km, dy = (o.Y - c.Y) * c.km, along = -(dx * ux + dy * uy), lat = Math.abs(dx * uy - dy * ux); if (along > 8 && along < 80 && lat < 12 && o.mx >= 45) c.train++; }); }
+  acc *= 1 + 0.6 * Math.min(c.train, 3); c.acc = acc;
+  R.ff = acc >= 80 ? 3 : acc >= 50 ? 2 : acc >= 30 ? 1 : 0; if (R.ff && (e.pw || 0) >= 35 && R.ff < 3) R.ff++;
+  why.ff = `circa ${Math.round(acc)} mm in un punto al passaggio` + (sp < 15 ? ', cella lenta o ferma' : '') + (c.train ? `, altre ${c.train} celle sulla stessa traiettoria (effetto treno)` : '');
+  // tipo di supercella
+  c.kind = R.sup >= 2 ? ((e.pw || 0) >= 30 && (c.a50 >= 60 || e.lcl < 800) ? 'HP' : (e.pw || 99) < 18 && c.a50 < 15 && e.lcl > 1500 ? 'LP' : 'classica') : '';
+  c.R = R; c.why = why; c.size = size; c.lvl = Math.max(R.hail, R.db, R.gust, R.rain, R.ff, R.sup >= 2 ? 2 : 0, R.tor ? 3 : 0);
+}
+function chIcon(c){
+  const col = c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], sym = c.R.tor >= 2 ? '🌪' : c.R.sup >= 2 ? 'S' : c.area > 1500 ? '≋' : '⚡';
+  return L.divIcon({ className: 'chIco', html: `<b style="background:${col}">${sym}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+}
+function chCard(c){
+  const e = c.env, R = c.R;
+  const row = (k, t, extra) => R[k] ? el('div', { className: 'chr' }, [el('span', { className: 'chl', textContent: CH_LV[R[k]], style: 'background:' + CH_COL[R[k]] }), el('b', { textContent: t }), c.why[k] || extra ? el('small', { textContent: [extra, c.why[k]].filter(Boolean).join(' · ') }) : '']) : '';
+  const title = R.tor >= 2 ? '🌪 Supercella potenzialmente tornadica' : R.sup === 3 ? '⛈ Supercella probabile' : R.sup === 2 ? '⛈ Possibile supercella' : c.area > 1500 ? '⛈ Linea o sistema temporalesco' : c.mx >= 50 ? '⛈ Cella temporalesca forte' : '⛈ Cella temporalesca';
+  const dir = CH_DIR[Math.round(((Math.atan2(c.vx, -c.vy) * 180 / Math.PI) + 360) % 360 / 45) % 8];
+  const trend = c.n < 2 ? 'appena nata o appena vista' : c.collapse ? 'in esaurimento (il nucleo crolla)' : c.grow ? 'in rafforzamento' : 'stabile';
+  const kids = [el('b', { className: 'cht', textContent: title }),
+    el('small', { textContent: `Eco massima ${c.mx} dBZ · ${Math.round(c.area)} km² · ${c.life ? 'vista da almeno ' + c.life + ' minuti' : 'nuova'} · ${trend}` }),
+    el('small', { textContent: c.spd >= 5 ? `Va verso ${dir} a circa ${Math.round(c.spd)} km/h: il cono mostra dove sarà fra 15, 30, 45 e 60 minuti` : 'Quasi ferma: piove a lungo negli stessi posti' }),
+    c.kind ? el('small', { className: 'chk', textContent: 'Tipo: ' + (c.kind === 'HP' ? 'HP – molta pioggia attorno al nucleo, la rotazione e un eventuale tornado possono essere nascosti dalla pioggia' : c.kind === 'LP' ? 'LP – poca pioggia, nube ben visibile, grandine grossa possibile' : 'classica') }) : '',
+    el('div', { className: 'chrs' }, [row('sup', 'Supercella'), row('tor', 'Tornado'), row('hail', 'Grandine'), row('db', 'Downburst'), row('gust', 'Raffiche'), row('rain', 'Pioggia molto forte'), row('ff', 'Flash flood')]),
+    !Object.values(R).some(Boolean) ? el('small', { textContent: 'Nessun fenomeno intenso atteso da questa cella.' }) : '',
+    e ? el('small', { className: 'che', textContent: `Ambiente (modello): energia CAPE ${Math.round(e.cape)} J/kg · taglio 0–6 km ${Math.round(e.sh06)} m/s · elicità 0–3 km ~${Math.round(e.srh03)} m²/s² · zero termico ${e.fzl != null ? Math.round(e.fzl / 100) * 100 + ' m' : 'n.d.'} · acqua precipitabile ${e.pw != null ? Math.round(e.pw) + ' mm' : 'n.d.'} · base delle nubi ~${Math.round(e.lcl / 100) * 100} m` }) : el('small', { className: 'che', textContent: 'Dati del modello non disponibili: valutazione solo dal radar.' }),
+    el('small', { className: 'note', textContent: 'Stima automatica dal radar della Protezione Civile (riflettività massima, ogni 5 minuti) e dal modello Open-Meteo. Il radar pubblico non misura la rotazione: supercella, tornado e tipo LP/HP sono probabilità, non osservazioni. Segui sempre le allerte ufficiali.' })];
+  return el('div', { className: 'chcard' }, kids);
+}
+function chDraw(){
+  const g = L.layerGroup();
+  CH.cells.forEach(c => {
+    const col = c.R.tor >= 2 ? '#8e24aa' : CH_COL[c.lvl], ll = [c.lat, c.lon];
+    if (c.track.length > 1) g.addLayer(L.polyline(c.track.map(p => [p.lat, p.lon]).concat([ll]), { color: '#455a64', weight: 2, dashArray: '3 5', opacity: .8, interactive: false }));
+    if (c.spd >= 5){
+      const pos = h => ungpx(c.X + c.vx * h, c.Y + c.vy * h, CH.z), wide = h => (3 + (0.18 + (c.n < 2 ? 0.17 : c.n < 3 ? 0.08 : 0)) * c.spd * h + Math.sqrt(c.area / Math.PI)) / c.km;
+      const nx = -c.vy / Math.hypot(c.vx, c.vy), ny = c.vx / Math.hypot(c.vx, c.vy), Lf = [], Rt = [];
+      for (let h = 0; h <= 1.0001; h += 0.125){ const X = c.X + c.vx * h, Y = c.Y + c.vy * h, w = wide(h); Lf.push(ungpx(X + nx * w, Y + ny * w, CH.z)); Rt.push(ungpx(X - nx * w, Y - ny * w, CH.z)); }
+      g.addLayer(L.polygon(Lf.concat(Rt.reverse()), { color: col, weight: 1, fillColor: col, fillOpacity: .13, opacity: .5, interactive: false }));
+      g.addLayer(L.polyline([ll, pos(1)], { color: col, weight: 2.5, opacity: .9, interactive: false }));
+      [0.25, 0.5, 0.75, 1].forEach(h => g.addLayer(L.circleMarker(pos(h), { radius: 3, color: '#fff', weight: 1, fillColor: col, fillOpacity: 1, interactive: false })
+        .bindTooltip('+' + Math.round(h * 60) + '′', { permanent: h === 1 || h === 0.5, direction: 'right', className: 'chTip', offset: [4, 0] })));
+    }
+    g.addLayer(L.circle(ll, { radius: Math.sqrt(c.area / Math.PI) * 1000, color: col, weight: 1.5, fill: false, dashArray: '4 3', interactive: false }));
+    g.addLayer(L.marker(ll, { icon: chIcon(c), zIndexOffset: 800, title: 'Cella temporalesca' }).bindPopup(() => chCard(c), { maxWidth: 340, minWidth: 250 }));
+  });
+  if (CH.layer) map.removeLayer(CH.layer);
+  CH.layer = CH.on ? g.addTo(map) : null;
+}
+async function chRun(force){
+  if (!CH.on) return;
+  const run = ++CH.run, info = $('chaseInfo');
+  const vb = map.getBounds().pad(0.3);
+  if (!IT_BOX.intersects(map.getBounds())){ CH.cells = []; chDraw(); info.textContent = 'Fuori dalla copertura del radar della Protezione Civile (Italia e dintorni).'; return; }
+  const B = L.latLngBounds([Math.max(vb.getSouth(), IT_BOX.getSouth()), Math.max(vb.getWest(), IT_BOX.getWest())], [Math.min(vb.getNorth(), IT_BOX.getNorth()), Math.min(vb.getEast(), IT_BOX.getEast())]);
+  let z = 7; while (z > 5){ const [a0, a1] = gpx(B.getNorth(), B.getWest(), z), [b0, b1] = gpx(B.getSouth(), B.getEast(), z);
+    if ((Math.floor(b0 / 256) - Math.floor(a0 / 256) + 1) * (Math.floor(b1 / 256) - Math.floor(a1 / 256) + 1) <= 36) break; z--; }
+  info.textContent = 'Cerco le celle temporalesche…';
+  try {
+    const t = histT ? at5(histT) : await dpcLatest(); if (!t) throw new Error('radar');
+    const ms = await Promise.all([0, 10, 20, 30, 60].map(k => dpcMosaic(t - k * 6e4, B, z)));
+    if (run !== CH.run) return;
+    if (!ms[0]) throw new Error('radar');
+    const F = ms.slice(0, 4).map(m => m ? chFind(m) : null), g = (ms[4] && rvMotion(ms[4], ms[0], 60)) || { vx: 0, vy: 0 };
+    const cells = F[0];
+    cells.forEach(c => {
+      const p10 = chMatch(c, F[1], g, 10), p20 = p10 ? chMatch(p10, F[2], g, 10) : chMatch(c, F[2], g, 20), p30 = p20 ? chMatch(p20, F[3], g, 10) : null;
+      c.track = [p30, p20, p10].filter(Boolean); c.n = 1 + c.track.length; c.life = p30 ? 30 : p20 ? 20 : p10 ? 10 : 0;
+      const ref = p20 || p10, dt = p20 ? 20 : 10;
+      let vx = g.vx, vy = g.vy;
+      if (ref){ const cx = (c.X - ref.X) * 60 / dt, cy = (c.Y - ref.Y) * 60 / dt, w = Math.min(0.8, 0.3 + 0.15 * c.track.length);
+        if (Math.hypot(cx, cy) * c.km < 130){ vx = w * cx + (1 - w) * g.vx; vy = w * cy + (1 - w) * g.vy; } }
+      c.vx = vx; c.vy = vy; c.spd = Math.hypot(vx, vy) * c.km;
+      c.collapse = !!(p10 && p10.mx >= 55 && p10.mx - c.mx >= 5);
+      c.grow = !p10 || c.mx - p10.mx >= 4 || c.area / p10.area >= 1.4;
+    });
+    cells.sort((a, b) => b.mx - a.mx || b.area - a.area);
+    const top = cells.slice(0, 160); CH.z = z; CH.t = t; CH.box = B;
+    await chEnv(top, t); if (run !== CH.run) return;
+    top.forEach(c => chAssess(c, top));
+    CH.cells = top; chDraw();
+    const sev = top.filter(c => c.lvl >= 2).length, sup = top.filter(c => c.R.sup >= 2).length, tor = top.filter(c => c.R.tor >= 2).length;
+    info.textContent = top.length ? `Radar delle ${hhmm(t)}: ${top.length} ${top.length === 1 ? 'cella' : 'celle'}` + (sev ? `, ${sev} con fenomeni forti` : '') + (sup ? `, ${sup} possibili supercelle` : '') + (tor ? `, ${tor} potenzialmente tornadiche` : '') + '. Tocca una cella per i dettagli.'
+      : `Radar delle ${hhmm(t)}: nessuna cella temporalesca nella zona.`;
+  } catch(e){ if (run === CH.run) info.textContent = 'Radar della Protezione Civile non disponibile in questo momento.'; }
+}
+function setChase(on){
+  CH.on = on; $('chaseOn').checked = on; store.set('chase', on ? '1' : ''); clearInterval(CH.timer);
+  if (on){ chRun(); CH.timer = setInterval(() => { if (!document.hidden && !histT) chRun(); }, 5 * 60e3); }
+  else { CH.run++; CH.cells = []; if (CH.layer){ map.removeLayer(CH.layer); CH.layer = null; } $('chaseInfo').textContent = ''; }
+  tsLbl();
+}
+$('chaseOn').addEventListener('change', e => setChase(e.target.checked));
+map.on('moveend', () => { if (!CH.on) return; clearTimeout(CH._m); CH._m = setTimeout(() => {
+  const b = map.getBounds(); if (CH.box && CH.box.contains(b.pad(-0.05)) && CH.z >= 6) return; chRun(); }, 700); });
+if (store.get('chase')) setChase(true);
+window.__ch = { CH, chRun, setChase, at: t => { histT = t; } };   // per le prove dalla console
 
 /* ===== AVVIO ===== */
 applyMode();
