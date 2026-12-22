@@ -178,6 +178,8 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .stobox{z-index:1004;width:min(980px,calc(100vw - 20px));height:calc(100vh - var(--top) - 20px)}
 .stobox header div{display:flex;gap:6px;align-items:center}
 #map3d{position:fixed;inset:0;background:#cfd8dc}
+.thg{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#66707a;margin:8px 0 2px}
+.tleg{display:flex;align-items:center;gap:6px;font-size:11px;color:#56606a;margin:2px 0 4px 26px}.tleg i{display:inline-block;width:110px;height:9px;border-radius:3px}
 .trailbox{position:fixed;z-index:1001;left:calc(var(--side) + 14px);right:10px;bottom:10px;max-height:42vh;overflow:auto;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px 12px;font-size:13px}
 .trailbox[hidden]{display:none}
 .trailbox header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -425,11 +427,6 @@ dialog .pri{background:var(--teal);color:#fff}
 <div id="v3dMsg"></div><div id="v3dNote" hidden></div>
 <div class="v3dctl" id="v3dCtl" aria-label="Vista 3D" hidden>
   <label>Mappa <select id="v3dBase"><option>Stradale</option><option>Satellitare</option><option>Topografica</option><option>Carta IGM</option></select></label>
-  <label><input type="checkbox" data-over="Sentieri escursionistici"> Sentieri</label>
-  <label><input type="checkbox" data-over="Ciclovie"> Ciclovie</label>
-  <label><input type="checkbox" data-over="Percorsi MTB"> Percorsi MTB</label>
-  <label><input type="checkbox" data-over="Piste da sci"> Piste da sci</label>
-  <label><input type="checkbox" data-over="Corsi d'acqua e laghi del Veneto"> Corsi d'acqua Veneto</label>
   <label title="Quanto vengono accentuati i rilievi">Rilievo <input type="range" id="v3dEx" min="1" max="3" step="0.25" value="1.5"></label>
   <button class="play" type="button" id="v3dTo2D">Torna alla mappa 2D</button>
   <small class="note">Inclina e ruota con due dita, tasto destro o Ctrl + trascina.</small>
@@ -466,11 +463,11 @@ dialog .pri{background:var(--teal);color:#fff}
   <button class="sbtn" id="btnQC" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="lbl">Controllo qualità<small id="qcLbl">spento: tutti i dati</small></span>
   </button>
-  <button class="sbtn" id="btnInfo" type="button" aria-pressed="false">
-    <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 3l12 6.5-5.2 1.3L9.5 16z"/><path d="M12 12l5 6"/></svg></span><span class="lbl">Dati delle stazioni<small id="infoLbl">al passaggio del mouse</small></span>
-  </button>
   <button class="sbtn" id="btnHist" type="button" data-fly="flyHist" aria-expanded="false" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="lbl">Dati per data<small id="histLbl">tempo reale</small></span>
+  </button>
+  <button class="sbtn" id="btnThema" type="button" data-fly="flyThema" aria-expanded="false" aria-pressed="false">
+    <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></span><span class="lbl">Mappe tematiche<small id="themaLbl">sentieri, clima, foreste, rischi…</small></span>
   </button>
   <button class="sbtn" id="btn3D" type="button" aria-pressed="false">
     <span class="ico"><svg viewBox="0 0 24 24"><path d="M2 19l6-10 4 6 3-4 7 8z"/><path d="M8 9l1.6 2.6M15 11l1.4 1.7"/></svg></span><span class="lbl">Vista 3D<small id="v3dLbl">rilievo al posto della mappa</small></span>
@@ -558,6 +555,13 @@ dialog .pri{background:var(--teal);color:#fff}
   <small id="tbInfo">Accendi radar, satellite o fulmini per vederli all'ora scelta.</small>
 </div>
 
+<section class="fly" id="flyThema" aria-label="Mappe tematiche">
+  <header><h2>Mappe tematiche</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
+  <div id="themaList"></div>
+  <label for="themaOp" class="note">Trasparenza di clima, foreste e rischi</label>
+  <input type="range" id="themaOp" min="20" max="100" step="5" value="70" aria-label="Opacità delle mappe tematiche">
+  <p class="note">Si sovrappongono alla mappa e alle stazioni, anche in 3D. Con sentieri, ciclovie e corsi d'acqua accesi, un tocco sulla mappa dà il nome e la scheda.</p>
+</section>
 <section class="fly" id="flyParam" aria-label="Stazioni">
   <header><h2>Valore nei cerchietti</h2><button class="x" type="button" data-close aria-label="Chiudi">✕</button></header>
   <div id="paramList" role="radiogroup"></div>
@@ -1004,7 +1008,33 @@ map.on('baselayerchange', e => { baseName = e.name; store.set('base', e.name); s
 // tono della mappa per i simboli del nowcasting: scura con la base satellitare o con il satellite meteo acceso
 function mapTone(){ map.getContainer().classList.toggle('mapdark', baseName === 'Satellitare' || !!(typeof satKind !== 'undefined' && satKind)); }
 setTimeout(mapTone, 0);
-L.control.layers(baseLayers, overLayers, { position: 'topright' }).addTo(map);
+// ===== MAPPE TEMATICHE: strati da sovrapporre, scelti dal menu "Mappe tematiche" =====
+// servizi ArcGIS (ISPRA, Copernicus): l'immagine di ogni tassello si chiede con il suo riquadro in metri (EPSG:3857)
+const ArcTiles = L.TileLayer.extend({ getTileUrl(c){ const R = 20037508.342789244, t = 2 * R / 2 ** c.z, x0 = -R + c.x * t, y1 = R - c.y * t; return this._url.replace('{bbox}', [x0, y1 - t, x0 + t, y1].map(v => v.toFixed(1)).join(',')); } });
+const ISPRA = 'https://sinacloud.isprambiente.it/arcgisina/rest/services/';
+const arcImg = '/exportImage?bbox={bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image';
+const arcMap = '/export?bbox={bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image';
+// colori stesi dal server: valore lo..hi -> 0..255 -> scala di colori
+const rampOf = cols => ({ type: 'multipart', colorRamps: cols.slice(1).map((c, i) => ({ type: 'algorithmic', fromColor: [...cols[i], 255], toColor: [...c, 255], algorithm: 'esriCIELabAlgorithm' })) });
+const colorRule = (lo, hi, cols) => '&renderingRule=' + encodeURIComponent(JSON.stringify({ rasterFunction: 'Colormap', rasterFunctionArguments: { colorRamp: rampOf(cols), Raster: { rasterFunction: 'Stretch', rasterFunctionArguments: { StretchType: 5, Statistics: [[lo, hi, (lo + hi) / 2, 1]], DRA: false, UseGamma: false, Min: 0, Max: 255 }, outputPixelType: 'U8' } } }));
+const T_COLS = [[94, 60, 153], [49, 54, 149], [69, 117, 180], [116, 173, 209], [171, 217, 233], [254, 224, 144], [253, 174, 97], [244, 109, 67], [215, 48, 39], [165, 0, 38]];
+const P_COLS = [[255, 247, 188], [199, 233, 140], [120, 198, 121], [65, 182, 196], [44, 127, 184], [37, 52, 148], [122, 1, 119]];
+const snowDay = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+const THEMA = {
+  'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + colorRule(-6, 20, T_COLS), it: 1, leg: [T_COLS, '−6 °C', '20 °C'], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
+  'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + colorRule(400, 2400, P_COLS), it: 1, leg: [P_COLS, '400 mm', '2400 mm'], src: 'ISPRA, media annua 1951–2022' },
+  'Copertura nevosa (satellite)': { url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_NDSI_Snow_Cover/default/' + snowDay + '/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', tiles: 1, maxNative: 8, leg: [[[198, 219, 239], [107, 174, 214], [33, 113, 181], [255, 255, 255]], 'poca neve', 'neve fitta'], src: 'NASA MODIS (Aqua), giorno ' + snowDay.split('-').reverse().join('/') + ': dove ci sono nubi il satellite non vede il suolo' },
+  'Foreste': { url: 'https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ForestType_2018/ImageServer' + arcImg, leg: [[[78, 168, 0], [0, 99, 0]], 'latifoglie', 'conifere'], src: 'Copernicus, tipo di foresta 2018' },
+  'Uso del suolo (Corine)': { url: ISPRA + 'corine_land_cover/CorineLandCover/MapServer' + arcMap, it: 1, src: 'Corine Land Cover (ISPRA): città, campi, boschi, pascoli, rocce, acque' },
+  'Aree a pericolosità idraulica': { url: ISPRA + 'Alluvioni/Aree_pericolosita_idraulica_/MapServer' + arcMap, it: 1, src: 'ISPRA, mosaicatura nazionale: scenari di alluvione frequente, poco frequente e raro' },
+  'Aree a pericolosità da frana': { url: ISPRA + 'PAI_Frane/Aree_pericolosita_frana_PAI/MapServer' + arcMap, it: 1, src: 'ISPRA, mosaicatura dei Piani di Assetto Idrogeologico (PAI)' },
+  'Frane censite (IFFI)': { url: ISPRA + 'iffi/Progetto_IFFI_WMS_public/MapServer' + arcMap, it: 1, minZoom: 11, src: 'ISPRA, Inventario dei Fenomeni Franosi in Italia (visibile da vicino)' }
+};
+for (const [n, t] of Object.entries(THEMA)){
+  const o = { opacity: 0.7, zIndex: 3, updateWhenZooming: false, attribution: t.src, ...(t.it ? { bounds: IT_BOUNDS } : {}), ...(t.minZoom ? { minZoom: t.minZoom } : {}), ...(t.maxNative ? { maxNativeZoom: t.maxNative, maxZoom: 19 } : {}) };
+  overLayers[n] = t.tiles ? L.tileLayer(t.url, o) : new ArcTiles(t.url, o);
+}
+L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 // gli strati sovrapposti accesi restano accesi alla riapertura
 const overOn = new Set((store.get('over') || '').split('|').filter(n => overLayers[n]));
 overOn.forEach(n => overLayers[n].addTo(map));
@@ -1736,7 +1766,7 @@ function fcTable(j, ll){
 }
 let curPopup = null;
 const refreshPopup = () => { if (curPopup && curPopup.isOpen()) curPopup.update(); };
-let infoMode = store.get('info') || 'hover';
+const infoMode = 'click';                 // i dati di una stazione si aprono solo toccandola (scelta fissa, niente voce nel menu)
 const tip = L.tooltip({ className: 'wx', direction: 'top', opacity: 1, offset: [0, -14] });
 let tipFor = null, moveRaf = 0;
 map.on('mousemove', e => {
@@ -1819,7 +1849,6 @@ function applyMode(){
   if (cams){ map.removeLayer(stnRenderer); camLayer.addTo(map); loadCams(); }
   else { map.removeLayer(camLayer); if (stnVisible) stnRenderer.addTo(map); else { map.removeLayer(stnRenderer); drawn = []; } }
   $('btnCam').setAttribute('aria-pressed', cams); $('btnStations').setAttribute('aria-pressed', !cams);
-  $('btnInfo').disabled = cams; $('btnInfo').style.opacity = cams ? .45 : 1;
   $('camLbl').textContent = cams ? CAM_REGIONS[camRegion].n : 'spente';
   document.querySelectorAll('input[name=camreg]').forEach(i => i.checked = i.value === (cams ? camRegion : ''));
   store.set('mode', mode); drawLegend();
@@ -3479,6 +3508,38 @@ async function stoMonth(y, m){ const j = await statsFetch(sto.id, y, m); const c
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
 async function stoYear(y){ const j = await statsFetch(sto.id, y); const c = { n: 0 }; if (j.years && j.years.length) sto.years = j.years.filter(v => v <= new Date().getFullYear()).sort((a, b) => a - b);
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
+/* ===== MENU "MAPPE TEMATICHE": percorsi, acque, clima, territorio ===== */
+const THEMA_GROUPS = [
+  ['Percorsi', [['Sentieri escursionistici', 'sentieri segnati (CAI e altri), da Waymarked Trails'], ['Ciclovie', 'itinerari ciclabili (Via Claudia Augusta, ciclovie regionali…)'], ['Percorsi MTB', 'percorsi segnati per mountain bike'], ['Piste da sci', 'piste di discesa e di fondo']]],
+  ['Acque', [["Corsi d'acqua e laghi del Veneto", 'reticolo della Regione del Veneto: un tocco dà il nome del fiume e del bacino']]],
+  ['Clima', Object.keys(THEMA).slice(0, 3).map(n => [n, THEMA[n].src])],
+  ['Territorio', Object.keys(THEMA).slice(3).map(n => [n, THEMA[n].src])]
+];
+function setOver(n, on){
+  const l = overLayers[n]; if (!l || on === map.hasLayer(l)) return;
+  on ? l.addTo(map) : map.removeLayer(l);
+  map.fire(on ? 'overlayadd' : 'overlayremove', { name: n, layer: l });
+}
+function themaDraw(){
+  const box = $('themaList'); box.textContent = '';
+  THEMA_GROUPS.forEach(([g, items]) => {
+    box.append(el('div', { className: 'thg', textContent: g }));
+    items.forEach(([n, d]) => {
+      const c = el('input', { type: 'checkbox', checked: overOn.has(n), onchange: () => setOver(n, c.checked) });
+      box.append(el('label', { className: 'opt' }, [c, el('span', {}, [n, el('small', { textContent: d })])]));
+      const t = THEMA[n];
+      if (t && t.leg && overOn.has(n)) box.append(el('div', { className: 'tleg' }, [t.leg[1], el('i', { style: 'background:linear-gradient(90deg,' + t.leg[0].map(c => `rgb(${c.join(',')})`).join(',') + ')' }), t.leg[2]]));
+    });
+  });
+  const k = [...overOn].length; $('themaLbl').textContent = k ? k + (k === 1 ? ' mappa accesa' : ' mappe accese') : 'sentieri, clima, foreste, rischi…';
+  $('btnThema').setAttribute('aria-pressed', String(k > 0));
+}
+map.on('overlayadd overlayremove', () => setTimeout(themaDraw, 0));
+$('themaOp').value = Math.round((+store.get('themaOp') || 0.7) * 100);
+const themaOp = () => { const v = +$('themaOp').value / 100; store.set('themaOp', v); Object.keys(THEMA).forEach(n => overLayers[n].setOpacity(v)); try { if (v3d && v3d.isStyleLoaded()) Object.keys(V3D_OVER).forEach((n, i) => { if (THEMA[n] && v3d.getLayer('over' + i)) v3d.setPaintProperty('over' + i, 'raster-opacity', v); }); } catch(e){} };   // la vista 3D è definita più avanti
+$('themaOp').addEventListener('input', themaOp);
+themaOp(); themaDraw();
+
 /* ===== NOMI DI FIUMI E BACINI (Regione del Veneto): con lo strato "Corsi d'acqua" acceso, un tocco sulla mappa
    (fuori dalle stazioni) chiede al servizio della Regione il corso d'acqua più vicino, il lago e il bacino idrografico ===== */
 const ACQUE = "Corsi d'acqua e laghi del Veneto";
@@ -3509,7 +3570,7 @@ map.on('click', e => {
     const p = map.latLngToContainerPoint(e.latlng), a = map.containerPointToLatLng(p.subtract([50, 50]));
     const r = await acqueInfo(e.latlng.lat, e.latlng.lng, Math.abs(a.lat - e.latlng.lat), Math.abs(a.lng - e.latlng.lng));
     if (map._popup && map.hasLayer(map._popup)) return;
-    const pp = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent(acqueCard(r)); pp._acque = true; pp.openOn(map);
+    const pp = L.popup({ maxWidth: 300, minWidth: 220 }).setLatLng(e.latlng).setContent(acqueCard(r)); pp._acque = true; pp.openOn(map);
   }, 60);
 });
 
@@ -3543,7 +3604,7 @@ async function trailShow(i){
   add('Lunghezza', len ? km(len) + (d.official_length ? '' : ' (misurata sulla mappa)') : '');
   add('Dislivello', t.ascent || t.descent ? (t.ascent ? '↗ ' + t.ascent + ' m ' : '') + (t.descent ? '↘ ' + t.descent + ' m' : '') : '');
   add('Durata', t.duration || t['duration:forward']);
-  add('Rete', [WMT_GROUP[d.group] ? 'rete ' + WMT_GROUP[d.group] : '', d.linear === 'no' ? 'ad anello' : ''].filter(Boolean).join(', '));
+  add('Rete', [WMT_GROUP[d.group] ? 'rete ' + WMT_GROUP[d.group] : '', t.roundtrip === 'yes' ? 'ad anello' : ''].filter(Boolean).join(', '));
   add('Gestito da', d.operator || t.operator);
   add('Segnavia', t['symbol:it'] || d.symbol_description || t.symbol);
   const desc = t['description:it'] || d.description || t.description || t.note;
@@ -3603,6 +3664,7 @@ const V3D_OVER = {
   'Ciclovie': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Ciclovie &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
   'Percorsi MTB': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Percorsi MTB &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
   'Piste da sci': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Piste &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
+  ...Object.fromEntries(Object.entries(THEMA).map(([n, t]) => [n, { type: 'raster', tileSize: 256, tiles: [t.url.replace('{bbox}', '{bbox-epsg-3857}')], attribution: t.src, ...(t.it ? { bounds: [6.4, 35.3, 18.8, 47.2] } : {}), ...(t.maxNative ? { maxzoom: t.maxNative } : {}), ...(t.minZoom ? { minzoom: t.minZoom - 1 } : {}) }])),
   'Corsi d\'acqua e laghi del Veneto': { type: 'raster', tileSize: 256, tiles: [wmsTpl('https://idt2-geoserver.regione.veneto.it/geoserver/wms', VENETO_FIUMI)], bounds: [10.6, 44.7, 13.2, 46.7], attribution: 'Idrografia &copy; Regione del Veneto (IODL 2.0)' }
 };
 function v3dSetBase(){
@@ -3617,7 +3679,7 @@ function v3dSetOver(){
   if (!v3d || !v3d.isStyleLoaded()) return;
   Object.keys(V3D_OVER).forEach((n, i) => {
     const on = overOn.has(n), id = 'over' + i;
-    if (on && !v3d.getSource(id)){ v3d.addSource(id, V3D_OVER[n]); v3d.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': .9, 'raster-fade-duration': 0 } }, 'stc'); }
+    if (on && !v3d.getSource(id)){ v3d.addSource(id, V3D_OVER[n]); v3d.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': THEMA[n] ? +$('themaOp').value / 100 : .9, 'raster-fade-duration': 0 } }, 'stc'); }
     if (!on && v3d.getLayer(id)){ v3d.removeLayer(id); v3d.removeSource(id); }
   });
   document.querySelectorAll('#v3dCtl input[data-over]').forEach(c => c.checked = overOn.has(c.dataset.over));
@@ -3676,7 +3738,7 @@ function v3dBuild(){
     const a = v3d.unproject([e.point.x - 50, e.point.y - 50]);
     const r = await acqueInfo(e.lngLat.lat, e.lngLat.lng, Math.min(0.05, Math.abs(a.lat - e.lngLat.lat)), Math.min(0.05, Math.abs(a.lng - e.lngLat.lng)));
     if (v3dPop) v3dPop.remove();
-    v3dPop = new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setDOMContent(acqueCard(r)).addTo(v3d);
+    v3dPop = new maplibregl.Popup({ maxWidth: '300px', className: 'acquepop' }).setLngLat(e.lngLat).setDOMContent(acqueCard(r)).addTo(v3d);
   });
   v3d.on('mouseenter', 'stc', () => v3d.getCanvas().style.cursor = 'pointer');
   v3d.on('mouseleave', 'stc', () => v3d.getCanvas().style.cursor = '');
@@ -6440,9 +6502,6 @@ document.querySelectorAll('input[name=camreg]').forEach(i => i.addEventListener(
 }));
 $('btnCom').addEventListener('click', () => { comuniOn = !comuniOn; store.set('comuni', comuniOn ? '1' : '0'); $('btnCom').setAttribute('aria-pressed', comuniOn); updateComuni(); });
 $('btnCom').setAttribute('aria-pressed', comuniOn);
-const setInfoLbl = () => { $('infoLbl').textContent = !canHover ? 'si aprono toccando il cerchietto' : infoMode === 'hover' ? 'al passaggio del mouse' : 'solo con un clic'; $('btnInfo').setAttribute('aria-pressed', infoMode === 'hover' && canHover); };
-$('btnInfo').addEventListener('click', () => { if (!canHover) return; infoMode = infoMode === 'hover' ? 'click' : 'hover'; store.set('info', infoMode); setInfoLbl(); });
-setInfoLbl();
 map.on('click', e => {
   if (mode === 'stazioni'){ const h = hit(e.layerPoint); if (h){ openStation(h.s); return; } }
   if (typeof mbPopup === 'function' && mbPopup(e.latlng)) return;     // mappe Trentino-Alto Adige: valore nel punto toccato
