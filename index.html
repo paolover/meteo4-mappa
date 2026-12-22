@@ -1061,6 +1061,108 @@ for (const [n, t] of Object.entries(THEMA)){
   const o = { opacity: 0.7, zIndex: 3, updateWhenZooming: false, attribution: t.src, ...(t.it ? { bounds: IT_BOUNDS } : {}), ...(t.minZoom ? { minZoom: t.minZoom } : {}), ...(t.maxNative ? { maxNativeZoom: t.maxNative, maxZoom: 19 } : {}) };
   overLayers[n] = t.tiles ? L.tileLayer(t.url, o) : t.lut ? new LutTiles(t.url, t.lut, o) : new ArcTiles(t.url, o);
 }
+// ===== TEMPERATURA ADESSO (EUROPA): campo di temperatura dalle stazioni, corretto per la quota =====
+// stazioni: METAR (tessere del proxy), SwissMetNet, GeoSphere Austria e rete Meteo4; ogni valore è portato al livello del mare
+// (6,5 °C ogni 1000 m), interpolato su una griglia (inverso della distanza) e poi riportato alla quota vera del terreno
+// (Terrain Tiles AWS): così le Alpi risultano fredde e le pianure miti anche lontano dalle stazioni.
+const EUT_NAME = 'Temperatura adesso (stazioni)';
+const EUT_LAPSE = 0.0065;
+const EutLayer = L.Layer.extend({
+  onAdd(m){ this._m = m; this._t = 0; this._gen = 0; m.on('moveend', this._sched, this); setTimeout(() => this._go(), 0); this._iv = setInterval(() => { if (!document.hidden) this._go(); }, 10 * 60e3); },
+  onRemove(m){ m.off('moveend', this._sched, this); clearInterval(this._iv); clearTimeout(this._t); this._gen++; if (this._img){ m.removeLayer(this._img); this._img = null; } },
+  setOpacity(v){ this._op = v; if (this._img) this._img.setOpacity(v); },
+  _sched(){ clearTimeout(this._t); this._t = setTimeout(() => this._go(), 400); },
+  async _go(){ const g = ++this._gen; try { await eutDraw(this, g); } catch(e){} }
+});
+const eutDem = new Map();
+function eutDemTile(z, x, y){
+  const k = z + '/' + x + '/' + y; if (eutDem.has(k)) return eutDem.get(k);
+  if (eutDem.size > 300) eutDem.clear();
+  const pr = (async () => { try {
+    const bmp = await createImageBitmap(await (await fetchT(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, 15000)).blob());
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, 256, 256).data, a = new Float32Array(65536);
+    for (let i = 0; i < 65536; i++) a[i] = Math.max(0, d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768);
+    return a; } catch(e){ return null; } })();
+  eutDem.set(k, pr); return pr;
+}
+// stazioni con temperatura recente (ultimi 90 minuti) nella zona: [lat, lon, T al livello del mare]
+async function eutStations(b){
+  const base = proxyBase(), out = [], now = Date.now(), seen = new Set();
+  const add = (la, lo, T, alt, ts) => { if (T == null || !isFinite(T) || la == null || lo == null) return; if (ts && now - ts > 90 * 60e3) return; const k = la.toFixed(2) + ',' + lo.toFixed(2); if (seen.has(k)) return; seen.add(k); out.push([la, lo, T + EUT_LAPSE * (alt || 0)]); };
+  const jobs = [];
+  if (base){
+    const tl = [];
+    for (let la = Math.floor(b.getSouth() / 10) * 10; la < b.getNorth(); la += 10) for (let lo = Math.floor(b.getWest() / 10) * 10; lo < b.getEast(); lo += 10) tl.push([la, lo]);
+    tl.slice(0, 30).forEach(([la, lo]) => {
+      if (la < -90 || la >= 90 || lo < -180 || lo >= 180) return;
+      const k = la + ',' + lo, c = netData.metar.get(k);
+      if (c && now - c.at < 9 * 60e3) return;
+      jobs.push(fetchT(base + `net?src=metar&la=${la}&lo=${lo}`, 30000).then(r => r.json()).then(j => { if (!j.error) netData.metar.set(k, { at: Date.now(), st: j.st }); }).catch(() => {}));
+    });
+    for (const net of ['ch', 'at']) if (!netData[net] || now - netData[net].at > 9 * 60e3)
+      jobs.push(fetchT(base + 'net?src=' + net, 30000).then(r => r.json()).then(j => { if (!j.error) netData[net] = { at: Date.now(), st: j.st }; }).catch(() => {}));
+  }
+  await Promise.all(jobs);
+  const B = b.pad(0.3);
+  for (const t of netData.metar.values()) (t.st || []).forEach(o => { if (B.contains([o.lat, o.lon])) add(o.lat, o.lon, o.T, o.alt, o.ts); });
+  for (const net of ['ch', 'at']) if (netData[net]) netData[net].st.forEach(o => { if (B.contains([o.lat, o.lon])) add(o.lat, o.lon, o.T, o.alt, o.ts); });
+  stations.forEach(x => { if (x.off || !B.contains(x.ll)) return; const a = dataAgeH(x.st); if (a != null && a > 1.5) return; if (qcBad(x, PARAM_QC.T)) return; add(x.ll.lat, x.ll.lng, num(x.st.T), num(x.st.Altezza), 0); });
+  return out;
+}
+let eutLut = null;
+function eutColor(T){
+  if (!eutLut){ eutLut = []; for (let i = 0; i <= 160; i++){ const c = colorFor('temp', -35 + i * 0.5); const h = c.startsWith('#') ? c : '#888888'; eutLut.push([parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]); } }
+  return eutLut[Math.max(0, Math.min(160, Math.round((T + 35) * 2)))];
+}
+async function eutDraw(lay, gen){
+  const m = lay._m; if (!m || m.getZoom() < 4){ if (lay._img){ m.removeLayer(lay._img); lay._img = null; } return; }
+  const b = m.getBounds(), size = m.getSize();
+  const st = await eutStations(b); if (gen !== lay._gen) return;
+  if (st.length < 3) return;
+  // griglia del valore al livello del mare (circa 90 x 60 caselle), inverso della distanza con le stazioni nel raggio
+  const GW = 90, GH = Math.max(30, Math.round(90 * size.y / size.x)), S = b.getSouth(), N = b.getNorth(), W = b.getWest(), E = b.getEast();
+  const cellKm = (E - W) * 111 * Math.cos((S + N) / 2 * Math.PI / 180) / GW, R = Math.max(40, cellKm * 6), R2 = R * R;
+  const bucket = new Map(), bs = R / 111;                                      // secchi in gradi per cercare le stazioni vicine
+  st.forEach(s => { const k = Math.floor(s[0] / bs) + ',' + Math.floor(s[1] / bs); (bucket.get(k) || bucket.set(k, []).get(k)).push(s); });
+  const T0 = new Float32Array(GW * GH).fill(NaN);
+  for (let j = 0; j < GH; j++){
+    const la = N - (N - S) * (j + .5) / GH, cl = Math.cos(la * Math.PI / 180), bi = Math.floor(la / bs);
+    for (let i = 0; i < GW; i++){
+      const lo = W + (E - W) * (i + .5) / GW, bj = Math.floor(lo / bs);
+      let sw = 0, sv = 0;
+      for (let a = -1; a <= 1; a++) for (let c = -2; c <= 2; c++){ const arr = bucket.get((bi + a) + ',' + (bj + c)); if (!arr) continue;
+        for (const s of arr){ const dy = (s[0] - la) * 111, dx = (s[1] - lo) * 111 * cl, d2 = dx * dx + dy * dy; if (d2 > R2) continue; const w = 1 / (d2 + 25); sw += w; sv += w * s[2]; } }
+      if (sw > 0) T0[j * GW + i] = sv / sw;
+    }
+  }
+  // quota del terreno dalle tessere di rilievo (un livello sotto lo zoom della mappa, massimo 9)
+  const z = Math.max(3, Math.min(9, m.getZoom() - 1));
+  const tpx = (la, lo) => { const n = 256 * 2 ** z; return [(lo + 180) / 360 * n, (1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * n]; };
+  const [x0, y0] = tpx(N, W), [x1, y1] = tpx(S, E), tiles = new Map();
+  if ((Math.floor(x1 / 256) - Math.floor(x0 / 256) + 1) * (Math.floor(y1 / 256) - Math.floor(y0 / 256) + 1) <= 60)
+    await Promise.all([...Array(Math.floor(x1 / 256) - Math.floor(x0 / 256) + 1).keys()].flatMap(ii => [...Array(Math.floor(y1 / 256) - Math.floor(y0 / 256) + 1).keys()].map(async jj => {
+      const tx = Math.floor(x0 / 256) + ii, ty = Math.floor(y0 / 256) + jj; tiles.set(tx + ',' + ty, await eutDemTile(z, ((tx % 2 ** z) + 2 ** z) % 2 ** z, ty)); })));
+  if (gen !== lay._gen) return;
+  const elev = (la, lo) => { const [px, py] = tpx(la, lo), t = tiles.get(Math.floor(px / 256) + ',' + Math.floor(py / 256)); return t ? t[Math.floor(py % 256) * 256 + Math.floor(px % 256)] : 0; };
+  const f = 4, w = Math.ceil(size.x / f), h = Math.ceil(size.y / f), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), id = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+    const ll = m.containerPointToLatLng([x * f + f / 2, y * f + f / 2]);
+    const gx = (ll.lng - W) / (E - W) * GW - .5, gy = (N - ll.lat) / (N - S) * GH - .5;
+    const i0 = Math.max(0, Math.min(GW - 2, Math.floor(gx))), j0 = Math.max(0, Math.min(GH - 2, Math.floor(gy))), tx = Math.max(0, Math.min(1, gx - i0)), ty = Math.max(0, Math.min(1, gy - j0));
+    const q = [[T0[j0 * GW + i0], (1 - tx) * (1 - ty)], [T0[j0 * GW + i0 + 1], tx * (1 - ty)], [T0[(j0 + 1) * GW + i0], (1 - tx) * ty], [T0[(j0 + 1) * GW + i0 + 1], tx * ty]].filter(v => !isNaN(v[0]));
+    const ws = q.reduce((s2, v) => s2 + v[1], 0); if (ws < 0.2) continue;
+    const T = q.reduce((s2, v) => s2 + v[0] * v[1], 0) / ws - EUT_LAPSE * elev(ll.lat, ll.lng);
+    const c = eutColor(T), o = (y * w + x) * 4; id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  const big = document.createElement('canvas'); big.width = size.x; big.height = size.y; const bg = big.getContext('2d'); bg.imageSmoothingEnabled = true; bg.drawImage(cv, 0, 0, size.x, size.y);
+  const img = L.imageOverlay(big.toDataURL('image/png'), b, { opacity: lay._op ?? 0.7, interactive: false, attribution: 'Temperatura dalle stazioni: METAR (NOAA), MeteoSvizzera, GeoSphere Austria, Meteo4; rilievo Terrain Tiles' });
+  img._eut = true; if (lay._img) m.removeLayer(lay._img);
+  lay._img = img.addTo(m); lay._n = st.length;
+}
+overLayers[EUT_NAME] = new EutLayer();
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 // gli strati sovrapposti accesi restano accesi alla riapertura
 const overOn = new Set((store.get('over') || '').split('|').filter(n => overLayers[n]));
@@ -3539,7 +3641,7 @@ async function stoYear(y){ const j = await statsFetch(sto.id, y); const c = { n:
 const THEMA_GROUPS = [
   ['Percorsi', [['Sentieri escursionistici', 'sentieri segnati (CAI e altri), da Waymarked Trails'], ['Ciclovie', 'itinerari ciclabili (Via Claudia Augusta, ciclovie regionali…)'], ['Percorsi MTB', 'percorsi segnati per mountain bike'], ['Piste da sci', 'piste di discesa e di fondo']]],
   ['Acque', [["Corsi d'acqua e laghi del Veneto", 'reticolo della Regione del Veneto: un tocco dà il nome del fiume e del bacino']]],
-  ['Clima', Object.keys(THEMA).slice(0, 3).map(n => [n, THEMA[n].src])],
+  ['Clima', [[EUT_NAME, 'adesso, in tutta Europa: stazioni METAR, Svizzera, Austria e Meteo4, con la correzione per la quota']].concat(Object.keys(THEMA).slice(0, 3).map(n => [n, THEMA[n].src]))],
   ['Territorio', Object.keys(THEMA).slice(3).map(n => [n, THEMA[n].src])]
 ];
 function setOver(n, on){
@@ -3568,13 +3670,18 @@ function themaDraw(){
       : el('div', { className: 'tlt' }, [el('span', { textContent: t.leg[1] }), el('span', { textContent: t.leg[2] })]);
     lb.append(el('div', { className: 'tlr' }, [el('b', { textContent: n + (t.unit ? ' (' + t.unit + ')' : '') }), el('div', { className: 'tlb', style: 'background:' + grad }), ticks]));
   });
+  if (overOn.has(EUT_NAME)){
+    const stops = SCALES.temp.stops.filter(s2 => s2[0] >= -15 && s2[0] <= 35), lo = -15, hi = 35;
+    lb.prepend(el('div', { className: 'tlr' }, [el('b', { textContent: 'Temperatura adesso (°C)' }), el('div', { className: 'tlb', style: 'background:linear-gradient(90deg,' + stops.map(s2 => s2[1] + ' ' + ((s2[0] - lo) / (hi - lo) * 100).toFixed(1) + '%').join(',') + ')' }),
+      el('div', { className: 'tlt', style: 'position:relative;height:13px;display:block' }, [-10, 0, 10, 20, 30].map((v, i, a) => el('span', { textContent: String(v), style: `position:absolute;left:${(v - lo) / (hi - lo) * 100}%;transform:translateX(-50%)` })))]));
+  }
   lb.hidden = !lb.childNodes.length;
   const k = [...overOn].length; $('themaLbl').textContent = k ? k + (k === 1 ? ' mappa accesa' : ' mappe accese') : 'sentieri, clima, foreste, rischi…';
   $('btnThema').setAttribute('aria-pressed', String(k > 0));
 }
 map.on('overlayadd overlayremove', () => setTimeout(themaDraw, 0));
 $('themaOp').value = Math.round((+store.get('themaOp') || 0.7) * 100);
-const themaOp = () => { const v = +$('themaOp').value / 100; store.set('themaOp', v); Object.keys(THEMA).forEach(n => overLayers[n].setOpacity(v)); try { if (v3d && v3d.isStyleLoaded()) Object.keys(V3D_OVER).forEach((n, i) => { if (THEMA[n] && v3d.getLayer('over' + i)) v3d.setPaintProperty('over' + i, 'raster-opacity', v); }); } catch(e){} };   // la vista 3D è definita più avanti
+const themaOp = () => { const v = +$('themaOp').value / 100; store.set('themaOp', v); Object.keys(THEMA).forEach(n => overLayers[n].setOpacity(v)); overLayers[EUT_NAME].setOpacity(v); try { if (v3d && v3d.isStyleLoaded()) Object.keys(V3D_OVER).forEach((n, i) => { if (THEMA[n] && v3d.getLayer('over' + i)) v3d.setPaintProperty('over' + i, 'raster-opacity', v); }); } catch(e){} };   // la vista 3D è definita più avanti
 $('themaOp').addEventListener('input', themaOp);
 themaOp(); themaDraw();
 
@@ -3833,7 +3940,7 @@ let v3dUserAct = 0;
 map.on('layeradd', e => {
   if (!v3dOn || Date.now() - v3dUserAct > 2000) return;
   const l = e.layer;
-  if (l instanceof L.Popup || l instanceof L.Tooltip || l === stnRenderer || Object.values(baseLayers).includes(l) || Object.values(overLayers).includes(l)) return;
+  if (l._eut || l instanceof L.Popup || l instanceof L.Tooltip || l === stnRenderer || Object.values(baseLayers).includes(l) || Object.values(overLayers).includes(l)) return;
   for (const k in baseLayers){ const b = baseLayers[k]; if (b.hasLayer && b.hasLayer(l)) return; }
   set3D(false); v3dNote('Questo livello si vede solo nella mappa normale: sei tornato al 2D.');
 });
