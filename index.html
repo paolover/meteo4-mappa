@@ -178,6 +178,15 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .stobox{z-index:1004;width:min(980px,calc(100vw - 20px));height:calc(100vh - var(--top) - 20px)}
 .stobox header div{display:flex;gap:6px;align-items:center}
 #map3d{position:fixed;inset:0;background:#cfd8dc}
+.trailbox{position:fixed;z-index:1001;left:calc(var(--side) + 14px);right:10px;bottom:10px;max-height:42vh;overflow:auto;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px 12px;font-size:13px}
+.trailbox[hidden]{display:none}
+.trailbox header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ttabs{display:flex;gap:4px;flex-wrap:wrap}.ttabs button{font:inherit;font-size:12px;border:1px solid #c9d0d6;background:#fff;border-radius:8px;padding:2px 8px;cursor:pointer}.ttabs button.on{background:#263238;color:#fff;border-color:#263238}
+.thead{display:flex;gap:10px;align-items:center;margin:6px 0}.thead b{font-size:15px}.thead small{display:block;color:#66707a}
+.trow{display:flex;gap:8px;padding:2px 0;border-bottom:1px solid rgba(0,0,0,.06)}.trow span{color:#66707a;min-width:120px}
+.tdesc{margin:6px 0;line-height:1.4}.tlinks{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
+body.nowon .trailbox{bottom:calc(var(--nowh,110px) + 20px)}
+@media (max-width:700px){.trailbox{left:6px;right:6px}}
 #map3d[hidden]{display:none}
 body.v3don #map{visibility:hidden}
 .v3dctl{position:fixed;z-index:1001;right:54px;top:var(--top);background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:7px 10px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;max-width:230px}
@@ -409,10 +418,17 @@ dialog .pri{background:var(--teal);color:#fff}
 <body>
 <div id="map" role="application" aria-label="Mappa meteo"></div>
 <div id="map3d" role="application" aria-label="Mappa meteo in 3D" hidden></div>
+<section class="trailbox" id="trailBox" aria-label="Sentiero" hidden>
+  <header><div class="ttabs" id="trailTabs"></div><button class="x" type="button" id="trailClose" aria-label="Chiudi">✕</button></header>
+  <div id="trailBody"></div>
+</section>
 <div id="v3dMsg"></div><div id="v3dNote" hidden></div>
 <div class="v3dctl" id="v3dCtl" aria-label="Vista 3D" hidden>
   <label>Mappa <select id="v3dBase"><option>Stradale</option><option>Satellitare</option><option>Topografica</option><option>Carta IGM</option></select></label>
   <label><input type="checkbox" data-over="Sentieri escursionistici"> Sentieri</label>
+  <label><input type="checkbox" data-over="Ciclovie"> Ciclovie</label>
+  <label><input type="checkbox" data-over="Percorsi MTB"> Percorsi MTB</label>
+  <label><input type="checkbox" data-over="Piste da sci"> Piste da sci</label>
   <label><input type="checkbox" data-over="Corsi d'acqua e laghi del Veneto"> Corsi d'acqua Veneto</label>
   <label title="Quanto vengono accentuati i rilievi">Rilievo <input type="range" id="v3dEx" min="1" max="3" step="0.25" value="1.5"></label>
   <button class="play" type="button" id="v3dTo2D">Torna alla mappa 2D</button>
@@ -976,6 +992,9 @@ const baseLayers = { 'Stradale': stradale, 'Satellitare': L.layerGroup([satellit
 const VENETO_FIUMI = (() => { const l = []; let i = 1; ['bl', 'pd', 'ro', 'tv', 've', 'vi', 'vr'].forEach(p => ['fiuminv', 'fiumipv', 'fiumiv'].forEach(t => { l.push('rv:c11021240' + String(i * 10 + 2).padStart(3, '0') + '_' + p + t); i++; })); return l.concat('rv:c0401031_laghi_agg2020').join(','); })();
 const overLayers = {
   'Sentieri escursionistici': L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', { maxZoom: 18, zIndex: 5, opacity: .9, attribution: 'Sentieri &copy; <a href="https://hiking.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC-BY-SA), dati &copy; OpenStreetMap contributors' }),
+  'Ciclovie': L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', { maxZoom: 18, zIndex: 5, opacity: .9, attribution: 'Ciclovie &copy; <a href="https://cycling.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC-BY-SA), dati &copy; OpenStreetMap contributors' }),
+  'Percorsi MTB': L.tileLayer('https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', { maxZoom: 18, zIndex: 5, opacity: .9, attribution: 'Percorsi MTB &copy; <a href="https://mtb.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC-BY-SA), dati &copy; OpenStreetMap contributors' }),
+  'Piste da sci': L.tileLayer('https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', { maxZoom: 18, zIndex: 5, opacity: .9, attribution: 'Piste &copy; <a href="https://slopes.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC-BY-SA), dati &copy; OpenStreetMap contributors' }),
   'Corsi d\'acqua e laghi del Veneto': L.tileLayer.wms('https://idt2-geoserver.regione.veneto.it/geoserver/wms', { layers: VENETO_FIUMI, format: 'image/png', transparent: true, version: '1.1.1', zIndex: 4, bounds: L.latLngBounds([44.7, 10.6], [46.7, 13.2]), updateWhenZooming: false, attribution: 'Idrografia &copy; Regione del Veneto (IODL 2.0)' })
 };
 
@@ -3460,6 +3479,100 @@ async function stoMonth(y, m){ const j = await statsFetch(sto.id, y, m); const c
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
 async function stoYear(y){ const j = await statsFetch(sto.id, y); const c = { n: 0 }; if (j.years && j.years.length) sto.years = j.years.filter(v => v <= new Date().getFullYear()).sort((a, b) => a - b);
   return Object.entries(j.days || {}).map(([md, v]) => ({ d: y + '-' + md, v: stClean(v, c) })).sort((a, b) => a.d < b.d ? -1 : 1); }
+/* ===== NOMI DI FIUMI E BACINI (Regione del Veneto): con lo strato "Corsi d'acqua" acceso, un tocco sulla mappa
+   (fuori dalle stazioni) chiede al servizio della Regione il corso d'acqua più vicino, il lago e il bacino idrografico ===== */
+const ACQUE = "Corsi d'acqua e laghi del Veneto";
+const ACQUE_BOX = L.latLngBounds([44.7, 10.6], [46.7, 13.2]);
+const titleCase = t => String(t).toLowerCase().replace(/(^|[\s'(-])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase());
+async function acqueInfo(lat, lon, dLat, dLon){
+  const q = async (layers, buf) => {
+    const u = 'https://idt2-geoserver.regione.veneto.it/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&STYLES=&SRS=EPSG:4326'
+      + `&BBOX=${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}&WIDTH=101&HEIGHT=101&X=50&Y=50&INFO_FORMAT=application/json&FEATURE_COUNT=3&BUFFER=${buf}`
+      + '&LAYERS=' + encodeURIComponent(layers) + '&QUERY_LAYERS=' + encodeURIComponent(layers);
+    try { return (await (await fetchT(u, 12000)).json()).features || []; } catch(e){ return []; }
+  };
+  const [riv, bas] = await Promise.all([q(VENETO_FIUMI, 6), q('rv:c0401081_baciniidrogrprra,rv:c0401091_baciniidrogrpta', 0)]);
+  const fiumi = [...new Set(riv.map(f => f.properties.denom || f.properties.nome || f.properties.NOME).filter(Boolean))].map(titleCase);
+  const b1 = bas.find(f => /prra/.test(f.id)), b2 = bas.find(f => /pta/.test(f.id));
+  return { fiumi, bacino: b1 && b1.properties.nome, bacinoN: b2 && b2.properties.first_deno && titleCase(b2.properties.first_deno) };
+}
+function acqueCard(r){
+  const rows = [el('b', { textContent: r.fiumi.length ? '🌊 ' + r.fiumi.join(', ') : '🌊 Nessun corso d\'acqua qui vicino' })];
+  if (r.bacino) rows.push(el('div', { className: 'src', textContent: 'Bacino idrografico: ' + r.bacino + (r.bacinoN && !r.bacino.toLowerCase().includes(r.bacinoN.toLowerCase()) ? ' (bacino nazionale ' + r.bacinoN + ')' : '') }));
+  rows.push(el('small', { className: 'note', textContent: 'Fonte: Regione del Veneto (IODL 2.0)' }));
+  return el('div', { className: 'acque' }, rows);
+}
+map.on('click', e => {
+  if (!overOn.has(ACQUE) || !ACQUE_BOX.contains(e.latlng)) return;
+  setTimeout(async () => {
+    if (map._popup && map.hasLayer(map._popup)) return;              // il tocco ha aperto una stazione: niente nomi
+    const p = map.latLngToContainerPoint(e.latlng), a = map.containerPointToLatLng(p.subtract([50, 50]));
+    const r = await acqueInfo(e.latlng.lat, e.latlng.lng, Math.abs(a.lat - e.latlng.lat), Math.abs(a.lng - e.latlng.lng));
+    if (map._popup && map.hasLayer(map._popup)) return;
+    const pp = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent(acqueCard(r)); pp._acque = true; pp.openOn(map);
+  }, 60);
+});
+
+/* ===== SENTIERI (Waymarked Trails, dati OpenStreetMap): con lo strato "Sentieri escursionistici" acceso, un tocco sulla mappa
+   cerca i percorsi segnati attorno al punto e li descrive in un pannello in basso (numero, nome, difficoltà CAI, lunghezza...) ===== */
+// strati Waymarked Trails: nome dello strato -> sottodominio del sito (stessa API per tutti)
+const WMT_KINDS = { 'Sentieri escursionistici': ['hiking', '🥾 Sentiero'], 'Ciclovie': ['cycling', '🚲 Ciclovia'], 'Percorsi MTB': ['mtb', '🚵 Percorso MTB'], 'Piste da sci': ['slopes', '⛷️ Pista'] };
+const wmtApi = k => `https://${k}.waymarkedtrails.org/api/v1/`;
+const wmtOn = () => Object.keys(WMT_KINDS).filter(n => overOn.has(n));
+const CAI = { T: 'T – turistico', E: 'E – escursionistico', EE: 'EE – per escursionisti esperti', EEA: 'EEA – per escursionisti esperti con attrezzatura', EAI: 'EAI – escursionistico in ambiente innevato' };
+const WMT_GROUP = { INT: 'internazionale', NAT: 'nazionale', REG: 'regionale', LOC: 'locale' };
+let trailList = [], trailSel = 0;
+async function trailsAt(lat, lon, dLat, dLon){
+  const [x0, y0] = merc(lat - dLat, lon - dLon), [x1, y1] = merc(lat + dLat, lon + dLon), bb = [x0, y0, x1, y1].map(Math.round).join(',');
+  const all = await Promise.all(wmtOn().map(async n => { const k = WMT_KINDS[n][0];
+    try { return ((await (await fetchT(`${wmtApi(k)}list/by_area?bbox=${bb}&limit=6`, 12000)).json()).results || []).map(r => ({ ...r, kind: k, kname: WMT_KINDS[n][1] })); } catch(e){ return []; } }));
+  return all.flat();
+}
+async function trailShow(i){
+  trailSel = i; const r = trailList[i], box = $('trailBody'); if (!r) return;
+  $('trailTabs').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
+  box.textContent = 'Caricamento…';
+  let d = r; try { d = await (await fetchT(`${wmtApi(r.kind)}details/relation/${r.id}`, 12000)).json(); } catch(e){}
+  if (trailSel !== i) return;
+  const t = d.tags || {}, km = v => (v / 1000).toLocaleString(LOC, { maximumFractionDigits: 1 }) + ' km';
+  const len = d.official_length || (d.route && d.route.length), rows = [];
+  const add = (k, v) => { if (v) rows.push(el('div', { className: 'trow' }, [el('span', { textContent: k }), el('b', { textContent: v })])); };
+  add('Tipo di percorso', r.kname);
+  add('Difficoltà', CAI[t.cai_scale] || t.cai_scale || t.sac_scale || t['mtb:scale'] || t['piste:difficulty']);
+  add('Partenza – arrivo', t.from || t.to ? (t.from || '?') + ' → ' + (t.to || '?') : (d.itinerary || []).join(' → '));
+  add('Lunghezza', len ? km(len) + (d.official_length ? '' : ' (misurata sulla mappa)') : '');
+  add('Dislivello', t.ascent || t.descent ? (t.ascent ? '↗ ' + t.ascent + ' m ' : '') + (t.descent ? '↘ ' + t.descent + ' m' : '') : '');
+  add('Durata', t.duration || t['duration:forward']);
+  add('Rete', [WMT_GROUP[d.group] ? 'rete ' + WMT_GROUP[d.group] : '', d.linear === 'no' ? 'ad anello' : ''].filter(Boolean).join(', '));
+  add('Gestito da', d.operator || t.operator);
+  add('Segnavia', t['symbol:it'] || d.symbol_description || t.symbol);
+  const desc = t['description:it'] || d.description || t.description || t.note;
+  box.textContent = '';
+  box.append(el('div', { className: 'thead' }, [el('img', { src: `${wmtApi(r.kind)}symbols/id/${d.symbol_id || r.symbol_id}.svg`, alt: '', width: 34, height: 34 }),
+    el('div', {}, [el('b', { textContent: (d.ref ? d.ref + ' · ' : '') + (d.name || 'Sentiero senza nome') }), d.local_name && d.local_name !== d.name ? el('small', { textContent: d.local_name }) : ''])]),
+    ...rows, desc ? el('p', { className: 'tdesc', textContent: desc }) : '',
+    el('div', { className: 'tlinks' }, [el('a', { href: `https://${r.kind}.waymarkedtrails.org/#route?id=${r.id}&type=relation`, target: '_blank', rel: 'noopener', textContent: 'Percorso completo su Waymarked Trails ↗' }),
+      d.url || t.website ? el('a', { href: safeUrl(d.url || t.website), target: '_blank', rel: 'noopener', textContent: 'Sito del sentiero ↗' }) : '']),
+    el('small', { className: 'note', textContent: 'Dati © OpenStreetMap contributors, tramite Waymarked Trails' }));
+}
+async function trailClick(lat, lon, dLat, dLon){
+  const res = await trailsAt(lat, lon, dLat, dLon);
+  if (!res.length) return false;
+  trailList = res; $('trailTabs').textContent = '';
+  res.forEach((r, i) => $('trailTabs').append(el('button', { type: 'button', textContent: r.kname.split(' ')[0] + ' ' + (r.ref || (r.name || '?').slice(0, 22)), title: r.name || '', onclick: () => trailShow(i) })));
+  $('trailBox').hidden = false; trailShow(0);
+  return true;
+}
+$('trailClose').addEventListener('click', () => { $('trailBox').hidden = true; });
+map.on('click', e => {
+  if (!wmtOn().length || map.getZoom() < 10) return;
+  setTimeout(() => {
+    if (map._popup && map.hasLayer(map._popup) && !map._popup._acque) return;     // il tocco ha aperto una stazione
+    const p = map.latLngToContainerPoint(e.latlng), a = map.containerPointToLatLng(p.subtract([12, 12]));
+    trailClick(e.latlng.lat, e.latlng.lng, Math.abs(a.lat - e.latlng.lat), Math.abs(a.lng - e.latlng.lng));
+  }, 60);
+});
+
 /* ===== VISTA 3D: la mappa diventa 3D al posto di quella normale (MapLibre, gratuita, con il rilievo dei Terrain Tiles AWS) =====
    Per essere leggera: stazioni disegnate dalla scheda grafica (uno strato GeoJSON, non centinaia di elementi della pagina),
    un'unica fonte di rilievo per terreno e ombreggiatura, rilievo fino allo zoom 13, densità dei pixel limitata a 1,5.
@@ -3487,6 +3600,9 @@ function v3dBaseLayers(name){
 }
 const V3D_OVER = {
   'Sentieri escursionistici': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Sentieri &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
+  'Ciclovie': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Ciclovie &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
+  'Percorsi MTB': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Percorsi MTB &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
+  'Piste da sci': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Piste &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
   'Corsi d\'acqua e laghi del Veneto': { type: 'raster', tileSize: 256, tiles: [wmsTpl('https://idt2-geoserver.regione.veneto.it/geoserver/wms', VENETO_FIUMI)], bounds: [10.6, 44.7, 13.2, 46.7], attribution: 'Idrografia &copy; Regione del Veneto (IODL 2.0)' }
 };
 function v3dSetBase(){
@@ -3552,6 +3668,15 @@ function v3dBuild(){
     typeof cnt === 'string' ? v3dPop.setHTML(cnt) : v3dPop.setDOMContent(cnt);
     v3dPop.addTo(v3d);
     if (parseInt(x.st.ID, 10) > 0 && typeof statsStationLabel === 'function'){ selStation = x; statsStationLabel(); }
+  });
+  v3d.on('click', async e => {
+    if (v3d.queryRenderedFeatures(e.point, { layers: ['stc'] }).length) return;     // tocco su una stazione
+    if (wmtOn().length && v3d.getZoom() >= 9){ const b = v3d.unproject([e.point.x - 12, e.point.y - 12]); trailClick(e.lngLat.lat, e.lngLat.lng, Math.min(0.01, Math.abs(b.lat - e.lngLat.lat)), Math.min(0.01, Math.abs(b.lng - e.lngLat.lng))); }
+    if (!overOn.has(ACQUE) || !ACQUE_BOX.contains([e.lngLat.lat, e.lngLat.lng])) return;
+    const a = v3d.unproject([e.point.x - 50, e.point.y - 50]);
+    const r = await acqueInfo(e.lngLat.lat, e.lngLat.lng, Math.min(0.05, Math.abs(a.lat - e.lngLat.lat)), Math.min(0.05, Math.abs(a.lng - e.lngLat.lng)));
+    if (v3dPop) v3dPop.remove();
+    v3dPop = new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setDOMContent(acqueCard(r)).addTo(v3d);
   });
   v3d.on('mouseenter', 'stc', () => v3d.getCanvas().style.cursor = 'pointer');
   v3d.on('mouseleave', 'stc', () => v3d.getCanvas().style.cursor = '');
@@ -6326,7 +6451,7 @@ map.on('click', e => {
   if (narrow() && !document.body.classList.contains('collapsed')) setSide(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openFly(null); });
-[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox'), $('statsBox'), $('frBox'), $('ensBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
+[$('side'), ...document.querySelectorAll('.fly'), $('viewer'), $('windyBox'), $('statsBox'), $('frBox'), $('ensBox'), $('trailBox')].forEach(f => { L.DomEvent.disableClickPropagation(f); L.DomEvent.disableScrollPropagation(f); });
 
 PARAMS.forEach(p => {
   const i = el('input', { type: 'radio', name: 'param', value: p.k, checked: p.k === param });
