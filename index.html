@@ -1069,10 +1069,10 @@ const EUT_NAME = 'Temperatura adesso (stazioni)';
 const EUT_LAPSE = 0.0065;
 const EutLayer = L.Layer.extend({
   onAdd(m){ this._m = m; this._t = 0; this._gen = 0; m.on('moveend', this._sched, this); setTimeout(() => this._go(), 0); this._iv = setInterval(() => { if (!document.hidden) this._go(); }, 10 * 60e3); },
-  onRemove(m){ m.off('moveend', this._sched, this); clearInterval(this._iv); clearTimeout(this._t); this._gen++; if (this._img){ m.removeLayer(this._img); this._img = null; } },
+  onRemove(m){ m.off('moveend', this._sched, this); clearInterval(this._iv); clearTimeout(this._t); this._gen++; this._m = null; if (this._img){ m.removeLayer(this._img); this._img = null; } },
   setOpacity(v){ this._op = v; if (this._img) this._img.setOpacity(v); },
-  _sched(){ clearTimeout(this._t); this._t = setTimeout(() => this._go(), 400); },
-  async _go(){ const g = ++this._gen; try { await eutDraw(this, g); } catch(e){} }
+  _sched(){ if (!this._m) return; clearTimeout(this._t); this._t = setTimeout(() => this._go(), 400); },
+  async _go(){ if (!this._m) return; const g = ++this._gen; try { await eutDraw(this, g); } catch(e){} }
 });
 const eutDem = new Map();
 function eutDemTile(z, x, y){
@@ -1160,6 +1160,7 @@ async function eutDraw(lay, gen){
   g.putImageData(id, 0, 0);
   const big = document.createElement('canvas'); big.width = size.x; big.height = size.y; const bg = big.getContext('2d'); bg.imageSmoothingEnabled = true; bg.drawImage(cv, 0, 0, size.x, size.y);
   const img = L.imageOverlay(big.toDataURL('image/png'), b, { opacity: lay._op ?? 0.7, interactive: false, attribution: 'Temperatura dalle stazioni: METAR (NOAA), MeteoSvizzera, GeoSphere Austria, Meteo4; rilievo Terrain Tiles' });
+  if (gen !== lay._gen || lay._m !== m) return;          // spenta nel frattempo
   img._eut = true; if (lay._img) m.removeLayer(lay._img);
   lay._img = img.addTo(m); lay._n = st.length;
 }
@@ -3648,6 +3649,8 @@ const THEMA_GROUPS = [
 ];
 function setOver(n, on){
   const l = overLayers[n]; if (!l || on === map.hasLayer(l)) return;
+  // la temperatura di adesso si calcola solo sulla mappa 2D: accendendola in 3D si torna al 2D
+  if (on && n === EUT_NAME && typeof v3dOn !== 'undefined' && v3dOn){ set3D(false); v3dNote('La temperatura di adesso si vede solo nella mappa normale: sei tornato al 2D.'); }
   on ? l.addTo(map) : map.removeLayer(l);
   map.fire(on ? 'overlayadd' : 'overlayremove', { name: n, layer: l });
 }
