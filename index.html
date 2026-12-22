@@ -1017,12 +1017,37 @@ const arcMap = '/export?bbox={bbox}&bboxSR=3857&imageSR=3857&size=256,256&format
 // colori stesi dal server: valore lo..hi -> 0..255 -> scala di colori
 const rampOf = cols => ({ type: 'multipart', colorRamps: cols.slice(1).map((c, i) => ({ type: 'algorithmic', fromColor: [...cols[i], 255], toColor: [...c, 255], algorithm: 'esriCIELabAlgorithm' })) });
 const colorRule = (lo, hi, cols) => '&renderingRule=' + encodeURIComponent(JSON.stringify({ rasterFunction: 'Colormap', rasterFunctionArguments: { colorRamp: rampOf(cols), Raster: { rasterFunction: 'Stretch', rasterFunctionArguments: { StretchType: 5, Statistics: [[lo, hi, (lo + hi) / 2, 1]], DRA: false, UseGamma: false, Min: 0, Max: 255 }, outputPixelType: 'U8' } } }));
+// valori del server portati a livelli di grigio fissi (uguali su tutti i tasselli): (valore + a) × b oppure ÷ b; l'app poi li colora
+const arithRule = (add, k, op) => '&renderingRule=' + encodeURIComponent(JSON.stringify({ rasterFunction: 'Arithmetic', rasterFunctionArguments: { Raster: { rasterFunction: 'Arithmetic', rasterFunctionArguments: { Raster: '$$', Raster2: add, Operation: 1 }, outputPixelType: 'F32' }, Raster2: k, Operation: op }, outputPixelType: 'U8' }));
+// tabella grigio -> colore (RGBA) per una scala lo..hi
+function lutTable(l){
+  if (l._t) return l._t;
+  const t = new Uint8ClampedArray(256 * 4), n = l.cols.length - 1;
+  for (let g = 1; g < 256; g++){
+    const x = Math.max(0, Math.min(1, (l.f(g) - l.lo) / (l.hi - l.lo))) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, A = l.cols[i], B = l.cols[i + 1];
+    for (let k = 0; k < 3; k++) t[g * 4 + k] = A[k] + (B[k] - A[k]) * f;
+    t[g * 4 + 3] = 255;
+  }
+  return (l._t = t);
+}
+function lutApply(d, l){ const t = lutTable(l); for (let i = 0; i < d.length; i += 4){ if (!d[i + 3]){ continue; } const g = d[i] * 4; d[i] = t[g]; d[i + 1] = t[g + 1]; d[i + 2] = t[g + 2]; d[i + 3] = t[g + 3]; } }
+const LutTiles = L.GridLayer.extend({
+  initialize(url, lut, o){ this._url = url; this._lut = lut; L.setOptions(this, o); },
+  createTile(c, done){
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try { const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, 256, 256); lutApply(d.data, this._lut); g.putImageData(d, 0, 0); } catch(e){} done(null, cv); };
+    im.onerror = () => done(null, cv);
+    im.src = ArcTiles.prototype.getTileUrl.call(this, c);
+    return cv;
+  }
+});
 const T_COLS = [[94, 60, 153], [49, 54, 149], [69, 117, 180], [116, 173, 209], [171, 217, 233], [254, 224, 144], [253, 174, 97], [244, 109, 67], [215, 48, 39], [165, 0, 38]];
 const P_COLS = [[255, 247, 188], [199, 233, 140], [120, 198, 121], [65, 182, 196], [44, 127, 184], [37, 52, 148], [122, 1, 119]];
 const snowDay = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const THEMA = {
-  'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + colorRule(-6, 20, T_COLS), it: 1, leg: [T_COLS, '−6 °C', '20 °C'], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
-  'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + colorRule(400, 2400, P_COLS), it: 1, leg: [P_COLS, '400 mm', '2400 mm'], src: 'ISPRA, media annua 1951–2022' },
+  'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + arithRule(20, 6, 3), lut: { f: g => g / 6 - 20, lo: -6, hi: 20, cols: T_COLS }, it: 1, leg: [T_COLS, '−6 °C', '20 °C'], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
+  'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + arithRule(0, 13, 4), lut: { f: g => g * 13, lo: 400, hi: 2400, cols: P_COLS }, it: 1, leg: [P_COLS, '400 mm', '2400 mm'], src: 'ISPRA, media annua 1951–2022' },
   'Copertura nevosa (satellite)': { url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_NDSI_Snow_Cover/default/' + snowDay + '/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', tiles: 1, maxNative: 8, leg: [[[198, 219, 239], [107, 174, 214], [33, 113, 181], [255, 255, 255]], 'poca neve', 'neve fitta'], src: 'NASA MODIS (Aqua), giorno ' + snowDay.split('-').reverse().join('/') + ': dove ci sono nubi il satellite non vede il suolo' },
   'Foreste': { url: 'https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ForestType_2018/ImageServer' + arcImg, leg: [[[78, 168, 0], [0, 99, 0]], 'latifoglie', 'conifere'], src: 'Copernicus, tipo di foresta 2018' },
   'Uso del suolo (Corine)': { url: ISPRA + 'corine_land_cover/CorineLandCover/MapServer' + arcMap, it: 1, src: 'Corine Land Cover (ISPRA): città, campi, boschi, pascoli, rocce, acque' },
@@ -1032,7 +1057,7 @@ const THEMA = {
 };
 for (const [n, t] of Object.entries(THEMA)){
   const o = { opacity: 0.7, zIndex: 3, updateWhenZooming: false, attribution: t.src, ...(t.it ? { bounds: IT_BOUNDS } : {}), ...(t.minZoom ? { minZoom: t.minZoom } : {}), ...(t.maxNative ? { maxNativeZoom: t.maxNative, maxZoom: 19 } : {}) };
-  overLayers[n] = t.tiles ? L.tileLayer(t.url, o) : new ArcTiles(t.url, o);
+  overLayers[n] = t.tiles ? L.tileLayer(t.url, o) : t.lut ? new LutTiles(t.url, t.lut, o) : new ArcTiles(t.url, o);
 }
 L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
 // gli strati sovrapposti accesi restano accesi alla riapertura
@@ -3664,7 +3689,7 @@ const V3D_OVER = {
   'Ciclovie': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Ciclovie &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
   'Percorsi MTB': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Percorsi MTB &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
   'Piste da sci': { type: 'raster', tileSize: 256, tiles: ['https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png'], maxzoom: 18, attribution: 'Piste &copy; Waymarked Trails (CC-BY-SA), &copy; OpenStreetMap contributors' },
-  ...Object.fromEntries(Object.entries(THEMA).map(([n, t]) => [n, { type: 'raster', tileSize: 256, tiles: [t.url.replace('{bbox}', '{bbox-epsg-3857}')], attribution: t.src, ...(t.it ? { bounds: [6.4, 35.3, 18.8, 47.2] } : {}), ...(t.maxNative ? { maxzoom: t.maxNative } : {}), ...(t.minZoom ? { minzoom: t.minZoom - 1 } : {}) }])),
+  ...Object.fromEntries(Object.entries(THEMA).map(([n, t]) => [n, { type: 'raster', tileSize: 256, tiles: [t.lut ? 'm4lut://' + encodeURIComponent(n) + '/{bbox-epsg-3857}' : t.url.replace('{bbox}', '{bbox-epsg-3857}')], attribution: t.src, ...(t.it ? { bounds: [6.4, 35.3, 18.8, 47.2] } : {}), ...(t.maxNative ? { maxzoom: t.maxNative } : {}), ...(t.minZoom ? { minzoom: t.minZoom - 1 } : {}) }])),
   'Corsi d\'acqua e laghi del Veneto': { type: 'raster', tileSize: 256, tiles: [wmsTpl('https://idt2-geoserver.regione.veneto.it/geoserver/wms', VENETO_FIUMI)], bounds: [10.6, 44.7, 13.2, 46.7], attribution: 'Idrografia &copy; Regione del Veneto (IODL 2.0)' }
 };
 function v3dSetBase(){
@@ -3699,7 +3724,20 @@ function v3dStations(){
   v3d.getSource('st').setData({ type: 'FeatureCollection', features: feats });
 }
 const v3dQueue = () => { clearTimeout(v3dTimer); v3dTimer = setTimeout(v3dStations, 120); };
+// in 3D le mappe da colorare passano da un protocollo dell'app: scarica il tassello grigio e lo colora come in 2D
+let v3dProto = false;
+function v3dLutProto(){
+  if (v3dProto) return; v3dProto = true;
+  maplibregl.addProtocol('m4lut', async (p, ac) => {
+    const m = p.url.match(/^m4lut:\/\/([^/]+)\/(.+)$/), t = THEMA[decodeURIComponent(m[1])];
+    const r = await fetch(t.url.replace('{bbox}', m[2]), { signal: ac.signal }), bmp = await createImageBitmap(await r.blob());
+    const cv = new OffscreenCanvas(256, 256), g = cv.getContext('2d'); g.drawImage(bmp, 0, 0, 256, 256);
+    const d = g.getImageData(0, 0, 256, 256); lutApply(d.data, t.lut); g.putImageData(d, 0, 0);
+    return { data: await (await cv.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+  });
+}
 function v3dBuild(){
+  v3dLutProto();
   const c = map.getCenter();
   v3d = new maplibregl.Map({
     container: 'map3d', center: [c.lng, c.lat], zoom: Math.max(3, map.getZoom() - 1), pitch: 55, maxPitch: 75,
