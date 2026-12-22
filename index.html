@@ -1051,6 +1051,7 @@ const THEMA = {
   'Temperatura media annua': { url: ISPRA + 'clima/Tmed_ASSOLUTA_ANNUALE_2024_/ImageServer' + arcImg + arithRule(20, 6, 3), lut: { f: g => g / 6 - 20, lo: -6, hi: 20, cols: T_COLS }, it: 1, leg: [T_COLS, '−6 °C', '20 °C'], ticks: ['−6', '0', '5', '10', '15', '20'], unit: '°C, anno 2024', tickAt: [-6, 0, 5, 10, 15, 20], src: 'ISPRA, temperatura media dell\'anno 2024 (ultimo anno pubblicato)' },
   'Precipitazione media annua': { url: ISPRA + 'sina_raster/ecoatlante_precipitazione_annua_media_1951_2022/ImageServer' + arcImg + arithRule(0, 13, 4), lut: { f: g => g * 13, lo: 400, hi: 2400, cols: P_COLS }, it: 1, leg: [P_COLS, '400 mm', '2400 mm'], ticks: ['400', '800', '1200', '1600', '2000', '2400'], unit: 'mm/anno, 1951–2022', tickAt: [400, 800, 1200, 1600, 2000, 2400], src: 'ISPRA, media annua 1951–2022' },
   'Copertura nevosa (satellite)': { url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_NDSI_Snow_Cover/default/' + snowDay + '/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', tiles: 1, maxNative: 8, leg: [[[198, 219, 239], [107, 174, 214], [33, 113, 181], [255, 255, 255]], 'poca neve', 'neve fitta'], src: 'NASA MODIS (Aqua), giorno ' + snowDay.split('-').reverse().join('/') + ': dove ci sono nubi il satellite non vede il suolo' },
+  'Carta geologica': { url: 'https://sinacloud.isprambiente.it/arcgisgeo/rest/services/geo/SGI_ISPRA_Geologia1M/MapServer' + arcMap, url100k: 'https://sinacloud.isprambiente.it/arcgisgeo/rest/services/geo/SGI_ISPRA_geologia100K/MapServer' + arcMap, it: 1, src: 'ISPRA – Servizio Geologico d\'Italia: 1:1.000.000, da vicino 1:100.000; un tocco dà la formazione' },
   'Foreste': { url: 'https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ForestType_2018/ImageServer' + arcImg, leg: [[[78, 168, 0], [0, 99, 0]], 'latifoglie', 'conifere'], src: 'Copernicus, tipo di foresta 2018' },
   'Uso del suolo (Corine)': { url: ISPRA + 'corine_land_cover/CorineLandCover/MapServer' + arcMap, it: 1, src: 'Corine Land Cover (ISPRA): città, campi, boschi, pascoli, rocce, acque' },
   'Aree a pericolosità idraulica': { url: ISPRA + 'Alluvioni/Aree_pericolosita_idraulica_/MapServer' + arcMap, it: 1, src: 'ISPRA, mosaicatura nazionale: scenari di alluvione frequente, poco frequente e raro' },
@@ -1059,6 +1060,11 @@ const THEMA = {
 };
 for (const [n, t] of Object.entries(THEMA)){
   const o = { opacity: 0.7, zIndex: 3, updateWhenZooming: false, attribution: t.src, ...(t.it ? { bounds: IT_BOUNDS } : {}), ...(t.minZoom ? { minZoom: t.minZoom } : {}), ...(t.maxNative ? { maxNativeZoom: t.maxNative, maxZoom: 19 } : {}) };
+  if (t.url100k){                                  // carta a due scale: d'insieme fino allo zoom 10, dettagliata da 11
+    const g = L.layerGroup([new ArcTiles(t.url, { ...o, maxZoom: 10 }), new ArcTiles(t.url100k, { ...o, minZoom: 11 })]);
+    g.setOpacity = v => g.eachLayer(l => l.setOpacity(v));
+    overLayers[n] = g; continue;
+  }
   overLayers[n] = t.tiles ? L.tileLayer(t.url, o) : t.lut ? new LutTiles(t.url, t.lut, o) : new ArcTiles(t.url, o);
 }
 // ===== TEMPERATURA ADESSO (EUROPA): campo di temperatura dalle stazioni, corretto per la quota =====
@@ -3784,6 +3790,34 @@ map.on('click', e => {
   }, 60);
 });
 
+/* ===== CARTA GEOLOGICA: un tocco sulla mappa (fuori dalle stazioni) dà la formazione geologica, l'età e la descrizione (ISPRA) ===== */
+const GEO_N = 'Carta geologica';
+async function geoInfo(lat, lon, z){
+  const [x, y] = merc(lat, lon), d = 40 * 156543 / 2 ** z;            // circa 40 pixel attorno al punto
+  const q = s => `https://sinacloud.isprambiente.it/arcgisgeo/rest/services/geo/${s}/MapServer/identify?geometry=${x},${y}&geometryType=esriGeometryPoint&sr=3857&layers=all&tolerance=1&mapExtent=${x - d},${y - d},${x + d},${y + d}&imageDisplay=80,80,96&returnGeometry=false&f=json`;
+  try {
+    const j = await (await fetchT(q(z >= 11 ? 'SGI_ISPRA_geologia100K' : 'SGI_ISPRA_Geologia1M'), 15000)).json();
+    const r = (j.results || []).find(r => r.attributes && (r.attributes.NOME_FORMAZIONE || r.attributes.FORMAZIONE || /unit/i.test(r.layerName)));
+    return r ? r.attributes : null;
+  } catch(e){ return null; }
+}
+function geoCard(a){
+  const pick = (...k) => { for (const x of k){ const v = a && a[x]; if (v && v !== 'Null' && !/^\s*$/.test(v)) return String(v); } return ''; };
+  const name = pick('NOME_FORMAZIONE', 'FORMAZIONE', 'DESCR', 'DESCRIZIONE', 'Name'), age = pick('ETA_FORMAZIONE', 'ETA', 'AGE', 'Eta'), leg = pick('LEGENDA', 'LITOLOGIA', 'DESCRIZIONE');
+  return el('div', { className: 'acque' }, [el('b', { textContent: '🪨 ' + (name ? titleCase(name) : 'Nessuna formazione qui') }),
+    age ? el('div', { className: 'src', textContent: 'Età: ' + age }) : '', leg && leg !== name ? el('div', { className: 'src', textContent: leg.length > 300 ? leg.slice(0, 300) + '…' : leg }) : '',
+    el('small', { className: 'note', textContent: 'Fonte: ISPRA – Servizio Geologico d\'Italia' })]);
+}
+map.on('click', e => {
+  if (!overOn.has(GEO_N) || !IT_BOUNDS.contains(e.latlng)) return;
+  setTimeout(async () => {
+    if (map._popup && map.hasLayer(map._popup) && !map._popup._acque) return;
+    const a = await geoInfo(e.latlng.lat, e.latlng.lng, map.getZoom());
+    if (map._popup && map.hasLayer(map._popup) && !map._popup._acque) return;
+    const pp = L.popup({ maxWidth: 320, minWidth: 220 }).setLatLng(e.latlng).setContent(geoCard(a)); pp._acque = true; pp.openOn(map);
+  }, 120);
+});
+
 /* ===== VISTA 3D: la mappa diventa 3D al posto di quella normale (MapLibre, gratuita, con il rilievo dei Terrain Tiles AWS) =====
    Per essere leggera: stazioni disegnate dalla scheda grafica (uno strato GeoJSON, non centinaia di elementi della pagina),
    un'unica fonte di rilievo per terreno e ombreggiatura, rilievo fino allo zoom 13, densità dei pixel limitata a 1,5.
@@ -3903,6 +3937,9 @@ function v3dBuild(){
   });
   v3d.on('click', async e => {
     if (v3d.queryRenderedFeatures(e.point, { layers: ['stc'] }).length) return;     // tocco su una stazione
+    if (overOn.has(GEO_N) && IT_BOUNDS.contains([e.lngLat.lat, e.lngLat.lng])){
+      geoInfo(e.lngLat.lat, e.lngLat.lng, Math.round(v3d.getZoom() + 1)).then(a => { if (v3dPop) v3dPop.remove(); v3dPop = new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setDOMContent(geoCard(a)).addTo(v3d); });
+    }
     if (wmtOn().length && v3d.getZoom() >= 9){ const b = v3d.unproject([e.point.x - 12, e.point.y - 12]); trailClick(e.lngLat.lat, e.lngLat.lng, Math.min(0.01, Math.abs(b.lat - e.lngLat.lat)), Math.min(0.01, Math.abs(b.lng - e.lngLat.lng))); }
     if (!overOn.has(ACQUE) || !ACQUE_BOX.contains([e.lngLat.lat, e.lngLat.lng])) return;
     const a = v3d.unproject([e.point.x - 50, e.point.y - 50]);
@@ -3954,6 +3991,7 @@ map.on('layeradd', e => {
   const l = e.layer;
   if (l._eut || l instanceof L.Popup || l instanceof L.Tooltip || l === stnRenderer || Object.values(baseLayers).includes(l) || Object.values(overLayers).includes(l)) return;
   for (const k in baseLayers){ const b = baseLayers[k]; if (b.hasLayer && b.hasLayer(l)) return; }
+  for (const k in overLayers){ const g = overLayers[k]; if (g !== l && g.hasLayer && g.hasLayer(l)) return; }
   set3D(false); v3dNote('Questo livello si vede solo nella mappa normale: sei tornato al 2D.');
 });
 // se l'ultima volta era in 3D, la libreria si scarica appena l'app è ferma, così il passaggio al 3D è subito pronto
