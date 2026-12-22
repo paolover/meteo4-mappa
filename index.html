@@ -177,16 +177,6 @@ code.metar{display:block;font-size:11px;white-space:normal;word-break:break-word
 .statsbox #statsBody{flex:1;overflow:auto;padding:0 4px 8px}
 .stobox{z-index:1004;width:min(980px,calc(100vw - 20px));height:calc(100vh - var(--top) - 20px)}
 .stobox header div{display:flex;gap:6px;align-items:center}
-.rvbox{position:fixed;z-index:1001;left:calc(var(--side) + 14px);right:10px;bottom:10px;height:min(330px,44vh);background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
-.rvbox[hidden]{display:none}
-.rvbox header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.rvbox h2{font-size:15px;margin:0}
-.rvctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px}
-.rvctl select{font:inherit;padding:2px 4px;border-radius:7px;border:1px solid #c9d0d6;background:#fff}
-#rvSec{flex:1;min-height:0;width:100%}
-#rvNi{margin:0}
-body.rvon .bottom{display:none}
-@media (max-width:700px){.rvbox{left:6px;right:6px;height:50vh}}
 #map3d{position:fixed;inset:0;background:#cfd8dc}
 #map3d[hidden]{display:none}
 body.v3don #map{visibility:hidden}
@@ -597,10 +587,6 @@ dialog .pri{background:var(--teal);color:#fff}
   <div id="radarAnim" style="display:none"><button class="play" id="radarPlay" type="button">▶ Animazione</button></div>
   <button class="play wide" id="tbTodayBtn2" type="button" style="margin-top:6px">🕒 Rivedi oggi con satellite e fulmini</button>
   <hr>
-  <h3>Radar svizzeri: sezioni verticali e velocità</h3>
-  <button class="play" id="btnRV" type="button" style="width:100%">📡 Apri i radar svizzeri (sperimentale)</button>
-  <p class="note">Le scansioni dei singoli radar di MeteoSvizzera (archivio europeo OPERA, ultime 24 ore): riflettività o velocità Doppler a 5 inclinazioni e la sezione verticale lungo una linea che tracci tu. Utili soprattutto su Lombardia e Ticino; sul Veronese i fasci passano già a 3–11 km di quota.</p>
-  <hr>
   <h3>Radar Windy</h3>
   <button class="play" id="btnWindyRadar" type="button" style="width:100%">Apri il radar Windy</button>
   <p class="note">Si apre in una finestra a parte, con l'animazione delle ultime ore e i fulmini, sulla zona che stai guardando. È il widget ufficiale di windy.com.</p>
@@ -824,17 +810,6 @@ dialog .pri{background:var(--teal);color:#fff}
   <p class="note">Americhe: GLM del satellite GOES-East (NOAA), immagini al minuto con pochi minuti di ritardo, tramite <a href="https://www.ssec.wisc.edu/realearth/" target="_blank" rel="noopener">SSEC RealEarth, UW-Madison</a>. Asia e Oceania non sono coperte: per quelle zone non c'è un servizio gratuito.</p>
 </section>
 
-<section class="rvbox" id="rvBox" aria-label="Radar svizzeri" hidden>
-  <header><h2>📡 Radar svizzeri</h2><div class="rvctl">
-    <select id="rvSite" aria-label="Radar"><option value="chlem">Monte Lema (Ticino)</option><option value="chwei">Weissfluhgipfel (Davos)</option><option value="chalb">Albis (Zurigo)</option><option value="chppm">Plaine Morte (Vallese)</option><option value="chdol">La Dôle (Ginevra)</option></select>
-    <select id="rvQ" aria-label="Grandezza"><option value="DBZH">Riflettività</option><option value="VRADH">Velocità Doppler</option></select>
-    <select id="rvEl" aria-label="Inclinazione sulla mappa"><option value="-0.2">−0,2°</option><option value="0.4" selected>0,4°</option><option value="1">1°</option><option value="1.6">1,6°</option><option value="2.5">2,5°</option></select>
-    <button type="button" id="rvPrev" class="nowstep" aria-label="5 minuti prima">‹</button><b id="rvTime">—</b><button type="button" id="rvNext" class="nowstep" aria-label="5 minuti dopo">›</button>
-    <button class="play" type="button" id="rvTrace">✏ Traccia la sezione</button>
-    <button class="x" type="button" id="rvClose" aria-label="Chiudi">✕</button></div></header>
-  <canvas id="rvSec"></canvas>
-  <p class="note" id="rvNi"></p>
-</section>
 <section class="windybox stobox" id="stoBox" aria-label="Storico della stazione" hidden>
   <header><h2 id="stoTitle">🗂 Storico</h2><div><button class="play" id="stoCsv" type="button" title="Scarica i dati della tabella">📊 CSV</button> <button class="x" type="button" id="stoClose" aria-label="Chiudi">✕</button></div></header>
   <div class="stonav">
@@ -3627,205 +3602,6 @@ map.on('layeradd', e => {
 // se l'ultima volta era in 3D, la libreria si scarica appena l'app è ferma, così il passaggio al 3D è subito pronto
 if (store.get('v3d') === '1') (window.requestIdleCallback || setTimeout)(() => set3D(true), 1500);
 
-/* ===== RADAR SVIZZERI: scansioni dei singoli radar MeteoSvizzera (EUMETNET OPERA, archivio aperto delle ultime 24 ore) =====
-   Ogni 5 minuti ogni radar pubblica 5 inclinazioni (−0,2°, 0,4°, 1°, 1,6°, 2,5°) con riflettività (DBZH) e velocità Doppler (VRADH),
-   in file ODIM HDF5 letti nel browser con h5wasm. Sulla mappa si vede un'inclinazione; tracciando una linea si ottiene la sezione verticale
-   ricostruita dalle 5 inclinazioni (più si è lontani dal radar, più i fasci sono alti e larghi). */
-const RV_S3 = 'https://s3.r1.cloud.eumetsat.int/openradar-24h';
-const RV_H5 = 'https://cdn.jsdelivr.net/npm/h5wasm@0.11.1/dist/esm/hdf5_hl.js';
-const RV_SITES = {
-  chlem: { n: 'Monte Lema (Ticino)', lat: 46.0408, lon: 8.8332 },
-  chwei: { n: 'Weissfluhgipfel (Davos)', lat: 46.8350, lon: 9.7944 },
-  chalb: { n: 'Albis (Zurigo)', lat: 47.2843, lon: 8.5120 },
-  chdol: { n: 'La Dôle (Ginevra)', lat: 46.4251, lon: 6.0994 },
-  chppm: { n: 'Plaine Morte (Vallese)', lat: 46.3706, lon: 7.4865 }
-};
-const RV_ELEV = [-0.2, 0.4, 1.0, 1.6, 2.5];
-const rv = { site: null, q: 'DBZH', el: 0.4, cycles: [], idx: -1, cache: new Map(), layer: null, line: null, ab: null, trace: 0, h5: null, busy: 0 };
-const RE43 = 6371 * 4 / 3;
-const rvKm = (la1, lo1, la2, lo2) => { const t = Math.PI / 180, a = Math.sin((la2 - la1) * t / 2) ** 2 + Math.cos(la1 * t) * Math.cos(la2 * t) * Math.sin((lo2 - lo1) * t / 2) ** 2; return 12742 * Math.asin(Math.sqrt(a)); };
-const rvAz = (la1, lo1, la2, lo2) => { const t = Math.PI / 180, y = Math.sin((lo2 - lo1) * t) * Math.cos(la2 * t), x = Math.cos(la1 * t) * Math.sin(la2 * t) - Math.sin(la1 * t) * Math.cos(la2 * t) * Math.cos((lo2 - lo1) * t); return (Math.atan2(y, x) / t + 360) % 360; };
-// quota (km sul mare) del fascio a distanza al suolo d (km) con inclinazione e (gradi), modello della Terra a 4/3
-const rvH = (d, e, h0) => { const r = d / Math.cos(e * Math.PI / 180); return Math.sqrt(r * r + RE43 * RE43 + 2 * r * RE43 * Math.sin(e * Math.PI / 180)) - RE43 + h0; };
-function rvDbzColor(v){
-  if (v < 5) return null;
-  const s = [[5, [160, 200, 255]], [15, [70, 140, 255]], [20, [40, 200, 90]], [28, [20, 150, 40]], [35, [250, 235, 40]], [42, [255, 150, 0]], [48, [235, 30, 30]], [55, [190, 0, 120]], [62, [150, 60, 220]], [70, [255, 255, 255]]];
-  for (let i = 1; i < s.length; i++) if (v <= s[i][0]){ const [a, A] = s[i - 1], [b, B] = s[i], t = (v - a) / (b - a); return A.map((x, k) => Math.round(x + (B[k] - x) * t)); }
-  return s[s.length - 1][1];
-}
-// velocità radiale: verde = verso il radar, rosso = in allontanamento (convenzione ODIM: positivo = si allontana)
-function rvVelColor(v, ni){
-  const t = Math.max(-1, Math.min(1, v / ni)), a = Math.abs(t);
-  if (a < 0.06) return [150, 150, 150];
-  return t < 0 ? [Math.round(30 * (1 - a)), Math.round(110 + 145 * a), Math.round(60 * (1 - a))] : [Math.round(120 + 135 * a), Math.round(40 * (1 - a)), Math.round(40 * (1 - a))];
-}
-async function rvLib(){
-  if (rv.h5) return rv.h5;
-  const m = await import(RV_H5); await m.ready; rv.h5 = m; return m;
-}
-const rvFileT = k => { const m = k.match(/@(\d{8})T(\d{4})@(-?[\d.]+)@/); return m ? { t: Date.UTC(+m[1].slice(0, 4), +m[1].slice(4, 6) - 1, +m[1].slice(6, 8), +m[2].slice(0, 2), +m[2].slice(2, 4)), el: +m[3] } : null; };
-// elenco dei file del radar nelle ultime 24 ore, raggruppati in cicli di 5 minuti con tutte le inclinazioni
-async function rvList(site){
-  const keys = [];
-  for (const back of [1, 0]){
-    const day = new Date(Date.now() - back * 864e5).toISOString().slice(0, 10).replace(/-/g, '/');
-    let token = '';
-    for (let page = 0; page < 3; page++){
-      const r = await fetchT(`${RV_S3}?list-type=2&max-keys=1000&prefix=${encodeURIComponent(day + '/CH/' + site + '/SCAN/')}${token ? '&continuation-token=' + encodeURIComponent(token) : ''}`, 20000);
-      if (!r.ok) break;
-      const t = await r.text();
-      for (const m of t.matchAll(/<Key>([^<]+)<\/Key>/g)) if (/DBZH/.test(m[1])) keys.push(m[1]);
-      const n = t.match(/<NextContinuationToken>([^<]+)</); if (!n) break; token = n[1];
-    }
-  }
-  const by = new Map();
-  for (const k of keys){
-    const f = rvFileT(k); if (!f) continue;
-    const c = Math.floor(f.t / 3e5) * 3e5;
-    if (!by.has(c)) by.set(c, {});
-    by.get(c)[f.el] = k;
-  }
-  return [...by.entries()].filter(([, e]) => Object.keys(e).length >= 3).sort((a, b) => a[0] - b[0]).map(([t, e]) => ({ t, files: e }));
-}
-async function rvSweep(key){
-  if (rv.cache.has(key)) return rv.cache.get(key);
-  const m = await rvLib();
-  const buf = new Uint8Array(await (await fetchT(RV_S3 + '/' + key, 30000)).arrayBuffer());
-  const name = 'rv' + (rv.cache.size % 50) + '.h5';
-  m.FS.writeFile(name, buf);
-  const f = new m.File(name, 'r');
-  const A = g => Object.fromEntries(Object.entries(f.get(g).attrs).map(([k, v]) => [k, typeof v.value === 'bigint' ? Number(v.value) : v.value]));
-  const w = A('dataset1/where'), top = A('where'), out = { nrays: w.nrays, nbins: w.nbins, rscale: w.rscale / 1000, rstart: (w.rstart || 0), el: w.elangle, h0: top.height / 1000, lat: top.lat, lon: top.lon, ni: 8 };
-  try { out.ni = +A('dataset1/how').NI || 8; } catch(e){}
-  for (const d of f.get('dataset1').keys()){
-    if (!d.startsWith('data')) continue;
-    const q = A('dataset1/' + d + '/what');
-    if (q.quantity !== 'DBZH' && q.quantity !== 'VRADH') continue;
-    out[q.quantity] = { raw: f.get('dataset1/' + d + '/data').value, gain: q.gain, offset: q.offset, nodata: q.nodata, undetect: q.undetect };
-  }
-  f.close(); try { m.FS.unlink(name); } catch(e){}
-  if (rv.cache.size > 60) rv.cache.delete(rv.cache.keys().next().value);
-  rv.cache.set(key, out);
-  return out;
-}
-// valore di una scansione a distanza al suolo d (km) e azimut az, oppure null
-function rvVal(s, q, d, az){
-  const Q = s[q]; if (!Q) return null;
-  const r = d / Math.cos(s.el * Math.PI / 180), b = Math.floor((r - s.rstart) / s.rscale);
-  if (b < 0 || b >= s.nbins) return null;
-  const ray = Math.floor(az / (360 / s.nrays)) % s.nrays, v = Q.raw[ray * s.nbins + b];
-  if (v === Q.nodata || v === Q.undetect) return null;
-  return v * Q.gain + Q.offset;
-}
-const rvColor = (s, v) => v == null ? null : rv.q === 'DBZH' ? rvDbzColor(v) : rvVelColor(v, s.ni);
-// inclinazione scelta disegnata sulla mappa (tela in proiezione di Mercatore attorno al radar)
-function rvDrawPPI(s){
-  if (rv.layer){ map.removeLayer(rv.layer); rv.layer = null; }
-  if (!s) return;
-  const R = s.nbins * s.rscale, dLa = R / 111.2, dLo = R / (111.2 * Math.cos(s.lat * Math.PI / 180));
-  const b = L.latLngBounds([s.lat - dLa, s.lon - dLo], [s.lat + dLa, s.lon + dLo]);
-  const N = 900, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
-  const y0 = L.Projection.SphericalMercator.project(b.getNorthEast()).y, y1 = L.Projection.SphericalMercator.project(b.getSouthWest()).y;
-  for (let j = 0; j < N; j++){
-    const lat = L.Projection.SphericalMercator.unproject(L.point(0, y0 + (y1 - y0) * (j + .5) / N)).lat;
-    for (let i = 0; i < N; i++){
-      const lon = b.getWest() + (b.getEast() - b.getWest()) * (i + .5) / N;
-      const d = rvKm(s.lat, s.lon, lat, lon); if (d > R) continue;
-      const c = rvColor(s, rvVal(s, rv.q, d, rvAz(s.lat, s.lon, lat, lon))); if (!c) continue;
-      const o = (j * N + i) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 215;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  rv.layer = L.imageOverlay(cv.toDataURL(), b, { pane: 'radar', opacity: .85, attribution: 'Radar MeteoSvizzera via <a href="https://www.eumetnet.eu/observations/weather-radar-network/" target="_blank" rel="noopener">EUMETNET OPERA</a> (CC BY 4.0)' }).addTo(map);
-}
-// sezione verticale lungo la linea A-B, ricostruita dalle 5 inclinazioni del ciclo (fascio largo 1°)
-function rvDrawSection(sweeps){
-  const cv = $('rvSec'), W = cv.clientWidth || 600, H = cv.clientHeight || 220, dpr = devicePixelRatio || 1;
-  cv.width = W * dpr; cv.height = H * dpr;
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-  const padL = 34, padB = 18, pw = W - padL - 6, ph = H - padB - 6, HMAX = 14;
-  ctx.fillStyle = '#f3f6f8'; ctx.fillRect(padL, 6, pw, ph);
-  ctx.font = '11px system-ui,sans-serif'; ctx.fillStyle = '#56606a'; ctx.strokeStyle = 'rgba(0,0,0,.09)'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let h = 0; h <= HMAX; h += 2){ const y = 6 + ph - h / HMAX * ph; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke(); ctx.fillText(h + ' km', padL - 3, y); }
-  if (!rv.ab){ ctx.textAlign = 'center'; ctx.fillStyle = '#56606a'; ctx.fillText('Tocca "✏ Traccia la sezione" e poi due punti sulla mappa', padL + pw / 2, 6 + ph / 2); return; }
-  if (!sweeps.length) return;
-  const [A, B] = rv.ab, L0 = rvKm(A.lat, A.lng, B.lat, B.lng), s0 = sweeps[0];
-  const cols = Math.min(pw, 500), cw = pw / cols;
-  const sorted = sweeps.slice().sort((a, b) => a.el - b.el);
-  for (let c = 0; c < cols; c++){
-    const f = (c + .5) / cols, lat = A.lat + (B.lat - A.lat) * f, lon = A.lng + (B.lng - A.lng) * f;
-    const d = rvKm(s0.lat, s0.lon, lat, lon), az = rvAz(s0.lat, s0.lon, lat, lon);
-    for (const s of sorted){
-      const col = rvColor(s, rvVal(s, rv.q, d, az)); if (!col) continue;
-      const hb = rvH(d, s.el - .5, s.h0), ht = rvH(d, s.el + .5, s.h0);
-      const yb = 6 + ph - Math.max(0, hb) / HMAX * ph, yt = 6 + ph - Math.min(HMAX, ht) / HMAX * ph;
-      if (yt >= 6 + ph) continue;
-      ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fillRect(padL + c * cw, yt, cw + .6, Math.max(1, yb - yt));
-    }
-  }
-  // linee del centro dei fasci, per vedere dove il radar misura davvero
-  ctx.strokeStyle = 'rgba(40,50,60,.35)'; ctx.setLineDash([3, 3]);
-  for (const s of sorted){ ctx.beginPath(); for (let c = 0; c <= 40; c++){ const f = c / 40, lat = A.lat + (B.lat - A.lat) * f, lon = A.lng + (B.lng - A.lng) * f, h = rvH(rvKm(s0.lat, s0.lon, lat, lon), s.el, s.h0), x = padL + f * pw, y = 6 + ph - Math.min(HMAX, h) / HMAX * ph; c ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
-  ctx.setLineDash([]);
-  ctx.fillStyle = '#56606a'; ctx.textBaseline = 'top';
-  ctx.textAlign = 'left'; ctx.fillText('A', padL + 2, 6 + ph + 3); ctx.textAlign = 'right'; ctx.fillText('B · ' + L0.toFixed(0) + ' km', padL + pw, 6 + ph + 3);
-  ctx.textAlign = 'center'; ctx.fillText('distanza dal radar: ' + rvKm(s0.lat, s0.lon, A.lat, A.lng).toFixed(0) + '–' + rvKm(s0.lat, s0.lon, B.lat, B.lng).toFixed(0) + ' km', padL + pw / 2, 6 + ph + 3);
-}
-async function rvShow(){
-  const c = rv.cycles[rv.idx]; if (!c) return;
-  const my = ++rv.busy;
-  $('rvTime').textContent = 'caricamento…';
-  try {
-    const keys = RV_ELEV.map(e => c.files[e]).filter(Boolean);
-    const sweeps = (await Promise.all(keys.map(k => rvSweep(k).catch(() => null)))).filter(Boolean);
-    if (my !== rv.busy) return;
-    const s = sweeps.find(x => Math.abs(x.el - rv.el) < .05) || sweeps[0];
-    rvDrawPPI(s); rvDrawSection(sweeps);
-    const age = (Date.now() - c.t) / 6e4;
-    $('rvTime').textContent = new Date(c.t).toLocaleString(LOC, { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 30 && rv.idx === rv.cycles.length - 1 ? ' · ultimo dato disponibile nell\'archivio europeo' : '');
-    $('rvNi').textContent = rv.q === 'VRADH' && s ? 'Velocità: verde verso il radar, rosso in allontanamento; oltre ±' + s.ni.toFixed(1) + ' m/s i valori si ripiegano (aliasing).' : 'Riflettività in dBZ: verde pioggia moderata, giallo-arancio forte, rosso-viola grandine possibile.';
-  } catch(e){ if (my === rv.busy) $('rvTime').textContent = 'Non riesco a leggere i dati radar (' + (e.message || e) + ').'; }
-}
-async function rvLoadSite(){
-  rv.site = $('rvSite').value; store.set('rvSite', rv.site);
-  rv.cycles = []; rv.idx = -1; $('rvTime').textContent = 'cerco i dati…';
-  try { rv.cycles = await rvList(rv.site); } catch(e){}
-  if (!rv.cycles.length){ $('rvTime').textContent = 'Nessun dato di questo radar nelle ultime 24 ore nell\'archivio europeo.'; rvDrawPPI(null); return; }
-  rv.idx = rv.cycles.length - 1; rvShow();
-}
-function rvStep(k){ const i = rv.idx + k; if (i < 0 || i >= rv.cycles.length) return; rv.idx = i; rvShow(); }
-function openRV(){
-  openFly(null);
-  const c = map.getCenter();
-  const near = Object.entries(RV_SITES).sort((a, b) => rvKm(c.lat, c.lng, a[1].lat, a[1].lon) - rvKm(c.lat, c.lng, b[1].lat, b[1].lon))[0][0];
-  $('rvSite').value = rv.site || near;               // la prima volta: il radar più vicino alla zona inquadrata
-  $('rvBox').hidden = false; document.body.classList.add('rvon');
-  rvLoadSite();
-}
-function closeRV(){
-  $('rvBox').hidden = true; document.body.classList.remove('rvon'); rv.busy++;
-  rvDrawPPI(null); if (rv.line){ map.removeLayer(rv.line); rv.line = null; } rv.ab = null; rv.trace = 0;
-  map.getContainer().style.cursor = '';
-}
-// tracciamento della sezione: due tocchi sulla mappa
-function rvClick(e){
-  if (!rv.trace) return false;
-  if (rv.trace === 1){ rv.ab = [e.latlng, e.latlng]; rv.trace = 2; $('rvTrace').textContent = '… tocca il punto B'; }
-  else { rv.ab[1] = e.latlng; rv.trace = 0; $('rvTrace').textContent = '✏ Traccia la sezione'; map.getContainer().style.cursor = ''; rvShow(); }
-  if (rv.line) map.removeLayer(rv.line);
-  rv.line = L.polyline(rv.ab, { color: '#111', weight: 3, dashArray: '6 5' }).addTo(map);
-  return true;
-}
-$('btnRV').addEventListener('click', openRV);
-$('rvClose').addEventListener('click', closeRV);
-$('rvSite').addEventListener('change', rvLoadSite);
-$('rvQ').addEventListener('change', () => { rv.q = $('rvQ').value; rvShow(); });
-$('rvEl').addEventListener('change', () => { rv.el = +$('rvEl').value; rvShow(); });
-$('rvPrev').addEventListener('click', () => rvStep(-1));
-$('rvNext').addEventListener('click', () => rvStep(1));
-$('rvTrace').addEventListener('click', () => { rv.trace = 1; $('rvTrace').textContent = '… tocca il punto A'; map.getContainer().style.cursor = 'crosshair'; });
-addEventListener('resize', () => { if (!$('rvBox').hidden && rv.ab) rvShow(); });
 
 function openStorico(x){
   sto.x = x; sto.id = parseInt(x.st.ID, 10); sto.name = x.st._name + (x.st.Provincia ? ' (' + x.st.Provincia + ')' : '');
@@ -6543,7 +6319,6 @@ const setInfoLbl = () => { $('infoLbl').textContent = !canHover ? 'si aprono toc
 $('btnInfo').addEventListener('click', () => { if (!canHover) return; infoMode = infoMode === 'hover' ? 'click' : 'hover'; store.set('info', infoMode); setInfoLbl(); });
 setInfoLbl();
 map.on('click', e => {
-  if (rvClick(e)) return;                                             // radar svizzeri: si sta tracciando la sezione
   if (mode === 'stazioni'){ const h = hit(e.layerPoint); if (h){ openStation(h.s); return; } }
   if (typeof mbPopup === 'function' && mbPopup(e.latlng)) return;     // mappe Trentino-Alto Adige: valore nel punto toccato
   if (hist && hist.d && era5Popup(e.latlng)) return;                    // "Dati per data": rianalisi ERA5 di quel giorno nel punto toccato
