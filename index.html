@@ -138,6 +138,9 @@ body.hist .bottom .legend{outline:2px solid #f5b800}
 .chcard .chk{color:#6a1b9a;font-weight:600}.chcard .che{font-size:11px;color:#5b6670;margin-top:6px}.chrs{margin:6px 0 2px}
 .chr{display:grid;grid-template-columns:62px 1fr;column-gap:6px;align-items:baseline;margin:3px 0}.chr small{grid-column:2;color:#5b6670;font-size:11px}
 .chl{display:inline-block;text-align:center;border-radius:8px;color:#fff;font-size:10.5px;font-weight:700;padding:1px 4px;text-shadow:0 0 2px rgba(0,0,0,.4)}
+body.tv :focus{outline:4px solid #ffd600!important;outline-offset:2px;box-shadow:0 0 0 7px rgba(255,214,0,.35)!important}
+body.tv .leaflet-container:focus{outline:4px solid #ffd600!important;outline-offset:-4px}
+.tvAim{display:none}body.tv .leaflet-container:focus .tvAim{display:block;position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ffd600;border-radius:50%;z-index:650;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .tcleg{font-size:11px;margin:4px 0}.tcleg #tcLeg{display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:3px}
 .tcleg span{display:inline-flex;align-items:center;gap:3px}.tcleg i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.35)}
 .mapop .maw{display:flex;gap:6px;align-items:flex-start;margin:6px 0;padding-top:6px;border-top:1px solid #e3e8eb}.mapop .maw i{width:12px;height:12px;border-radius:3px;flex:none;margin-top:3px;border:1px solid rgba(0,0,0,.3)}.mapop .maw small{display:block;color:#5b6670;font-size:11px;white-space:pre-line}
@@ -7145,6 +7148,67 @@ map.on('moveend', () => { if (!CH.on) return; clearTimeout(CH._m); CH._m = setTi
   const b = map.getBounds(); if (CH.box && CH.box.contains(b.pad(-0.05)) && CH.z >= 6) return; chRun(); }, 700); });
 if (store.get('chase')) setChase(true);
 window.__ch = { CH, chRun, setChase, chAssess, chEnvOf, chCard, at: t => { histT = t; } };   // per le prove dalla console
+
+/* ===== MODALITÀ TV: app Meteo4 per Android TV, comandata dal telecomando =====
+   Frecce: si sposta fra pulsanti e voci (navigazione "spaziale"); sulla mappa le frecce la spostano.
+   OK: preme il pulsante o la casella. Indietro: chiude scheda o finestra, poi torna al menu. Canale +/− (o ⏩/⏪): zoom. */
+if (/Meteo4TV/.test(navigator.userAgent)){
+  document.body.classList.add('tv');
+  const mc = map.getContainer();
+  try { map.keyboard._setPanDelta(160); } catch(e){}
+  const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+  const focusables = () => [...document.querySelectorAll('button:not([disabled]), a[href], input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter(vis);
+  const scope = () => { const f = document.querySelector('.fly.open'); const p = document.querySelector('.leaflet-popup'); return p ? p : f ? f : null; };
+  function tvMove(dir){
+    const all = focusables(), cur = document.activeElement, sc = scope();
+    const pool = sc ? all.filter(e => sc.contains(e)) : all;
+    if (!cur || cur === document.body || !all.includes(cur)){ const first = pool[0] || all[0]; if (first){ first.focus(); first.scrollIntoView({ block: 'nearest' }); } return; }
+    const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    let best = null, bs = Infinity;
+    for (const e of pool){
+      if (e === cur) continue;
+      const b = e.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2, dx = bx - ax, dy = by - ay;
+      const main = dir === 'ArrowRight' ? dx : dir === 'ArrowLeft' ? -dx : dir === 'ArrowDown' ? dy : -dy, side = dir === 'ArrowRight' || dir === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
+      if (main <= 4) continue;
+      const sc2 = main + side * 2.5; if (sc2 < bs){ bs = sc2; best = e; }
+    }
+    if (best){ best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    else if (dir === 'ArrowRight' && !sc){ mc.focus(); }                           // a destra del menu c'è la mappa
+  }
+  document.addEventListener('keydown', e => {
+    if (!/^Arrow/.test(e.key) && e.key !== 'Enter') return;
+    const t = document.activeElement;
+    if (t === mc) return;                                                          // sulla mappa le frecce la spostano (Leaflet)
+    if (e.key === 'Enter'){
+      if (t && t.matches('input[type=checkbox], input[type=radio]')){ t.click(); e.preventDefault(); }
+      return;
+    }
+    if (t && t.matches('input[type=text], input[type=search], textarea') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    if (t && t.matches('input[type=range]') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    e.preventDefault(); tvMove(e.key);
+  }, true);
+  window.tvBack = () => {
+    if (map._popup && map.hasLayer(map._popup)){ map.closePopup(); mc.focus(); return true; }
+    const f = document.querySelector('.fly.open');
+    if (f){ openFly(null); const b = document.querySelector(`[data-fly="${f.id}"]`); if (b) b.focus(); return true; }
+    const v = document.querySelector('#viewer.open [data-close], #viewer.open .x, dialog[open] button');
+    if (v){ v.click(); return true; }
+    if (document.activeElement === mc || document.activeElement === document.body){ const b = document.querySelector('#side .sbtn'); if (b){ b.focus(); return true; } }
+    return false;
+  };
+  window.tvZoom = d => { d > 0 ? map.zoomIn() : map.zoomOut(); };
+  window.tvMenu = () => { const b = document.querySelector('#side .sbtn:not(#sideToggle)') || document.querySelector('#side .sbtn'); if (b) b.focus(); };
+  // OK sulla mappa: apre la stazione più vicina al centro (il mirino al centro mostra dove)
+  mc.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const c = map.latLngToContainerPoint(map.getCenter());
+    const ev = new MouseEvent('click', { bubbles: true, clientX: mc.getBoundingClientRect().left + c.x, clientY: mc.getBoundingClientRect().top + c.y });
+    const tgt = document.elementFromPoint(ev.clientX, ev.clientY); if (tgt) tgt.dispatchEvent(ev);
+  });
+  mc.append(el('div', { className: 'tvAim' }));
+  setTimeout(() => { if (document.activeElement === document.body) tvMenu(); }, 2500);
+}
 
 /* ===== AVVIO ===== */
 applyMode();
