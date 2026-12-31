@@ -1,0 +1,41 @@
+name: APK Android TV
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tv/**', '.github/workflows/tv-apk.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compila l'APK
+        working-directory: tv
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - run: cp tv/build/outputs/apk/debug/*.apk Meteo4-TV.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Meteo4-TV
+          path: Meteo4-TV.apk
+      - name: Pubblica nella release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-apk
+          name: Meteo4 Mappa per Android TV
+          make_latest: false
+          files: Meteo4-TV.apk
+          body: |
+            App per Android TV (e TV box / Fire TV Stick): la Meteo4 Mappa a tutto schermo, comandata dal telecomando.
+            Scarica Meteo4-TV.apk e installalo sulla TV (sorgenti sconosciute).
