@@ -7161,8 +7161,14 @@ if (/Meteo4TV/.test(navigator.userAgent)){
   const scope = () => { const f = document.querySelector('.fly.open'); const p = document.querySelector('.leaflet-popup'); return p ? p : f ? f : null; };
   function tvMove(dir){
     const all = focusables(), cur = document.activeElement, sc = scope();
-    const pool = sc ? all.filter(e => sc.contains(e)) : all;
+    const inSc = sc && cur && sc.contains(cur), pool = inSc ? all.filter(e => sc.contains(e)) : all.filter(e => !sc || !sc.contains(e));
     if (!cur || cur === document.body || !all.includes(cur)){ const first = pool[0] || all[0]; if (first){ first.focus(); first.scrollIntoView({ block: 'nearest' }); } return; }
+    if (dir === 'ArrowRight' && cur.closest('#side')){                            // dal menu a destra: il pannello aperto o la mappa
+      const f = document.querySelector('.fly.open'), t = f && focusables().find(e => f.contains(e) && !e.matches('[data-close]'));
+      if (t){ t.focus(); t.scrollIntoView({ block: 'nearest' }); } else mc.focus();
+      return;
+    }
+    if (dir === 'ArrowLeft' && inSc && sc.matches('.fly')){ const lx = cur.getBoundingClientRect().left; if (!pool.some(e => e.getBoundingClientRect().right <= lx + 4)){ const b = document.querySelector(`[data-fly="${sc.id}"]`); if (b){ b.focus(); return; } } }
     const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bs = Infinity;
     for (const e of pool){
@@ -7170,6 +7176,7 @@ if (/Meteo4TV/.test(navigator.userAgent)){
       const b = e.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2, dx = bx - ax, dy = by - ay;
       const main = dir === 'ArrowRight' ? dx : dir === 'ArrowLeft' ? -dx : dir === 'ArrowDown' ? dy : -dy, side = dir === 'ArrowRight' || dir === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
       if (main <= 4) continue;
+      if ((dir === 'ArrowRight' || dir === 'ArrowLeft') && (b.top > a.bottom + 24 || b.bottom < a.top - 24)) continue;   // di lato: solo sulla stessa riga
       const sc2 = main + side * 2.5; if (sc2 < bs){ bs = sc2; best = e; }
     }
     if (best){ best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
