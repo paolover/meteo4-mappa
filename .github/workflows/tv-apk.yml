@@ -25,6 +25,14 @@ jobs:
         working-directory: tv
         run: gradle assembleDebug --no-daemon --stacktrace
       - run: cp tv/build/outputs/apk/debug/*.apk Meteo4-TV.apk
+      - name: Copia l'APK nel sito (indirizzo corto da scrivere sulla TV)
+        run: |
+          cp Meteo4-TV.apk tv.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add tv.apk
+          git commit -m "APK Android TV aggiornato" || exit 0
+          git pull --rebase && git push
       - uses: actions/upload-artifact@v4
         with:
           name: Meteo4-TV
@@ -38,4 +46,4 @@ jobs:
           files: Meteo4-TV.apk
           body: |
             App per Android TV (e TV box / Fire TV Stick): la Meteo4 Mappa a tutto schermo, comandata dal telecomando.
-            Scarica Meteo4-TV.apk e installalo sulla TV (sorgenti sconosciute).
+            Scarica Meteo4-TV.apk e installalo sulla TV (sorgenti sconosciute). Dalla TV, con l'app Downloader: paolover.github.io/meteo4-mappa/tv.apk
